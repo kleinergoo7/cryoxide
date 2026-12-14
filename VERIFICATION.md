@@ -16,7 +16,40 @@ integration:     8 passed (tests/minigoal2.rs)
 total:          453 passed, 0 failed   (exit 0)
 ```
 
-## Frontend milestone verification (2026-12-14, latest)
+## Asset-loading batch verification (2026-12-15, latest)
+
+- **Full suite:** `cargo test --workspace` → **516 passed, 0 failed**
+  (core lib 444).
+- **pak index:** `cargo test -p cryoxide_core --lib pak` 11 passed.
+  New tests: every entry name (and backslashed form) resolves to the
+  same entry with the original unnormalized query preserved on
+  NotFound; duplicates (exact + normalization collision) resolve to
+  the first central-directory entry in both memory and streaming
+  modes; empty-index fallback still resolves; real `GameData.pak`
+  differential checks all 5,139 entries against an independent
+  first-occurrence map and byte-compares 4,032 extracts.
+- **DDS:** `cargo test -p cryoxide_core --lib dds` 23 passed. Synthetic
+  uncompressed multi-mip (per-level dims/offsets/pixels, pitch
+  independence), DX10 RGBA8/BGRA8/BC1/BC2/BC3 mapped, DX10 BC7 →
+  `UnsupportedDxgiFormat(98)`, unknown DXGI → typed error, truncated
+  extension/payload/later mip → `Truncated`, garbage fuzz no-panic,
+  and real-file multi-mip FNV-1a32 differentials against a Python
+  oracle (`cloud_shadow.dds` 512² BGRA32 10 mips, `gradb.dds` 32²
+  BGR24 6 mips). No DX10 assets exist in the extracted set (census).
+- **Level parent transforms:** `cargo test -p cryoxide_core --lib
+  level` 11 passed. The real island mission differential asserts 4,146
+  `<Entity>` tags scanned to exact document end, 3,657 emitted (3,653
+  authored + 4 inherited), every authored position bit-identical, and
+  the 4 inherited positions; synthetic chains cover 3 levels, forward
+  refs, missing parents, cycles and property attachment.
+- **Spawn-view bisect:** with `CRYOXIDE_VEG_CAP=1
+  CRYOXIDE_COVER_CAP=1`, `CRYOXIDE_NO_FOG=1`, `CRYOXIDE_NO_SKY=1`
+  (and both), window captures show no change in the grey fill vs the
+  full run. Together with the earlier collision-proxy skip this
+  exonerates brushes, vegetation, fog and sky; recorded in
+  KNOWN_ISSUES.
+
+## Frontend milestone verification (2026-12-14)
 
 - **Full suite:** `cargo test --workspace` → app 61, bevy 3, core 432,
   integration 8 = **504 passed, 0 failed**.

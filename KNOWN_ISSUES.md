@@ -68,11 +68,14 @@
   FPS-log diagnostics added). All 103 brush solids are
   collision proxies and are no longer rendered (colliders kept) —
   the occlusion persists, so the occluder is spawn-local geometry
-  (typed vegetation nearest instance ~6 m from spawn is the prime
-  suspect; a tree canopy at eye height fits the pixels). Next:
-  bisect by disabling typed-veg spawning at spawn / relocating
-  spawn to the retail beach viewpoint (CE 1542/2655 from the DEBUG
-  save baseline).
+  Bisected since: collision-proxy brushes skipped (no change),
+  vegetation caps 1/1 (no change), `CRYOXIDE_NO_FOG=1` and
+  `CRYOXIDE_NO_SKY=1` (no change; bisect toggles in main.rs).
+  Remaining suspects: mission props, the terrain gully itself
+  (spawn sits at the foot of a slope), or the ocean plane. Next
+  probes: sim raycast from the eye forward (log hit entity/collider),
+  prop-cap override, and relocating the spawn to the retail beach
+  viewpoint (CE 1542/2655 from the DEBUG save baseline).
 - Scene transitions cover exactly two scenes (island + the
   level1/procedural demo). Transition rebuilds the target scene
   from scratch (fresh sim; only player health/inventory carry

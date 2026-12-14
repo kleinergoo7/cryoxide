@@ -3,6 +3,25 @@
 All notable changes to CryOxide. Format: brief entries with the
 verification evidence that backs them (see `VERIFICATION.md`).
 
+## Unreleased — asset-loading batch (2026-12-15)
+
+- `pak.rs`: entries indexed by normalized name at open time (memory and
+  streaming); lookups/extract are O(1). Duplicate semantics pinned to
+  the previous first-central-directory-wins behaviour; defensive
+  linear fallback if the index is empty. 5,139-entry real-pak
+  differential.
+- `dds.rs`: uncompressed surfaces decode all mip levels (checked
+  arithmetic, pitch deliberately ignored with justification); DX10
+  header extension parsed and exposed; DXGI formats 28/29/87/91/71/
+  72/74/75/77/78 mapped to existing decoders, everything else a typed
+  `UnsupportedDxgiFormat(n)`. Real-file multi-mip differentials.
+- `level.rs`: mission entities parented via `ParentId` with no `Pos`
+  now get world-composed transforms (4 on the island); all 3,653
+  previously emitted positions are bit-identical.
+- Spawn-view diagnosis: brushes, vegetation caps, fog and sky are all
+  exonerated by bisect toggles (`CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`).
+- 516 workspace tests green.
+
 ## Unreleased — frontend milestone (2026-12-14)
 
 - Structured military sci-fi frontend shell in Bevy UI over the live

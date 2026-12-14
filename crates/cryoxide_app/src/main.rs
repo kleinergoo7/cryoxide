@@ -5816,36 +5816,44 @@ fn setup(
 
     // First-person camera (Bevy wgpu/Vulkan is the primary renderer;
     // the archived ash backend is no longer on the runtime path).
-    commands.spawn((
+    // CRYOXIDE_NO_FOG=1 / CRYOXIDE_NO_SKY=1 are presentation bisect
+    // toggles (spawn-view diagnosis), not gameplay settings.
+    let fog_off = std::env::var_os("CRYOXIDE_NO_FOG").is_some_and(|v| v == "1");
+    let sky_off = std::env::var_os("CRYOXIDE_NO_SKY").is_some_and(|v| v == "1");
+    let mut cam = commands.spawn((
         PlayerCamera,
         Camera3d::default(),
-        bevy::pbr::DistanceFog {
-            color: Color::srgb(0.72, 0.82, 0.92),
-            falloff: bevy::pbr::FogFalloff::Exponential { density: 0.0006 },
-            ..Default::default()
-        },
         // Realistic ear gap (default 4 m pans/distorts wildly).
         SpatialListener::new(0.2),
         Transform::from_xyz(spawn.x, spawn.y + 1.6, spawn.z),
     ));
+    if !fog_off {
+        cam.insert(bevy::pbr::DistanceFog {
+            color: Color::srgb(0.72, 0.82, 0.92),
+            falloff: bevy::pbr::FogFalloff::Exponential { density: 0.0006 },
+            ..Default::default()
+        });
+    }
 
     // Gradient sky dome (unlit, unfogged; follows the camera in
     // update_player_camera). Replaces the flat clear color, which
     // gave a hard horizon edge in screenshots.
-    let sky_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        unlit: true,
-        fog_enabled: false,
-        cull_mode: None,
-        ..Default::default()
-    });
-    commands.spawn((
-        SkyDome,
-        Mesh3d(meshes.add(world_mesh::sky_dome_mesh(9000.0).to_mesh())),
-        MeshMaterial3d(sky_mat),
-        bevy::light::NotShadowCaster,
-        Transform::from_xyz(spawn.x, spawn.y + 1.6, spawn.z),
-    ));
+    if !sky_off {
+        let sky_mat = materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            unlit: true,
+            fog_enabled: false,
+            cull_mode: None,
+            ..Default::default()
+        });
+        commands.spawn((
+            SkyDome,
+            Mesh3d(meshes.add(world_mesh::sky_dome_mesh(9000.0).to_mesh())),
+            MeshMaterial3d(sky_mat),
+            bevy::light::NotShadowCaster,
+            Transform::from_xyz(spawn.x, spawn.y + 1.6, spawn.z),
+        ));
+    }
 
     // First-person viewmodel (transform follows the rig in Update).
     let vm_mat = materials.add(StandardMaterial {

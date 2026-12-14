@@ -71,7 +71,7 @@
         {
           "name": "mission entity list + archetype resolution",
           "level": "tested",
-          "evidence": "3,653 placed entities / 1,561 archetypes vs XML oracle; Props.xml 791 models; 400 props spawned in app"
+          "evidence": "3,653 placed entities / 1,561 archetypes vs XML oracle; Props.xml 791 models; 400 props spawned in appParentId-inherited world transforms now resolved: 3,657 entities (all 3,653 authored positions unchanged). "
         },
         {
           "name": "FlowGraph parse (nodes/edges/ports)",
@@ -701,7 +701,7 @@
         {
           "name": "DDS texture decode (DXT1/3/5 all mips)",
           "level": "verified",
-          "evidence": "independent Python decoder FNV-1a checksums"
+          "evidence": "independent Python decoder FNV-1a checksumsuncompressed surfaces decode all mips; DX10 extension parsed (RGBA8/BGRA8/BC1/BC2/BC3 mapped, others typed UnsupportedDxgiFormat); real-file multi-mip FNV differentials. "
         },
         {
           "name": "Bevy wgpu world presentation (ash archived)",
@@ -986,7 +986,7 @@
         {
           "name": ".pak ZIP/ZIP64 reader (memory + streaming)",
           "level": "verified",
-          "evidence": "GameData.pak 5139 entries, byte-equal modes"
+          "evidence": "GameData.pak 5139 entries, byte-equal modesO(1) entry-name index with first-wins duplicate semantics; 5,139-entry real-pak differential. "
         },
         {
           "name": "DEFLATE inflate (stored/fixed/dynamic)",
@@ -4407,6 +4407,34 @@
       "date": "2026-12-14",
       "criteria_version": 2,
       "trigger": "frontend milestone: structured military sci-fi shell (Main/Pause/Load/Settings/Credits screens over the live 3D scene, mouse+keyboard navigation, header-probe slot listing, shadow toggle), headless scripted-input verification (CRYOXIDE_FRONTEND_SCRIPT + CRYOXIDE_FRONTEND_DEBUG; full New Game/save/load/continue/quit walk from the log, exit 0), settings screen writes verified; 504 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 30.9,
+        "independent_pct": 35.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 2,
+      "trigger": "asset-loading batch: pak O(1) entry index (first-wins duplicates, 5139-entry real differential), DDS uncompressed all-mip decode + DX10 header (typed UnsupportedDxgiFormat; real multi-mip FNV differentials), mission ParentId transform resolution (3657 entities, authored positions unchanged); spawn-view bisect (brushes/vegetation/fog/sky exonerated); 516 tests green",
       "overall": {
         "weight_total": 116.0,
         "completeness_pct": 92.6,

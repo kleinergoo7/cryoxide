@@ -10,6 +10,7 @@
 //! Binary level data (heightmap.dat, .bai navigation, brush
 //! placements) is out of scope.
 
+use std::collections::HashMap;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -78,9 +79,15 @@ pub struct MissionInfo {
 
 /// One placed mission entity from `mission_*.xml`
 /// (`<Entity Name=... EntityClass=... Pos="x,y,z"
-/// Rotate="qx,qy,qz,qw" Scale="..." Archetype="Library.name">`).
-/// Entities without `Pos` (pure references inside archetype
-/// bodies) are skipped.
+/// Rotate="qx,qy,qz,qw" Scale="..." ParentId="..." Archetype="Library.name">`).
+///
+/// Entities with an explicit `Pos` are emitted with that value exactly
+/// as authored (source CryEngine space). For a parented entity CryEngine
+/// may store `Pos` as a parent-local offset; existing values are
+/// deliberately not re-composed, so every previously parsed entity keeps
+/// its position. Entities without `Pos` (pure references inside archetype
+/// bodies) are skipped unless their `ParentId` chain resolves, in which
+/// case `pos` is the composed world-space translation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MissionEntity {
     pub name: String,
@@ -136,11 +143,123 @@ fn parse_f32_list(value: &str, n: usize) -> Option<Vec<f32>> {
     }
 }
 
-/// Parse all placed entities (those with a `Pos`) from a mission
-/// XML document. Attribute-level only; entity bodies (properties,
-/// flow graph) are out of scope.
+/// Affine transform in CryEngine space (column-vector convention,
+/// `v' = lin * v + t`). `lin` folds rotation and scale together so
+/// hierarchies compose exactly, including rotated non-uniform scale.
+#[derive(Clone, Copy)]
+struct Affine {
+    lin: [[f32; 3]; 3],
+    t: [f32; 3],
+}
+
+impl Affine {
+    const IDENTITY: Affine = Affine {
+        lin: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        t: [0.0; 3],
+    };
+
+    /// Local transform from the XML `Pos`/`Rotate`/`Scale` attributes
+    /// (`Rotate` is a CryEngine `(qx, qy, qz, qw)` quaternion).
+    fn from_trs(pos: [f32; 3], rot: Option<[f32; 4]>, scale: Option<[f32; 3]>) -> Self {
+        let r = quat_matrix(rot.unwrap_or([0.0, 0.0, 0.0, 1.0]));
+        let s = scale.unwrap_or([1.0; 3]);
+        let mut lin = [[0.0f32; 3]; 3];
+        for row in 0..3 {
+            for col in 0..3 {
+                lin[row][col] = r[row][col] * s[col];
+            }
+        }
+        Affine { lin, t: pos }
+    }
+
+    /// `self ∘ local` (apply `local` first, then `self`).
+    fn compose(&self, local: &Affine) -> Affine {
+        let mut lin = [[0.0f32; 3]; 3];
+        for row in 0..3 {
+            for col in 0..3 {
+                lin[row][col] = (0..3).map(|k| self.lin[row][k] * local.lin[k][col]).sum();
+            }
+        }
+        let mut t = self.t;
+        for row in 0..3 {
+            t[row] += (0..3).map(|k| self.lin[row][k] * local.t[k]).sum::<f32>();
+        }
+        Affine { lin, t }
+    }
+}
+
+/// Rotation matrix of a `(x, y, z, w)` quaternion, defensively
+/// normalized (degenerate/non-finite quaternions fall back to identity).
+fn quat_matrix(q: [f32; 4]) -> [[f32; 3]; 3] {
+    let [x, y, z, w] = q;
+    let n = x * x + y * y + z * z + w * w;
+    if !(n > 0.0) || !n.is_finite() {
+        return Affine::IDENTITY.lin;
+    }
+    let s = 2.0 / n;
+    [
+        [1.0 - s * (y * y + z * z), s * (x * y - z * w), s * (x * z + y * w)],
+        [s * (x * y + z * w), 1.0 - s * (x * x + z * z), s * (y * z - x * w)],
+        [s * (x * z - y * w), s * (y * z + x * w), 1.0 - s * (x * x + y * y)],
+    ]
+}
+
+/// Entity gathered before parent resolution. `has_pos` records whether
+/// the XML carried a valid `Pos` (kept verbatim) or the entity must
+/// inherit from its `ParentId` chain.
+struct UnresolvedEntity {
+    entity: MissionEntity,
+    parent_id: Option<u32>,
+    has_pos: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Resolution {
+    Unvisited,
+    Visiting,
+    Done(Option<Affine>),
+}
+
+/// World transform of `entities[index]`, composing `ParentId` ancestors
+/// root-first. Returns `None` for a missing parent target or a cycle
+/// (`Visiting` marks the current chain).
+fn world_transform(
+    index: usize,
+    entities: &[UnresolvedEntity],
+    by_id: &HashMap<u32, usize>,
+    state: &mut [Resolution],
+) -> Option<Affine> {
+    match state[index] {
+        Resolution::Done(world) => return world,
+        Resolution::Visiting => return None,
+        Resolution::Unvisited => {}
+    }
+    state[index] = Resolution::Visiting;
+    let entity = &entities[index];
+    let local = Affine::from_trs(entity.entity.pos, entity.entity.rot, entity.entity.scale);
+    let world = match entity.parent_id {
+        None => Some(local),
+        Some(parent_id) => match by_id.get(&parent_id).copied() {
+            Some(parent) if parent != index => {
+                world_transform(parent, entities, by_id, state).map(|p| p.compose(&local))
+            }
+            // Missing parent target or self-parent: no world position.
+            _ => None,
+        },
+    };
+    state[index] = Resolution::Done(world);
+    world
+}
+
+/// Parse all mission entities with a resolvable position from a mission
+/// XML document: entities carrying a `Pos`, plus entities without `Pos`
+/// whose `ParentId` chain resolves (their `pos` is the composed world
+/// translation). Entities with neither, a missing parent target, or a
+/// parent cycle are skipped. Attribute-level only; entity bodies
+/// (properties, flow graph) are out of scope except `Properties`/
+/// `Physics` attribute capture.
 pub fn parse_mission_entities(text: &str) -> Result<Vec<MissionEntity>, LevelError> {
-    let mut out = Vec::new();
+    let mut entities: Vec<UnresolvedEntity> = Vec::new();
     // Index of the most recently opened entity (Properties children
     // attach to it until its closing tag).
     let mut open_entity: Option<usize> = None;
@@ -150,35 +269,71 @@ pub fn parse_mission_entities(text: &str) -> Result<Vec<MissionEntity>, LevelErr
                 open_entity = None;
                 continue;
             }
-            let Some(pos) = attr(&attrs, "Pos").and_then(|v| parse_f32_list(v, 3)) else {
+            let pos_attr = attr(&attrs, "Pos");
+            let pos = pos_attr.and_then(|v| parse_f32_list(v, 3));
+            if pos_attr.is_some() && pos.is_none() {
+                // Malformed Pos stays skipped, as before.
                 open_entity = None;
                 continue;
-            };
+            }
+            let parent_id = attr(&attrs, "ParentId").and_then(|v| v.trim().parse::<u32>().ok());
+            if pos.is_none() && parent_id.is_none() {
+                open_entity = None;
+                continue;
+            }
+            let pos3 = pos.map(|v| [v[0], v[1], v[2]]);
+            let has_pos = pos3.is_some();
             let opt = |name: &str| attr(&attrs, name).map(|s| s.to_string());
-            out.push(MissionEntity {
-                name: opt("Name").unwrap_or_default(),
-                class: opt("EntityClass").unwrap_or_default(),
-                entity_id: opt("EntityId").and_then(|v| v.parse().ok()),
-                guid: opt("EntityGuid"),
-                layer: opt("Layer"),
-                pos: [pos[0], pos[1], pos[2]],
-                rot: attr(&attrs, "Rotate")
-                    .and_then(|v| parse_f32_list(v, 4))
-                    .map(|v| [v[0], v[1], v[2], v[3]]),
-                scale: attr(&attrs, "Scale")
-                    .and_then(|v| parse_f32_list(v, 3))
-                    .map(|v| [v[0], v[1], v[2]]),
-                archetype: opt("Archetype"),
-                properties: Vec::new(),
+            entities.push(UnresolvedEntity {
+                entity: MissionEntity {
+                    name: opt("Name").unwrap_or_default(),
+                    class: opt("EntityClass").unwrap_or_default(),
+                    entity_id: opt("EntityId").and_then(|v| v.parse().ok()),
+                    guid: opt("EntityGuid"),
+                    layer: opt("Layer"),
+                    pos: pos3.unwrap_or([0.0; 3]),
+                    rot: attr(&attrs, "Rotate")
+                        .and_then(|v| parse_f32_list(v, 4))
+                        .map(|v| [v[0], v[1], v[2], v[3]]),
+                    scale: attr(&attrs, "Scale")
+                        .and_then(|v| parse_f32_list(v, 3))
+                        .map(|v| [v[0], v[1], v[2]]),
+                    archetype: opt("Archetype"),
+                    properties: Vec::new(),
+                },
+                parent_id,
+                has_pos,
             });
-            open_entity = if self_closing { None } else { Some(out.len() - 1) };
+            open_entity = if self_closing { None } else { Some(entities.len() - 1) };
         } else if (tag == "Properties" || tag == "Physics") && !closing {
             // Entity-level overrides live in Properties (object_Model,
             // bPhysicalize sometimes) and Physics (bPhysicalize, Mass,
             // Density, bRigidBody) children of the entity block.
-            if let Some(e) = open_entity.and_then(|i| out.get_mut(i)) {
-                e.properties.extend(attrs);
+            if let Some(e) = open_entity.and_then(|i| entities.get_mut(i)) {
+                e.entity.properties.extend(attrs);
             }
+        }
+    }
+
+    // Resolve parent chains; parents may appear after their children in
+    // document order. First occurrence of an EntityId wins.
+    let mut by_id: HashMap<u32, usize> = HashMap::new();
+    for (i, e) in entities.iter().enumerate() {
+        if let Some(id) = e.entity.entity_id {
+            by_id.entry(id).or_insert(i);
+        }
+    }
+    let mut state = vec![Resolution::Unvisited; entities.len()];
+    let world: Vec<Option<Affine>> = (0..entities.len())
+        .map(|i| world_transform(i, &entities, &by_id, &mut state))
+        .collect();
+
+    let mut out = Vec::new();
+    for (i, mut e) in entities.into_iter().enumerate() {
+        let pos = if e.has_pos { Some(e.entity.pos) } else { world[i].map(|w| w.t) };
+        if let Some(pos) = pos {
+            e.entity.pos = pos;
+            out.push(e.entity);
         }
     }
     Ok(out)
@@ -753,6 +908,12 @@ mod tests {
 
     const LEVELINFO: &str = "<LevelInfo SandboxVersion=\"1.1.1.5740\" Name=\"Game\\Levels\\island\" HeightmapSize=\"4096\">\n <Missions>\n  <Mission Name=\"Mission0\" Description=\"\"/>\n </Missions>\n</LevelInfo>\n";
 
+    fn assert_pos_close(actual: [f32; 3], expected: [f32; 3]) {
+        for (a, e) in actual.iter().zip(expected.iter()) {
+            assert!((a - e).abs() <= 1e-4, "position {actual:?} != {expected:?}");
+        }
+    }
+
     #[test]
     fn synthetic_mission_areas_with_nested_entity_refs() {
         // Regression: nested <Entity Id=..> references inside an AreaShape
@@ -867,10 +1028,14 @@ mod tests {
         let fog = m.environment.iter().find(|e| e.tag == "Fog").unwrap();
         assert_eq!(fog.attr("ViewDistance"), Some("11000"));
 
-        // Mission entities: 3,653 placed (4,146 <Entity> tags, 493
-        // without Pos skipped); 1,561 carry an Archetype reference.
+        // Mission entities: 4,146 <Entity> tags. 3,653 carry both an
+        // EntityId and a Pos; 4 more are parented (ParentId) with no Pos
+        // and now inherit their parent's world position; the remaining
+        // 489 have neither Pos nor ParentId and stay skipped.
+        // 1,561 carry an Archetype reference.
         let ents = parse_mission_entities(&mission_text).unwrap();
-        assert_eq!(ents.len(), 3653);
+        assert_eq!(ents.len(), 3657);
+        assert_eq!(4146 - ents.len(), 489);
         assert_eq!(ents.iter().filter(|e| e.archetype.is_some()).count(), 1561);
         let first = &ents[0];
         assert_eq!(first.name, "forest_leaves28");
@@ -884,12 +1049,13 @@ mod tests {
         assert_eq!(arch.archetype.as_deref(), Some("Props.gas_station.oil_bottle_c"));
         assert_eq!(arch.pos, [1278.9744, 3307.3982, 117.55366]);
         assert_eq!(arch.class, "DestroyableObject");
-        // Entity child blocks owned by Pos entities (depth-aware oracle):
-        // Properties ∪ Physics = 1,672 distinct entities, 154 override
-        // object_Model, 129 are bPhysicalize="1".
-        assert_eq!(ents.iter().filter(|e| !e.properties.is_empty()).count(), 1672);
-        assert_eq!(ents.iter().filter(|e| e.model_override().is_some()).count(), 154);
-        assert_eq!(ents.iter().filter(|e| e.physicalized()).count(), 129);
+        // Entity child blocks owned by kept entities (depth-aware oracle):
+        // Properties ∪ Physics = 1,673 distinct entities (the parented
+        // AnimObject adds one), 155 override object_Model, 130 are
+        // bPhysicalize="1".
+        assert_eq!(ents.iter().filter(|e| !e.properties.is_empty()).count(), 1673);
+        assert_eq!(ents.iter().filter(|e| e.model_override().is_some()).count(), 155);
+        assert_eq!(ents.iter().filter(|e| e.physicalized()).count(), 130);
         let over = ents.iter().find(|e| e.model_override().is_some()).unwrap();
         assert!(over.model_override().unwrap().ends_with(".cgf"), "{:?}", over.model_override());
         assert!(over.effective_model(None).is_some());
@@ -900,6 +1066,52 @@ mod tests {
             .any(|e| e.model_override().is_none()));
         // Every parsed entity is inside the map extent.
         assert!(ents.iter().all(|e| e.pos.iter().all(|v| v.is_finite())));
+
+        // Exact document coverage: the scanner sees every raw Entity tag
+        // and the document is complete (ends with the Mission close tag).
+        assert_eq!(mission_text.matches("<Entity ").count(), 4146);
+        assert_eq!(
+            scan_tags(&mission_text)
+                .iter()
+                .filter(|(tag, _, closing, _)| tag == "Entity" && !closing)
+                .count(),
+            4146
+        );
+        assert!(mission_text.trim_end().ends_with("</Mission>"));
+
+        // Regression: parent resolution must not move any entity that
+        // already authored a Pos -- every id-bearing Pos survives verbatim.
+        let by_id: HashMap<u32, &MissionEntity> =
+            ents.iter().filter_map(|e| e.entity_id.map(|id| (id, e))).collect();
+        let mut authored = 0usize;
+        for (tag, attrs, closing, _) in scan_tags(&mission_text) {
+            if tag != "Entity" || closing {
+                continue;
+            }
+            let (Some(id), Some(pos)) = (
+                attr(&attrs, "EntityId").and_then(|v| v.parse::<u32>().ok()),
+                attr(&attrs, "Pos").and_then(|v| parse_f32_list(v, 3)),
+            ) else {
+                continue;
+            };
+            let e = by_id.get(&id).unwrap_or_else(|| panic!("entity {id} with Pos was dropped"));
+            assert_eq!(e.pos, [pos[0], pos[1], pos[2]], "{} moved", e.name);
+            authored += 1;
+        }
+        assert_eq!(authored, 3653);
+
+        // The 4 previously skipped parented entities now inherit their
+        // parent's world position (all four parents are roots, so this
+        // equals the parent's authored Pos).
+        for (name, expected) in [
+            ("cine_3_aztec_head", [1547.347, 2385.876, 108.49]),
+            ("cine_6_jester_grabbed_aniObj", [1329.83, 3506.26, 162.07001]),
+            ("cine_3_aztec_cables", [1547.347, 2385.876, 108.49]),
+            ("cine_1_player_ScoutHit_shakeCam", [1277.2441, 1856.3673, 314.38989]),
+        ] {
+            let e = ents.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} missing"));
+            assert_pos_close(e.pos, expected);
+        }
 
         // Archetype library + resolution (GameData.pak Props.xml).
         let game_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1032,6 +1244,13 @@ mod tests {
         // Malformed Pos (wrong arity) is skipped, not an error.
         let bad = r#"<Entities><Entity Name="c" Pos="1,2"/></Entities>"#;
         assert!(parse_mission_entities(bad).unwrap().is_empty());
+        // ... even when it has a resolvable parent: a malformed authored
+        // Pos is never silently replaced by inheritance.
+        let bad_parented =
+            r#"<Entities><Entity Name="p" EntityId="1" Pos="0,0,0"/><Entity Name="c" Pos="1,2" ParentId="1"/></Entities>"#;
+        let ents = parse_mission_entities(bad_parented).unwrap();
+        assert_eq!(ents.len(), 1);
+        assert_eq!(ents[0].name, "p");
 
         let lib = r#"<EntityPrototypeLibrary Name="Props">
  <EntityPrototype Name="x.y" Id="{G}" Class="BasicEntity">
@@ -1049,5 +1268,50 @@ mod tests {
         assert!(resolve_archetype(&protos, "Props.missing").is_none());
         assert!(resolve_archetype(&protos, "None.x.y").is_none());
         assert!(resolve_archetype(&protos, "nodot").is_none());
+    }
+
+    #[test]
+    fn synthetic_parent_transform_resolution() {
+        // root: 90° about Z, uniform scale 2 at (10,0,0).
+        // mid: authored local (5,0,0) under root => world (10,10,0).
+        // child/grandchild: no Pos => inherit mid's world (10,10,0).
+        // forward_child: parent is declared later in document order.
+        // orphan/rootless/cycles/unresolvable chain are skipped.
+        let xml = r#"<Mission>
+ <Entities>
+  <Entity Name="root" EntityId="1" Pos="10,0,0" Rotate="0,0,0.70710678,0.70710678" Scale="2,2,2"/>
+  <Entity Name="mid" EntityId="2" ParentId="1" Pos="5,0,0"/>
+  <Entity Name="child" EntityId="3" ParentId="2"/>
+  <Entity Name="grandchild" EntityId="4" ParentId="3">
+   <Properties object_Model="objects/child.cgf"/>
+  </Entity>
+  <Entity Name="forward_child" EntityId="31" ParentId="30"/>
+  <Entity Name="forward_parent" EntityId="30" Pos="1,2,3"/>
+  <Entity Name="orphan" EntityId="10" ParentId="999"/>
+  <Entity Name="rootless" EntityId="11"/>
+  <Entity Name="cyclic_a" EntityId="20" ParentId="21"/>
+  <Entity Name="cyclic_b" EntityId="21" ParentId="20"/>
+  <Entity Name="self_parent" EntityId="22" ParentId="22"/>
+  <Entity Name="unresolvable_child" EntityId="41" ParentId="40"/>
+  <Entity Name="no_pos_parent" EntityId="40"/>
+ </Entities>
+</Mission>"#;
+        let ents = parse_mission_entities(xml).unwrap();
+        let names: Vec<&str> = ents.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["root", "mid", "child", "grandchild", "forward_child", "forward_parent"]
+        );
+        let get = |n: &str| ents.iter().find(|e| e.name == n).unwrap();
+        // Authored positions are kept verbatim, never re-composed.
+        assert_pos_close(get("root").pos, [10.0, 0.0, 0.0]);
+        assert_pos_close(get("mid").pos, [5.0, 0.0, 0.0]);
+        // Inherited positions compose the whole chain.
+        assert_pos_close(get("child").pos, [10.0, 10.0, 0.0]);
+        assert_pos_close(get("grandchild").pos, [10.0, 10.0, 0.0]);
+        assert_pos_close(get("forward_child").pos, [1.0, 2.0, 3.0]);
+        // Properties of an entity resolved through its parent still attach.
+        assert_eq!(get("grandchild").property("object_Model"), Some("objects/child.cgf"));
+        assert!(get("grandchild").rot.is_none());
     }
 }

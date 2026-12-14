@@ -11,6 +11,7 @@
 
 use crate::hash::crc32;
 use crate::inflate::{inflate, InflateError};
+use std::collections::HashMap;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,15 +236,38 @@ fn parse_entries(
 pub struct PakArchive {
     source: PakSource,
     entries: Vec<PakEntry>,
+    /// Normalized entry name -> index into `entries`.
+    ///
+    /// Built once when the archive is opened so lookups are O(1)
+    /// instead of rescanning the central directory. `entries` itself
+    /// keeps the central-directory order.
+    index: HashMap<String, usize>,
 }
 
 impl PakArchive {
+    fn from_entries(source: PakSource, entries: Vec<PakEntry>) -> Self {
+        let index = Self::build_index(&entries);
+        Self { source, entries, index }
+    }
+
+    fn build_index(entries: &[PakEntry]) -> HashMap<String, usize> {
+        let mut index = HashMap::with_capacity(entries.len());
+        for (i, entry) in entries.iter().enumerate() {
+            // Duplicate names (including names that only collide after
+            // backslash normalization): the original linear search
+            // returned the FIRST central-directory match, so keep the
+            // earliest index and ignore later duplicates.
+            index.entry(Self::normalize(&entry.name)).or_insert(i);
+        }
+        index
+    }
+
     /// Open an archive from in-memory bytes.
     pub fn open(bytes: Vec<u8>) -> Result<Self, PakError> {
         let file_len = bytes.len() as u64;
         let source = PakSource::Memory(bytes);
         let entries = parse_entries(&source, file_len)?;
-        Ok(Self { source, entries })
+        Ok(Self::from_entries(source, entries))
     }
 
     /// Open an archive file without loading it whole: only the
@@ -256,7 +280,7 @@ impl PakArchive {
             .len();
         let source = PakSource::File(path);
         let entries = parse_entries(&source, file_len)?;
-        Ok(Self { source, entries })
+        Ok(Self::from_entries(source, entries))
     }
 
     pub fn entries(&self) -> &[PakEntry] {
@@ -275,9 +299,22 @@ impl PakArchive {
         name.replace('\\', "/")
     }
 
+    fn find_index(&self, want: &str) -> Option<usize> {
+        if let Some(&i) = self.index.get(want) {
+            return Some(i);
+        }
+        // Defensive fallback: if the index is empty but entries exist
+        // (e.g. an archive assembled without one), do the original
+        // linear scan instead of silently reporting "not found".
+        if self.index.is_empty() && !self.entries.is_empty() {
+            return self.entries.iter().position(|e| Self::normalize(&e.name) == want);
+        }
+        None
+    }
+
     pub fn find(&self, name: &str) -> Option<&PakEntry> {
         let want = Self::normalize(name);
-        self.entries.iter().find(|e| Self::normalize(&e.name) == want)
+        self.find_index(&want).map(|i| &self.entries[i])
     }
 
     pub fn extract(&self, name: &str) -> Result<Vec<u8>, PakError> {
@@ -323,22 +360,12 @@ impl PakArchive {
 mod tests {
     use super::*;
 
-    /// Build a minimal ZIP with stored + deflate entries.
-    /// `deflate_raw` is a Python-zlib raw stream for `deflate_plain`.
-    fn synthetic_zip() -> Vec<u8> {
-        let stored_plain = b"stored hello";
-        let deflate_plain: Vec<u8> = b"hello hello hello world world world!".repeat(3);
-        // Raw deflate bytes produced by Python zlib (level 9) for deflate_plain.
-        let deflate_raw: Vec<u8> = hex_bytes("cb48cdc9c957c84022cbf38b72529049c50c2aa90100");
-        assert_eq!(deflate_plain.len(), 108);
-
+    /// Build a minimal ZIP from `(name, method, compressed, plain)` rows.
+    /// The central directory is emitted in the given order.
+    fn build_zip(entries: &[(&str, u16, &[u8], &[u8])]) -> Vec<u8> {
         let mut local = Vec::new();
         let mut central = Vec::new();
-        let entries: Vec<(&str, u16, &[u8], &[u8])> = vec![
-            ("dir/stored.txt", 0, stored_plain, stored_plain),
-            ("dir/deflated.txt", 8, &deflate_raw, &deflate_plain),
-        ];
-        for (name, method, compressed, plain) in &entries {
+        for (name, method, compressed, plain) in entries {
             let local_offset = local.len() as u32;
             let crc = crc32(plain);
             local.extend_from_slice(b"PK\x03\x04");
@@ -388,6 +415,20 @@ mod tests {
         out
     }
 
+    /// Build a minimal ZIP with stored + deflate entries.
+    /// `deflate_raw` is a Python-zlib raw stream for `deflate_plain`.
+    fn synthetic_zip() -> Vec<u8> {
+        let stored_plain = b"stored hello";
+        let deflate_plain: Vec<u8> = b"hello hello hello world world world!".repeat(3);
+        // Raw deflate bytes produced by Python zlib (level 9) for deflate_plain.
+        let deflate_raw: Vec<u8> = hex_bytes("cb48cdc9c957c84022cbf38b72529049c50c2aa90100");
+        assert_eq!(deflate_plain.len(), 108);
+        build_zip(&[
+            ("dir/stored.txt", 0, &stored_plain[..], &stored_plain[..]),
+            ("dir/deflated.txt", 8, deflate_raw.as_slice(), deflate_plain.as_slice()),
+        ])
+    }
+
     fn hex_bytes(s: &str) -> Vec<u8> {
         (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
     }
@@ -403,6 +444,78 @@ mod tests {
         );
         // Backslash path normalisation.
         assert!(pak.find("dir\\stored.txt").is_some());
+        assert!(pak.find("missing.txt").is_none());
+        assert_eq!(pak.extract("nope"), Err(PakError::NotFound("nope".to_string())));
+        // Unknown names keep the ORIGINAL query (not the normalized form).
+        assert_eq!(
+            pak.extract("missing\\thing"),
+            Err(PakError::NotFound("missing\\thing".to_string()))
+        );
+    }
+
+    #[test]
+    fn index_resolves_every_entry_name() {
+        let pak = PakArchive::open(synthetic_zip()).unwrap();
+        for entry in pak.entries() {
+            let found = pak.find(&entry.name).expect("entry name must resolve");
+            assert_eq!(found.name, entry.name);
+            assert_eq!(found.local_offset, entry.local_offset);
+            // Normalization is applied to lookups, not to stored names.
+            let backslashed = entry.name.replace('/', "\\");
+            assert_eq!(pak.find(&backslashed).unwrap().local_offset, entry.local_offset);
+        }
+    }
+
+    #[test]
+    fn duplicate_names_resolve_to_first_central_directory_entry() {
+        let zip = build_zip(&[
+            ("dup.txt", 0, b"first", b"first"),
+            ("other.txt", 0, b"other", b"other"),
+            ("dup.txt", 0, b"second", b"second"),
+            ("nested/dup.txt", 0, b"slash", b"slash"),
+            ("nested\\dup.txt", 0, b"backslash", b"backslash"),
+        ]);
+        let pak = PakArchive::open(zip.clone()).unwrap();
+        assert_eq!(pak.len(), 5);
+        // entries() keeps central-directory order (duplicates included).
+        let names: Vec<&str> = pak.entries().iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["dup.txt", "other.txt", "dup.txt", "nested/dup.txt", "nested\\dup.txt"]
+        );
+        // The old linear search returned the FIRST match in
+        // central-directory order; the index preserves that for exact
+        // duplicates ...
+        assert_eq!(pak.find("dup.txt").unwrap().local_offset, pak.entries()[0].local_offset);
+        assert_eq!(pak.extract("dup.txt").unwrap(), b"first");
+        // ... and for names that collide only after backslash normalization.
+        assert_eq!(
+            pak.find("nested\\dup.txt").unwrap().local_offset,
+            pak.entries()[3].local_offset
+        );
+        assert_eq!(pak.find("nested/dup.txt").unwrap().local_offset, pak.entries()[3].local_offset);
+        assert_eq!(pak.extract("nested/dup.txt").unwrap(), b"slash");
+        assert_eq!(pak.extract("nested\\dup.txt").unwrap(), b"slash");
+
+        // File-backed (streaming) mode builds the same index.
+        let path = std::env::temp_dir()
+            .join(format!("cryoxide-pak-dup-test-{}.zip", std::process::id()));
+        std::fs::write(&path, zip).unwrap();
+        let file_pak = PakArchive::open_file(&path).unwrap();
+        assert_eq!(file_pak.extract("dup.txt").unwrap(), b"first");
+        assert_eq!(file_pak.extract("nested/dup.txt").unwrap(), b"slash");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn empty_index_falls_back_to_linear_scan() {
+        // Defensive path: an archive whose index was not populated must
+        // still resolve names instead of reporting "not found".
+        let pak = PakArchive::open(synthetic_zip()).unwrap();
+        let PakArchive { source, entries, .. } = pak;
+        let pak = PakArchive { source, entries, index: std::collections::HashMap::new() };
+        assert_eq!(pak.extract("dir/stored.txt").unwrap(), b"stored hello");
+        assert!(pak.find("dir\\deflated.txt").is_some());
         assert!(pak.find("missing.txt").is_none());
         assert_eq!(pak.extract("nope"), Err(PakError::NotFound("nope".to_string())));
     }
@@ -544,5 +657,42 @@ mod tests {
         assert_eq!(big.crc32, 0xe41abca5);
         let data = pak.extract("Libs/Readability/Sound/Kyong.xml").unwrap();
         assert_eq!(data.len(), 191751);
+    }
+
+    #[test]
+    fn real_gamedata_index_matches_linear_scan_and_extract() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../extracted/game/Game/GameData.pak");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("skipping real-file index differential: {} absent", path.display());
+            return;
+        };
+        let pak = PakArchive::open(bytes).unwrap();
+        // Independent first-occurrence map, exactly what the old linear
+        // search would return for each normalized name.
+        let mut first: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        for (i, entry) in pak.entries().iter().enumerate() {
+            first.entry(entry.name.replace('\\', "/")).or_insert(i);
+        }
+        let mut extracted = 0usize;
+        for (i, entry) in pak.entries().iter().enumerate() {
+            let expected = first[&entry.name.replace('\\', "/")];
+            let found = pak.find(&entry.name).expect("every entry name must resolve");
+            assert_eq!(found.local_offset, pak.entries()[expected].local_offset, "{}", entry.name);
+            // extract-by-name goes through the index; extract_entry does
+            // not. Compare bytes for a bounded sample of small entries.
+            if i == expected && entry.uncompressed_size <= 4096 {
+                assert_eq!(
+                    pak.extract(&entry.name).unwrap(),
+                    pak.extract_entry(entry).unwrap(),
+                    "{}",
+                    entry.name
+                );
+                extracted += 1;
+            }
+        }
+        assert!(extracted > 0, "expected at least one small entry to compare");
+        eprintln!("index differential: compared {extracted} extract-by-name results");
     }
 }

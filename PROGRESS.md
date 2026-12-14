@@ -4,6 +4,34 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 
 ## Done and verified
 
+- **Asset-loading batch (2026-12-15) 🔄** (3 parallel subagents,
+  exclusive files, primary review):
+  - *`.pak` entry index* (`pak.rs`): normalized-name HashMap built at
+    open (memory + streaming); `find`/`extract` O(1). Duplicate names
+    keep the previous first-entry-wins semantics (pinned by test,
+    incl. backslash-normalization collisions); empty index falls back
+    to a linear scan. Real `GameData.pak` differential over all 5,139
+    entries + 4,032 byte-compared extracts.
+  - *DDS uncompressed mips + DX10* (`dds.rs`): all mip levels decoded
+    for uncompressed surfaces with checked arithmetic (pitch word
+    deliberately ignored — real files store 0 or a level-linear size,
+    documented); DX10 extension parsed into `Dx10Header` (data at 148),
+    DXGI 28/29/87/91/71/72/74/75/77/78 mapped to existing decoders,
+    everything else typed `UnsupportedDxgiFormat(n)` (BC7=98 never
+    guessed); level-count hardening; real-file multi-mip FNV
+    differentials (`cloud_shadow.dds`, `gradb.dds`) vs Python oracle.
+  - *Mission `ParentId` transforms* (`level.rs`): parented entities
+    without `Pos` get composed world transforms (`world = parent ∘
+    T·R·S`); island now emits 3,657 entities (was 3,653) with all
+    previous positions bit-identical; cycles/missing parents skipped;
+    `pos` convention mixing documented (authored parented positions
+    stay local).
+  - *Spawn-view bisect* (primary, main.rs): collision-proxy brushes,
+    vegetation caps, fog (`CRYOXIDE_NO_FOG=1`) and sky dome
+    (`CRYOXIDE_NO_SKY=1`) are all exonerated; remaining suspects are
+    mission props, the terrain gully, or the ocean plane (see
+    KNOWN_ISSUES).
+
 - **Frontend milestone (2026-12-14) 🔄** — replaced the developer-style
   startup text with a structured military sci-fi shell built in Bevy UI
   over the live 3D scene (real wgpu/Vulkan render, not a mockup):
@@ -868,9 +896,9 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 cargo test --workspace
   cryoxide_app:    61 passed  (… + collision-proxy detection/placements, frontend nav/screen-sync/labels/script tests)
   cryoxide_bevy:   3 passed  (FixedUpdate step + PostUpdate projection)
-  cryoxide_core:  432 passed  (… + destruction chains, nav smoothing, anim oracle ×2, audio D1/D2 regression, snapshot header probe, window config)
+  cryoxide_core:  444 passed  (… + destruction chains, nav smoothing, anim oracle ×2, audio D1/D2 regression, snapshot header probe, window config, pak index, DDS DX10/mips, parented mission entities)
   integration:     8 passed  (minigoal2: determinism, differential, replay, properties, fuzz)
-  total:          504 passed, 0 failed
+  total:          516 passed, 0 failed
 ```
 
 CLI evidence (in `analysis/fixtures/`):

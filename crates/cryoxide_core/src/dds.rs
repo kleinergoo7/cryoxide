@@ -4,7 +4,11 @@
 //! mip count, pixel-format fourCC and channel masks), computes
 //! the standard mip-chain data length, and decodes DXT1/DXT3/
 //! DXT5 levels and uncompressed levels (8/16/24/32-bit channels
-//! described by masks) to RGBA8. Differential reference:
+//! described by masks) to RGBA8. A `DX10` fourCC additionally
+//! carries the 20-byte `DDS_HEADER_DXT10` extension (DXGI format,
+//! resource dimension, array size); DXGI formats that map onto the
+//! decoders above are decoded, every other DXGI format is a typed
+//! `UnsupportedDxgiFormat` error. Differential reference:
 //! headers of the authorized extracted `Game/Levels/**` textures
 //! (e.g. Armada.dds: 2048x2048 DXT1, 12 mips). Note those files
 //! carry trailing bytes beyond the computed chain (observed +32
@@ -27,6 +31,23 @@ pub struct DdsHeader {
     /// 92, 96, 100, 104); all zero for compressed formats.
     pub masks: [u32; 4],
     pub caps: u32,
+    /// The 20-byte DX10 extension, present exactly when
+    /// `four_cc == Some(*b"DX10")`.
+    pub dx10: Option<Dx10Header>,
+}
+
+/// The `DDS_HEADER_DXT10` extension that follows the 128-byte
+/// header when the fourCC is `DX10`. Fields keep their DirectX
+/// names: `dxgi_format`, `resource_dimension` (2 = 1D,
+/// 3 = 2D, 4 = 3D), `misc_flag`, `array_size` (1 for a plain
+/// texture, 6 for a cubemap, N for an array) and `misc_flags2`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dx10Header {
+    pub dxgi_format: u32,
+    pub resource_dimension: u32,
+    pub misc_flag: u32,
+    pub array_size: u32,
+    pub misc_flags2: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +57,9 @@ pub enum DdsError {
     BadHeaderSize(u32),
     ZeroDimension,
     UnsupportedFourCc([u8; 4]),
+    /// A `DX10` header names a DXGI format this decoder does
+    /// not implement (the payload is the DXGI format number).
+    UnsupportedDxgiFormat(u32),
     InvalidLevel(u32),
     UnsupportedBitCount(u32),
     InvalidMask(u32),
@@ -51,6 +75,7 @@ impl fmt::Display for DdsError {
             Self::UnsupportedFourCc(cc) => {
                 write!(f, "unsupported DDS fourCC {:?}", String::from_utf8_lossy(cc))
             }
+            Self::UnsupportedDxgiFormat(n) => write!(f, "unsupported DXGI format {n}"),
             Self::InvalidLevel(l) => write!(f, "invalid mip level {l}"),
             Self::UnsupportedBitCount(n) => {
                 write!(f, "unsupported DDS bit count {n} (expected 8, 16, 24 or 32)")
@@ -98,6 +123,20 @@ pub fn parse_dds(bytes: &[u8]) -> Result<DdsHeader, DdsError> {
     if width == 0 || height == 0 {
         return Err(DdsError::ZeroDimension);
     }
+    let dx10 = if four_cc == Some(*b"DX10") {
+        // The DX10 extension follows the 128-byte header; its
+        // presence is part of the header, so a short file is
+        // truncated rather than a valid legacy header.
+        Some(Dx10Header {
+            dxgi_format: u32le(bytes, 128)?,
+            resource_dimension: u32le(bytes, 132)?,
+            misc_flag: u32le(bytes, 136)?,
+            array_size: u32le(bytes, 140)?,
+            misc_flags2: u32le(bytes, 144)?,
+        })
+    } else {
+        None
+    };
     Ok(DdsHeader {
         width,
         height,
@@ -109,7 +148,21 @@ pub fn parse_dds(bytes: &[u8]) -> Result<DdsHeader, DdsError> {
         rgb_bit_count,
         masks,
         caps,
+        dx10,
     })
+}
+
+/// Channel masks for the two 32-bit DXGI formats we decode
+/// (byte order in memory, as the legacy masks describe it).
+const RGBA8_MASKS: [u32; 4] = [0x0000_00ff, 0x0000_ff00, 0x00ff_0000, 0xff00_0000];
+const BGRA8_MASKS: [u32; 4] = [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0xff00_0000];
+
+/// The pixel layout addressed by the chain/level helpers: either
+/// a 4x4 block-compressed format or an uncompressed mask layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SurfaceLayout {
+    Block { four_cc: [u8; 4], block_bytes: u64 },
+    Uncompressed { bytes_per_pixel: u64, bit_count: u32, masks: [u32; 4] },
 }
 
 impl DdsHeader {
@@ -120,52 +173,127 @@ impl DdsHeader {
         }
     }
 
-    /// Bytes per 4x4 block for DXT1 (8) / DXT3 / DXT5 (16);
+    /// DXGI format to the layouts our decoders already implement.
+    /// Everything else (BC7, floating point, depth, ...) is
+    /// deliberately absent so it becomes a typed error rather
+    /// than a guessed decode.
+    fn dxgi_layout(dxgi_format: u32) -> Option<SurfaceLayout> {
+        Some(match dxgi_format {
+            28 | 29 => SurfaceLayout::Uncompressed {
+                bytes_per_pixel: 4,
+                bit_count: 32,
+                masks: RGBA8_MASKS,
+            },
+            87 | 91 => SurfaceLayout::Uncompressed {
+                bytes_per_pixel: 4,
+                bit_count: 32,
+                masks: BGRA8_MASKS,
+            },
+            71 | 72 => SurfaceLayout::Block { four_cc: *b"DXT1", block_bytes: 8 },
+            74 | 75 => SurfaceLayout::Block { four_cc: *b"DXT3", block_bytes: 16 },
+            77 | 78 => SurfaceLayout::Block { four_cc: *b"DXT5", block_bytes: 16 },
+            _ => return None,
+        })
+    }
+
+    /// Layout used for chain length/offset math, or `None` when
+    /// the format is unknown/unsupported (no error detail).
+    fn layout(&self) -> Option<SurfaceLayout> {
+        if let Some(dx10) = &self.dx10 {
+            return Self::dxgi_layout(dx10.dxgi_format);
+        }
+        if let Some(cc) = self.four_cc {
+            return match cc {
+                [b'D', b'X', b'T', b'1'] => {
+                    Some(SurfaceLayout::Block { four_cc: cc, block_bytes: 8 })
+                }
+                [b'D', b'X', b'T', b'3'] | [b'D', b'X', b'T', b'5'] => {
+                    Some(SurfaceLayout::Block { four_cc: cc, block_bytes: 16 })
+                }
+                _ => None,
+            };
+        }
+        let bytes_per_pixel = match self.rgb_bit_count {
+            8 => 1,
+            16 => 2,
+            24 => 3,
+            32 => 4,
+            _ => return None,
+        };
+        Some(SurfaceLayout::Uncompressed {
+            bytes_per_pixel,
+            bit_count: self.rgb_bit_count,
+            masks: self.masks,
+        })
+    }
+
+    /// Like [`Self::layout`], but distinguishes unsupported
+    /// formats with the typed decode error.
+    fn decode_layout(&self) -> Result<SurfaceLayout, DdsError> {
+        if let Some(dx10) = &self.dx10 {
+            return Self::dxgi_layout(dx10.dxgi_format)
+                .ok_or(DdsError::UnsupportedDxgiFormat(dx10.dxgi_format));
+        }
+        if let Some(layout) = self.layout() {
+            return Ok(layout);
+        }
+        match self.four_cc {
+            Some(cc) => Err(DdsError::UnsupportedFourCc(cc)),
+            None => Err(DdsError::UnsupportedBitCount(self.rgb_bit_count)),
+        }
+    }
+
+    /// Bytes per 4x4 block for DXT1 (8) / DXT3 / DXT5 (16),
+    /// including DX10 headers mapped onto those formats;
     /// `None` for uncompressed or unknown formats.
     pub fn block_bytes(&self) -> Option<u64> {
-        if self.four_cc == Some(*b"DXT1") {
-            Some(8)
-        } else if self.four_cc == Some(*b"DXT3") || self.four_cc == Some(*b"DXT5") {
-            Some(16)
-        } else {
-            None
+        match self.layout()? {
+            SurfaceLayout::Block { block_bytes, .. } => Some(block_bytes),
+            SurfaceLayout::Uncompressed { .. } => None,
         }
     }
 
     /// Bytes per pixel for a supported uncompressed format
-    /// (8/16/24/32-bit), or `None` for compressed/unknown
-    /// formats and for `rgb_bit_count == 0` or any other bit
-    /// count. A zero bit count therefore yields no chain
-    /// length (the synthetic-header case); decoding such a
-    /// header reports `UnsupportedBitCount(0)` instead.
+    /// (8/16/24/32-bit, or a DX10 header mapped onto one), or
+    /// `None` for compressed/unknown formats and for
+    /// `rgb_bit_count == 0` or any other bit count. A zero bit
+    /// count therefore yields no chain length (the
+    /// synthetic-header case); decoding such a header reports
+    /// `UnsupportedBitCount(0)` instead.
     fn uncompressed_bytes_per_pixel(&self) -> Option<u64> {
-        if self.four_cc.is_some() {
-            return None;
+        match self.layout()? {
+            SurfaceLayout::Uncompressed { bytes_per_pixel, .. } => Some(bytes_per_pixel),
+            SurfaceLayout::Block { .. } => None,
         }
-        match self.rgb_bit_count {
-            8 => Some(1),
-            16 => Some(2),
-            24 => Some(3),
-            32 => Some(4),
-            _ => None,
-        }
+    }
+
+    /// Mip levels to walk: `mip_maps` (0 treated as 1) capped at
+    /// the longest possible chain for the dimensions
+    /// (`floor(log2(max(w, h))) + 1`). The cap only affects
+    /// malformed headers and prevents unbounded work.
+    fn level_count(&self) -> u32 {
+        let declared = if self.mip_maps == 0 { 1 } else { self.mip_maps };
+        let max_dim = self.width.max(self.height).max(1);
+        declared.min(32 - max_dim.leading_zeros())
     }
 
     /// Standard mip-chain data length: for compressed formats
     /// sum over levels of ceil(w/4)*ceil(h/4)*block_bytes, for
     /// supported uncompressed formats sum of w*h*bytes_per_pixel,
     /// with dimensions halved per level (min 1). Level count is
-    /// `mip_maps` (0 treated as 1). `None` for unknown formats
-    /// and uncompressed headers with bit count 0/unsupported.
+    /// `mip_maps` (0 treated as 1, capped as in
+    /// [`Self::level_count`]). `None` for unknown formats and
+    /// uncompressed headers with bit count 0/unsupported.
     pub fn expected_data_len(&self) -> Option<u64> {
-        let levels = if self.mip_maps == 0 { 1 } else { self.mip_maps };
+        let levels = self.level_count();
         let mut total: u64 = 0;
         if let Some(block) = self.block_bytes() {
             for l in 0..levels {
-                let w = (self.width >> l).max(1);
-                let h = (self.height >> l).max(1);
-                total = total
-                    .checked_add(((w + 3) / 4) as u64 * ((h + 3) / 4) as u64 * block)?;
+                let w = (self.width >> l).max(1) as u64;
+                let h = (self.height >> l).max(1) as u64;
+                total = total.checked_add(
+                    ((w + 3) / 4).checked_mul((h + 3) / 4)?.checked_mul(block)?,
+                )?;
             }
         } else if let Some(bpp) = self.uncompressed_bytes_per_pixel() {
             for l in 0..levels {
@@ -296,30 +424,38 @@ pub fn decode_dxt(bytes: &[u8]) -> Result<DecodedImage, DdsError> {
 
 /// Dimensions of mip `level`: each axis halved (shift) per level,
 /// minimum 1. `None` when the level does not exist (level count
-/// is `mip_maps`, or 1 when `mip_maps == 0`).
+/// is `mip_maps`, or 1 when `mip_maps == 0`, capped at the
+/// longest possible chain for the dimensions).
 pub fn level_dimensions(header: &DdsHeader, level: u32) -> Option<(u32, u32)> {
-    let levels = if header.mip_maps == 0 { 1 } else { header.mip_maps };
-    if level >= levels {
+    if level >= header.level_count() {
         return None;
     }
     Some(((header.width >> level).max(1), (header.height >> level).max(1)))
 }
 
 /// Byte offset of mip `level`'s data within the file (128-byte
-/// header + standard sizes of preceding levels: compressed
-/// block sizes for DXT, w*h*bytes_per_pixel for uncompressed).
+/// header, plus the 20-byte DX10 extension when present, plus the
+/// standard sizes of preceding levels: compressed block sizes for
+/// DXT, w*h*bytes_per_pixel for uncompressed). `pitch_or_linear_size`
+/// is intentionally not used: the extracted Crytek files store 0 or
+/// a level-linear size there (gradb.dds: 3072 for a 32x32x24bpp
+/// level), not a padded row pitch, and the chain is tightly packed.
 pub fn level_byte_offset(header: &DdsHeader, level: u32) -> Option<usize> {
     level_dimensions(header, level)?;
-    let mut offset: u64 = 128;
+    let mut offset: u64 = 128 + if header.dx10.is_some() { 20 } else { 0 };
     if let Some(block) = header.block_bytes() {
         for l in 0..level {
             let (w, h) = level_dimensions(header, l)?;
-            offset += ((w + 3) / 4) as u64 * ((h + 3) / 4) as u64 * block;
+            let w = w as u64;
+            let h = h as u64;
+            offset = offset.checked_add(
+                ((w + 3) / 4).checked_mul((h + 3) / 4)?.checked_mul(block)?,
+            )?;
         }
     } else if let Some(bpp) = header.uncompressed_bytes_per_pixel() {
         for l in 0..level {
             let (w, h) = level_dimensions(header, l)?;
-            offset += w as u64 * h as u64 * bpp;
+            offset = offset.checked_add((w as u64).checked_mul(h as u64)?.checked_mul(bpp)?)?;
         }
     } else {
         return None;
@@ -357,7 +493,7 @@ fn scale_channel(pixel: u32, params: Option<(u32, u64)>, is_alpha: bool) -> u8 {
     }
 }
 
-/// Decode mip `level` of an uncompressed DDS file by generic
+/// Decode mip `level` of an uncompressed surface by generic
 /// mask extraction. Stored channel values are output faithfully
 /// (scaled to 8 bits); a present alpha mask whose bytes are all
 /// zero therefore yields alpha 0 — remapping is the
@@ -366,19 +502,17 @@ fn decode_uncompressed_level(
     bytes: &[u8],
     header: &DdsHeader,
     level: u32,
+    bytes_per_pixel: u64,
+    bit_count: u32,
+    masks: [u32; 4],
 ) -> Result<DecodedImage, DdsError> {
     let (width, height) =
         level_dimensions(header, level).ok_or(DdsError::InvalidLevel(level))?;
-    let bpp = match header.rgb_bit_count {
-        8 => 1usize,
-        16 => 2,
-        24 => 3,
-        32 => 4,
-        n => return Err(DdsError::UnsupportedBitCount(n)),
-    };
+    let bpp = usize::try_from(bytes_per_pixel)
+        .map_err(|_| DdsError::UnsupportedBitCount(bit_count))?;
     let mut params = [None; 4];
-    for (i, mask) in header.masks.iter().enumerate() {
-        params[i] = uncompressed_channel(*mask, header.rgb_bit_count)?;
+    for (i, mask) in masks.iter().enumerate() {
+        params[i] = uncompressed_channel(*mask, bit_count)?;
     }
     let start = level_byte_offset(header, level).ok_or(DdsError::InvalidLevel(level))?;
     let pixels = (width as usize)
@@ -401,36 +535,39 @@ fn decode_uncompressed_level(
     Ok(DecodedImage { width, height, rgba })
 }
 
-/// Decode mip `level` of a DXT1/DXT3/DXT5 or uncompressed
-/// (8/16/24/32-bit, mask-described) DDS file to RGBA8.
-/// Levels are laid out at their standard offsets; trailing
-/// bytes after the full chain (e.g. Crytek trailers in the
-/// extracted files) are ignored.
-pub fn decode_level(bytes: &[u8], level: u32) -> Result<DecodedImage, DdsError> {
-    let header = parse_dds(bytes)?;
-    let Some(four_cc) = header.four_cc else {
-        return decode_uncompressed_level(bytes, &header, level);
-    };
-    let block_bytes = header.block_bytes().ok_or(DdsError::UnsupportedFourCc(four_cc))? as usize;
+/// Decode mip `level` of a block-compressed surface to RGBA8,
+/// cropping edge blocks to the level dimensions.
+fn decode_block_level(
+    bytes: &[u8],
+    header: &DdsHeader,
+    level: u32,
+    four_cc: &[u8; 4],
+    block_bytes: usize,
+) -> Result<DecodedImage, DdsError> {
     let (width, height) =
-        level_dimensions(&header, level).ok_or(DdsError::InvalidLevel(level))?;
-    let start = level_byte_offset(&header, level).ok_or(DdsError::InvalidLevel(level))?;
-    let blocks_x = ((width + 3) / 4) as usize;
-    let blocks_y = ((height + 3) / 4) as usize;
-    let needed = blocks_x * blocks_y * block_bytes;
-    let data = bytes
-        .get(start..start + needed)
+        level_dimensions(header, level).ok_or(DdsError::InvalidLevel(level))?;
+    let start = level_byte_offset(header, level).ok_or(DdsError::InvalidLevel(level))?;
+    let blocks_x = width.div_ceil(4) as usize;
+    let blocks_y = height.div_ceil(4) as usize;
+    let needed = blocks_x
+        .checked_mul(blocks_y)
+        .and_then(|n| n.checked_mul(block_bytes))
         .ok_or(DdsError::Truncated)?;
-    let mut rgba = vec![0u8; (width * height * 4) as usize];
+    let end = start.checked_add(needed).ok_or(DdsError::Truncated)?;
+    let data = bytes.get(start..end).ok_or(DdsError::Truncated)?;
+    let pixel_count = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or(DdsError::Truncated)?;
+    let mut rgba = vec![0u8; pixel_count.checked_mul(4).ok_or(DdsError::Truncated)?];
     for by in 0..blocks_y {
         for bx in 0..blocks_x {
             let off = (by * blocks_x + bx) * block_bytes;
-            let pixels = decode_block(&four_cc, &data[off..off + block_bytes])?;
+            let pixels = decode_block(four_cc, &data[off..off + block_bytes])?;
             for y in 0..4u32 {
                 for x in 0..4u32 {
                     let (px, py) = (bx as u32 * 4 + x, by as u32 * 4 + y);
                     if px < width && py < height {
-                        let o = ((py * width + px) * 4) as usize;
+                        let o = (py as usize * width as usize + px as usize) * 4;
                         rgba[o..o + 4].copy_from_slice(&pixels[(y * 4 + x) as usize]);
                     }
                 }
@@ -438,6 +575,25 @@ pub fn decode_level(bytes: &[u8], level: u32) -> Result<DecodedImage, DdsError> 
         }
     }
     Ok(DecodedImage { width, height, rgba })
+}
+
+/// Decode mip `level` of a DXT1/DXT3/DXT5 or uncompressed
+/// (8/16/24/32-bit, mask-described) DDS file to RGBA8, including
+/// `DX10` headers whose DXGI format maps onto those decoders.
+/// Levels are laid out at their standard offsets; trailing bytes
+/// after the full chain (e.g. Crytek trailers in the extracted
+/// files) are ignored. Unsupported DXGI formats are reported as
+/// `UnsupportedDxgiFormat`.
+pub fn decode_level(bytes: &[u8], level: u32) -> Result<DecodedImage, DdsError> {
+    let header = parse_dds(bytes)?;
+    match header.decode_layout()? {
+        SurfaceLayout::Uncompressed { bytes_per_pixel, bit_count, masks } => {
+            decode_uncompressed_level(bytes, &header, level, bytes_per_pixel, bit_count, masks)
+        }
+        SurfaceLayout::Block { four_cc, block_bytes } => {
+            decode_block_level(bytes, &header, level, &four_cc, block_bytes as usize)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -473,6 +629,25 @@ mod tests {
         for (i, m) in masks.iter().enumerate() {
             b[92 + i * 4..96 + i * 4].copy_from_slice(&m.to_le_bytes());
         }
+        b
+    }
+
+    /// 128-byte header with a `DX10` fourCC followed by the 20-byte
+    /// DX10 extension (miscFlag and miscFlags2 default to 0).
+    fn synthetic_dx10(
+        width: u32,
+        height: u32,
+        mips: u32,
+        dxgi_format: u32,
+        resource_dimension: u32,
+        array_size: u32,
+    ) -> Vec<u8> {
+        let mut b = synthetic(width, height, mips, b"DX10");
+        b.extend_from_slice(&dxgi_format.to_le_bytes());
+        b.extend_from_slice(&resource_dimension.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes()); // miscFlag
+        b.extend_from_slice(&array_size.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes()); // miscFlags2
         b
     }
 
@@ -893,5 +1068,272 @@ mod tests {
         let l8 = decode_level(&bytes, 8).unwrap();
         assert_eq!((l8.width, l8.height), (1, 1));
         assert_eq!(&l8.rgba[..], &[38, 53, 23, 0]);
+    }
+
+    #[test]
+    fn uncompressed_multi_mip_offsets_dimensions_and_pixels() {
+        // RGBA byte order so stored bytes equal decoded RGBA.
+        let masks = [0x0000_00ff, 0x0000_ff00, 0x00ff_0000, 0xff00_0000];
+        let mut f = synthetic_uncompressed(8, 4, 4, 32, masks);
+        let header = parse_dds(&f).unwrap();
+        // 8x4 + 4x2 + 2x1 + 1x1, four bytes each.
+        assert_eq!(header.expected_data_len(), Some(128 + 32 + 8 + 4));
+        assert_eq!(level_dimensions(&header, 0), Some((8, 4)));
+        assert_eq!(level_dimensions(&header, 1), Some((4, 2)));
+        assert_eq!(level_dimensions(&header, 2), Some((2, 1)));
+        assert_eq!(level_dimensions(&header, 3), Some((1, 1)));
+        assert_eq!(level_dimensions(&header, 4), None);
+        assert_eq!(level_byte_offset(&header, 0), Some(128));
+        assert_eq!(level_byte_offset(&header, 1), Some(128 + 128));
+        assert_eq!(level_byte_offset(&header, 2), Some(128 + 128 + 32));
+        assert_eq!(level_byte_offset(&header, 3), Some(128 + 128 + 32 + 8));
+        // A nonzero pitch is parsed but does not change the tightly
+        // packed chain (real Crytek files store 0 or a linear size).
+        let mut pitched = f.clone();
+        pitched[20..24].copy_from_slice(&3072u32.to_le_bytes());
+        let hp = parse_dds(&pitched).unwrap();
+        assert_eq!(hp.pitch_or_linear_size, 3072);
+        assert_eq!(level_byte_offset(&hp, 3), level_byte_offset(&header, 3));
+        // Distinct RGBA bytes per level: [level, pixel index, 128, 255].
+        let mut expected = Vec::new();
+        for level in 0..4u32 {
+            let (w, h) = level_dimensions(&header, level).unwrap();
+            let mut level_bytes = Vec::new();
+            for i in 0..(w * h) as u8 {
+                level_bytes.extend_from_slice(&[level as u8, i, 128, 255]);
+            }
+            f.extend_from_slice(&level_bytes);
+            expected.push(level_bytes);
+        }
+        for level in 0..4u32 {
+            let img = decode_level(&f, level).unwrap();
+            let (w, h) = level_dimensions(&header, level).unwrap();
+            assert_eq!((img.width, img.height), (w, h), "level {level}");
+            assert_eq!(img.rgba, expected[level as usize], "level {level}");
+        }
+    }
+
+    #[test]
+    fn dx10_rgba8_decodes_all_mips_at_extension_offset() {
+        // DXGI_FORMAT_R8G8B8A8_UNORM = 28, TEXTURE2D = 3.
+        let mut f = synthetic_dx10(4, 2, 2, 28, 3, 1);
+        let header = parse_dds(&f).unwrap();
+        assert_eq!(header.four_cc_name(), "DX10");
+        let dx = header.dx10.as_ref().unwrap();
+        assert_eq!(
+            (dx.dxgi_format, dx.resource_dimension, dx.array_size),
+            (28, 3, 1)
+        );
+        assert_eq!(header.block_bytes(), None);
+        assert_eq!(header.expected_data_len(), Some(32 + 8));
+        // Level data starts after the 20-byte DX10 extension.
+        assert_eq!(level_byte_offset(&header, 0), Some(148));
+        assert_eq!(level_byte_offset(&header, 1), Some(148 + 32));
+        for i in 0..8u8 {
+            f.extend_from_slice(&[i, i + 10, i + 20, 255 - i]);
+        }
+        for i in 0..2u8 {
+            f.extend_from_slice(&[200 + i, 100 + i, 50 + i, i]);
+        }
+        let l0 = decode_level(&f, 0).unwrap();
+        assert_eq!((l0.width, l0.height), (4, 2));
+        for i in 0..8u8 {
+            assert_eq!(
+                &l0.rgba[i as usize * 4..i as usize * 4 + 4],
+                &[i, i + 10, i + 20, 255 - i]
+            );
+        }
+        assert_eq!(decode_dxt(&f).unwrap(), l0);
+        let l1 = decode_level(&f, 1).unwrap();
+        assert_eq!((l1.width, l1.height), (2, 1));
+        assert_eq!(&l1.rgba[0..4], &[200, 100, 50, 0]);
+        assert_eq!(&l1.rgba[4..8], &[201, 101, 51, 1]);
+        assert_eq!(decode_level(&f, 2), Err(DdsError::InvalidLevel(2)));
+    }
+
+    #[test]
+    fn dx10_bgra8_and_bc_formats_map_to_existing_decoders() {
+        // DXGI_FORMAT_B8G8R8A8_UNORM = 87: stored BGRA -> decoded RGBA.
+        let mut f = synthetic_dx10(2, 1, 1, 87, 3, 1);
+        f.extend_from_slice(&[30, 20, 10, 40]);
+        f.extend_from_slice(&[1, 2, 3, 4]);
+        let img = decode_dxt(&f).unwrap();
+        assert_eq!(&img.rgba[0..4], &[10, 20, 30, 40]);
+        assert_eq!(&img.rgba[4..8], &[3, 2, 1, 4]);
+
+        // DXGI_FORMAT_BC1_UNORM = 71: one solid-red block.
+        let mut f = synthetic_dx10(4, 4, 1, 71, 3, 1);
+        f.extend_from_slice(&0xF800u16.to_le_bytes());
+        f.extend_from_slice(&0xF800u16.to_le_bytes());
+        f.extend_from_slice(&0u32.to_le_bytes());
+        let h = parse_dds(&f).unwrap();
+        assert_eq!(h.block_bytes(), Some(8));
+        assert_eq!(h.expected_data_len(), Some(8));
+        let img = decode_dxt(&f).unwrap();
+        assert!(img.rgba.chunks_exact(4).all(|p| p == [255, 0, 0, 255]));
+
+        // DXGI_FORMAT_BC3_UNORM = 77: all-zero block (black, alpha 0).
+        let mut f = synthetic_dx10(4, 4, 1, 77, 3, 1);
+        f.extend_from_slice(&[0u8; 16]);
+        let h = parse_dds(&f).unwrap();
+        assert_eq!(h.block_bytes(), Some(16));
+        let img = decode_dxt(&f).unwrap();
+        assert_eq!(&img.rgba[0..4], &[0, 0, 0, 0]);
+
+        // DXGI_FORMAT_BC2_UNORM = 74 maps onto the DXT3 decoder.
+        let mut f = synthetic_dx10(4, 4, 1, 74, 3, 1);
+        f.extend_from_slice(&[0u8; 16]);
+        assert_eq!(parse_dds(&f).unwrap().block_bytes(), Some(16));
+        assert!(decode_dxt(&f).is_ok());
+    }
+
+    #[test]
+    fn dx10_bc7_and_unknown_dxgi_formats_are_typed_unsupported() {
+        // DXGI_FORMAT_BC7_UNORM = 98, with non-default extension fields.
+        let mut f = synthetic_dx10(8, 8, 2, 98, 3, 6);
+        f[136..140].copy_from_slice(&0x4u32.to_le_bytes()); // miscFlag (cube)
+        f[144..148].copy_from_slice(&0x1u32.to_le_bytes()); // miscFlags2
+        f.extend_from_slice(&[0u8; 16 * 4 + 4 * 4]); // payload is present but undecodable
+        let h = parse_dds(&f).unwrap();
+        let dx = h.dx10.as_ref().unwrap();
+        assert_eq!(dx.dxgi_format, 98);
+        assert_eq!(dx.resource_dimension, 3);
+        assert_eq!(dx.misc_flag, 0x4);
+        assert_eq!(dx.array_size, 6);
+        assert_eq!(dx.misc_flags2, 0x1);
+        assert_eq!(h.block_bytes(), None);
+        assert_eq!(h.expected_data_len(), None);
+        assert_eq!(decode_dxt(&f), Err(DdsError::UnsupportedDxgiFormat(98)));
+        assert_eq!(decode_level(&f, 0), Err(DdsError::UnsupportedDxgiFormat(98)));
+        assert!(DdsError::UnsupportedDxgiFormat(98).to_string().contains("98"));
+
+        // DXGI_FORMAT_R32G32B32A32_FLOAT = 2 is not in the mapping:
+        // never guess a decode for it.
+        let mut f = synthetic_dx10(4, 4, 1, 2, 3, 1);
+        f.extend_from_slice(&[0u8; 64]);
+        assert_eq!(decode_dxt(&f), Err(DdsError::UnsupportedDxgiFormat(2)));
+    }
+
+    #[test]
+    fn dx10_truncated_header_and_payload_are_typed_errors() {
+        // DX10 fourCC but no extension.
+        let f = synthetic(4, 4, 1, b"DX10");
+        assert_eq!(parse_dds(&f), Err(DdsError::Truncated));
+        assert_eq!(decode_dxt(&f), Err(DdsError::Truncated));
+        // Partial extension.
+        let mut f = synthetic(4, 4, 1, b"DX10");
+        f.extend_from_slice(&[0u8; 10]);
+        assert_eq!(parse_dds(&f), Err(DdsError::Truncated));
+        // Full header, missing level 0 payload.
+        let f = synthetic_dx10(4, 4, 1, 28, 3, 1);
+        assert_eq!(parse_dds(&f).unwrap().dx10.unwrap().dxgi_format, 28);
+        assert_eq!(decode_dxt(&f), Err(DdsError::Truncated));
+        // Level 0 complete, level 1 truncated.
+        let mut f = synthetic_dx10(4, 2, 2, 28, 3, 1);
+        f.extend_from_slice(&[0u8; 4 * 2 * 4]);
+        f.extend_from_slice(&[0u8; 3]); // level 1 needs 8 bytes
+        assert!(decode_level(&f, 0).is_ok());
+        assert_eq!(decode_level(&f, 1), Err(DdsError::Truncated));
+    }
+
+    #[test]
+    fn garbage_and_mutated_headers_never_panic() {
+        fn exercise(bytes: &[u8]) {
+            if let Ok(header) = parse_dds(bytes) {
+                let _ = header.expected_data_len();
+                let _ = header.block_bytes();
+                for level in [0, 1, 3, 7, u32::MAX] {
+                    let _ = level_dimensions(&header, level);
+                    let _ = level_byte_offset(&header, level);
+                    let _ = decode_level(bytes, level);
+                }
+                let _ = decode_dxt(bytes);
+            }
+        }
+        // Deterministic LCG so failures reproduce.
+        let mut state = 0x1234_5678u32;
+        let mut next = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state
+        };
+        for len in 0..200usize {
+            let buf: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            exercise(&buf);
+        }
+        // Mutate valid headers so the parser/decoder paths (not just
+        // BadMagic) are fuzzed too.
+        for _ in 0..300 {
+            let mut f = match next() % 4 {
+                0 => synthetic(8, 4, 3, b"DXT1"),
+                1 => synthetic_uncompressed(
+                    8,
+                    4,
+                    3,
+                    32,
+                    [0xff, 0xff00, 0xff0000, 0xff000000],
+                ),
+                2 => synthetic_dx10(8, 4, 3, 28, 3, 1),
+                _ => synthetic_dx10(8, 4, 3, 98, 3, 1),
+            };
+            f.extend_from_slice(&[0u8; 256]);
+            let mutations = 1 + next() % 8;
+            for _ in 0..mutations {
+                let idx = next() as usize % f.len();
+                f[idx] = next() as u8;
+            }
+            exercise(&f);
+        }
+    }
+
+    #[test]
+    fn real_uncompressed_mip_chains_match_python_oracle() {
+        // Census of the extracted assets found zero DX10/BC7 DDS
+        // files, so the real-file differential covers uncompressed
+        // multi-mip surfaces instead (Python oracle: independent
+        // header/mask extraction and FNV-1a32 per level).
+        let cloud = real_path("extracted/game/Game/Levels/sphere/cloud_shadow.dds");
+        if let Ok(bytes) = std::fs::read(&cloud) {
+            let h = parse_dds(&bytes).unwrap();
+            assert_eq!((h.width, h.height, h.mip_maps), (512, 512, 10));
+            assert_eq!(h.four_cc, None);
+            assert_eq!(h.rgb_bit_count, 32);
+            assert_eq!(h.masks, [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0xff00_0000]);
+            assert_eq!(h.expected_data_len(), Some(1_398_100));
+            assert_eq!(level_byte_offset(&h, 9), Some(128 + 1_398_096));
+            let cases: [(u32, u32, u32, u32, [u8; 4]); 3] = [
+                (0, 512, 512, 0xe4a7_de43, [255, 255, 255, 0]),
+                (5, 16, 16, 0x54bc_3c54, [227, 227, 227, 0]),
+                (9, 1, 1, 0x1cd8_4998, [139, 139, 139, 0]),
+            ];
+            for (level, w, h, fnv, first) in cases {
+                let img = decode_level(&bytes, level).unwrap();
+                assert_eq!((img.width, img.height), (w, h), "level {level}");
+                assert_eq!(&img.rgba[0..4], &first, "level {level}");
+                assert_eq!(fnv1a32(&img.rgba), fnv, "level {level}");
+            }
+        }
+        let gradb = real_path("extracted/game/Editor/Objects/gradb.dds");
+        if let Ok(bytes) = std::fs::read(&gradb) {
+            let h = parse_dds(&bytes).unwrap();
+            assert_eq!((h.width, h.height, h.mip_maps), (32, 32, 6));
+            assert_eq!(h.four_cc, None);
+            assert_eq!(h.rgb_bit_count, 24);
+            assert_eq!(h.masks, [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0]);
+            // Exact chain, no trailer: 128 + 3 * 1365.
+            assert_eq!(bytes.len(), 4223);
+            assert_eq!(h.expected_data_len(), Some(4095));
+            assert_eq!(level_byte_offset(&h, 5), Some(4220));
+            let cases: [(u32, u32, u32, u32, [u8; 4]); 3] = [
+                (0, 32, 32, 0x3de7_3797, [0, 0, 255, 255]),
+                (3, 4, 4, 0x2123_37df, [43, 43, 255, 255]),
+                (5, 1, 1, 0x7f97_b105, [113, 113, 255, 255]),
+            ];
+            for (level, w, h, fnv, first) in cases {
+                let img = decode_level(&bytes, level).unwrap();
+                assert_eq!((img.width, img.height), (w, h), "level {level}");
+                assert_eq!(&img.rgba[0..4], &first, "level {level}");
+                assert_eq!(fnv1a32(&img.rgba), fnv, "level {level}");
+            }
+        }
     }
 }
