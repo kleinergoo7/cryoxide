@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FunctionRecord",
+  "type": "object",
+  "required": ["function_id", "reconstructed_name", "status", "original_address", "source_path", "evidence", "unresolved"],
+  "properties": {
+    "function_id": { "type": "string", "minLength": 1 },
+    "reconstructed_name": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["discovered", "static_analysis", "dynamic_observation", "compilable", "differential_passed", "coverage_validated", "unresolved"]
+    },
+    "original_address": { "type": ["string", "null"] },
+    "source_path": { "type": ["string", "null"] },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["static", "decompiled", "dynamic", "differential", "boundary", "property", "stateful", "coverage", "fuzz", "mutation", "formal", "performance"]
+      }
+    },
+    "unresolved": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

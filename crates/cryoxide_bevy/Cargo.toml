@@ -1,0 +1,13 @@
+[package]
+name = "cryoxide_bevy"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Minimal Bevy integration: drives the deterministic cryoxide_core simulation from Bevy schedules and projects state to Transforms."
+
+[dependencies]
+cryoxide_core = { path = "../cryoxide_core" }
+bevy_app = "0.17"
+bevy_ecs = "0.17"
+bevy_math = "0.17"
+bevy_transform = "0.17"

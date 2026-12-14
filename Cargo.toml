@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cryoxide_core",
+    "crates/cryoxide_tools",
+    "crates/cryoxide_bevy",
+    "crates/cryoxide_app",
+    # "archive/cryoxide_vk" intentionally excluded: archived ash backend (see archive/README.md)
+]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.81"
+
+[profile.dev]
+debug = true
+
+[profile.release]
+lto = "thin"

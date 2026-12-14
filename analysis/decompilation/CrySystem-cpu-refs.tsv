@@ -1,0 +1,9 @@
+string_addr	string	ref_from	function_addr	function_name	function_size
+367617f8	GetLogicalProcessorInformation	36502ae5	36502820	FUN_36502820	2184
+367617f8	GetLogicalProcessorInformation	3650aa76	3650a7e0	FUN_3650a7e0	1316
+367688e8	\n--- CPU detection ---\n	3650a809	3650a7e0	FUN_3650a7e0	1316
+36768958	Processor %d:\n	3650a940	3650a7e0	FUN_3650a7e0	1316
+36768a20	3DNow!: present\n	3650a9f2	3650a7e0	FUN_3650a7e0	1316
+36768a38	3DNow!: not present\n	3650aa00	3650a7e0	FUN_3650a7e0	1316
+36776d50	HARDWARE\DESCRIPTION\System\CentralProcessor\0	365c7d66	365c7d10	FUN_365c7d10	363
+36776d50	HARDWARE\DESCRIPTION\System\CentralProcessor\0	365c7540	365c7500	FUN_365c7500	217

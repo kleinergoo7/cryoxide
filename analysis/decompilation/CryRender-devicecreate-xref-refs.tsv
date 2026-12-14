@@ -1,0 +1,5 @@
+data_addr	ref_from	function_addr	function_name	function_size
+3865aac8	381c9acf	381c99b0	FUN_381c99b0	746
+3865aac8	381c9d10	381c9cf0	FUN_381c9cf0	113
+3865aab0	381c9cb9	381c9ca0	FUN_381c9ca0	72
+3865aab0	381c9c56	381c99b0	FUN_381c99b0	746

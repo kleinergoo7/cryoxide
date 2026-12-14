@@ -1,0 +1,8 @@
+[package]
+name = "cryoxide_core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Deterministic authoritative simulation core for a behavior-driven FPS engine (no rendering/Bevy dependency)."
+
+[dependencies]

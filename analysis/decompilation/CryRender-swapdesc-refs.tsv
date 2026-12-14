@@ -1,0 +1,5 @@
+string_addr	string	ref_from	function_addr	function_name	function_size
+38254e78	Windowed	380c875a	380c8710	FUN_380c8710	1101
+38254e78	Windowed	380c876b	380c8710	FUN_380c8710	1101
+38254e78	Windowed	380c98b8	380c94c0	FUN_380c94c0	5598
+38254e78	Windowed	380c98ca	380c94c0	FUN_380c94c0	5598

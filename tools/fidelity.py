@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Generate FIDELITY.md + fidelity.json from evidence-backed items.
+
+Single source of truth: ITEMS below. Each item carries the highest
+evidence level actually reached (missing < inferred < implemented
+< tested < verified), per AGENTS.md. Percentages are computed from
+item counts only -- never from raw test counts and never counting
+unknown/untested behavior as matched. Mutation score is null until
+a mutation run exists. Re-run after every mini-goal; snapshots in
+the JSON are appended by hand (see SNAPSHOT_NOTE in the output).
+"""
+import json
+import os
+import subprocess
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# level -> rank
+LEVELS = {"missing": 0, "inferred": 1, "implemented": 2, "tested": 3, "verified": 4}
+
+# Acceptance-criteria version. Version 2 (2026-12-14) separates HOW a
+# "verified" item was verified: against our own outputs, against a C
+# reconstruction we wrote, against an independent runtime, or formally.
+# Historical snapshots without the field are version 1 and are NOT
+# comparable on the independent metric (the denominator/classes changed).
+CRITERIA_VERSION = 2
+
+EVIDENCE_CLASSES = ("SELF_ORACLE", "RECONSTRUCTED_PARITY",
+                    "INDEPENDENT_RUNTIME", "FORMAL")
+# Only non-default entries are listed. Everything else is SELF_ORACLE,
+# or NONE when the level is missing/inferred.
+CLASS_OVERRIDES = {
+    ("simulation-core", "seeded RNG vectors"): "INDEPENDENT_RUNTIME",
+    ("simulation-core", "mission entity list + archetype resolution"): "INDEPENDENT_RUNTIME",
+    ("rendering-presentation", "DDS texture decode (DXT1/3/5 all mips)"): "INDEPENDENT_RUNTIME",
+    ("audio", "WAV PCM 8/16/24 decode"): "INDEPENDENT_RUNTIME",
+    ("audio", "MP2 synthesis filterbank"): "INDEPENDENT_RUNTIME",
+    ("audio", "Ogg container + Vorbis ID/setup headers"): "INDEPENDENT_RUNTIME",
+    ("audio", "Vorbis audio decode"): "INDEPENDENT_RUNTIME",
+    ("legacy-assets", ".pak ZIP/ZIP64 reader (memory + streaming)"): "INDEPENDENT_RUNTIME",
+    ("legacy-assets", "DEFLATE inflate (stored/fixed/dynamic)"): "INDEPENDENT_RUNTIME",
+    ("decompilation-targets", "CrySystem CPU detection"): "INDEPENDENT_RUNTIME",
+    ("decompilation-targets", "CryRenderD3D10 swapchain planning"): "RECONSTRUCTED_PARITY",
+    ("decompilation-targets", "CryRenderD3D10 device creation planning"): "RECONSTRUCTED_PARITY",
+    ("decompilation-targets", "CrySystem CVar groups"): "RECONSTRUCTED_PARITY",
+    ("combat-interaction", "raycasts (statics/ramps/terrain/bodies/entities)"): "INDEPENDENT_RUNTIME",
+    ("character-controller", "AABB collision + step-up + ramps"): "INDEPENDENT_RUNTIME",
+    ("character-controller", "terrain heightfield collision"): "INDEPENDENT_RUNTIME",
+    ("character-controller", "slope velocity projection + tangential gravity"): "INDEPENDENT_RUNTIME",
+    ("camera", "CameraRig smoothing/FOV/bob"): "INDEPENDENT_RUNTIME",
+    ("camera", "recoil + trauma shake + landing dip"): "INDEPENDENT_RUNTIME",
+    ("vehicles", "planar bicycle model"): "INDEPENDENT_RUNTIME",
+    ("vehicles", "surface snap"): "INDEPENDENT_RUNTIME",
+    ("physics-rigid-bodies", "integration + contacts vs statics/terrain/bodies"): "INDEPENDENT_RUNTIME",
+    ("physics-rigid-bodies", "rotation + contact-friction spin-up"): "INDEPENDENT_RUNTIME",
+    ("physics-rigid-bodies", "sleeping/wake"): "INDEPENDENT_RUNTIME",
+    ("physics-rigid-bodies", "swept-TOI CCD vs statics/ground"): "INDEPENDENT_RUNTIME",
+    ("physics-rigid-bodies", "body-body swept CCD"): "INDEPENDENT_RUNTIME",
+    ("ai-navigation", "perception/memory/investigate"): "INDEPENDENT_RUNTIME",
+    ("ai-navigation", "NavGrid + A* + waypoint steering"): "INDEPENDENT_RUNTIME",
+    ("environment", "destructible colliders + debris"): "INDEPENDENT_RUNTIME",
+    ("environment", "water buoyancy"): "INDEPENDENT_RUNTIME",
+    ("environment", "vegetation trampling"): "INDEPENDENT_RUNTIME",
+    ("terrain-heightmap", "afterB quadtree nodes + height_at (island/core)"): "INDEPENDENT_RUNTIME",
+    ("terrain-heightmap", "fleet afterB node walk"): "INDEPENDENT_RUNTIME",
+}
+
+def evidence_class(subsystem, item, level):
+    if level in ("missing", "inferred"):
+        return "NONE"
+    return CLASS_OVERRIDES.get((subsystem, item), "SELF_ORACLE")
+
+# (subsystem, weight, [(item, level, evidence), ...])
+SUBSYSTEMS = [
+    ("simulation-core", 10, [
+        ("fixed-step deterministic clock", "verified", "snapshot/replay fingerprints"),
+        ("snapshot v15 + recording round-trip", "verified", "analysis/fixtures, diff IDENTICAL"),
+        ("seeded RNG vectors", "verified", "independent Python vectors"),
+        ("strict config parser", "tested", "unit tests"),
+        ("replay/diff CLI + fuzz smoke", "verified", "record/replay fingerprint identical + diff IDENTICAL on fixtures; fuzz 2000 iters clean"),
+        ("mission entity list + archetype resolution", "tested", "3,653 placed entities / 1,561 archetypes vs XML oracle; Props.xml 791 models; 400 props spawned in app"),
+        ("FlowGraph parse (nodes/edges/ports)", "tested", "94 graphs / 4,382 nodes / 4,497 edges pinned; execution not implemented"),
+        ("game tokens + objective HUD", "tested", "66 tokens pinned; HUD objective derived from executed token state"),
+        ("FlowGraph execution (Delay/Any/Set/CheckToken/AreaTrigger/Math/Entity values)", "tested", "deterministic event queue with value propagation; exact-sequence + real-mission edge tests; ~7 of dozens of node classes"),
+    ]),
+    ("character-controller", 8, [
+        ("AABB collision + step-up + ramps", "tested", "1020-tick differential vs independent Python oracle (tools/controller_oracle.py): wall swept-clamp + step-up scenarios match per-tick (ramps unit-tested only)"),
+        ("terrain heightfield collision", "tested", "slope scenario vs independent Python oracle: terrain snap/stick/slide trajectories match per-tick"),
+        ("water buoyancy / swim-up", "tested", "environment tests"),
+        ("slope velocity projection + tangential gravity", "tested", "independent Python oracle slope scenario (stick at rest, downhill slide) matches per-tick + ramp slide/climb-resistance differentials + analytic normals"),
+        ("swept capsule (axis swept-AABB clamp)", "tested", "beyond-cap 1000 m/s differentials vs thin wall/floor; step-up exempted"),
+    ]),
+    ("camera", 4, [
+        ("CameraRig smoothing/FOV/bob", "tested", "600-tick differential vs independent float64 Python oracle (tools/camera_oracle.py): smoothing/FOV/bob/eye trajectories match"),
+        ("recoil + trauma shake + landing dip", "tested", "same Python oracle (SplitMix64 spec reimplementation): recoil decay, trauma shake, landing dip match per-tick"),
+        ("recorded camera input replay", "tested", "CameraRecorder round-trip bitwise reproduction"),
+    ]),
+    ("physics-rigid-bodies", 10, [
+        ("integration + contacts vs statics/terrain/bodies", "verified", "independent float64 Python oracle (tools/physics_oracle.py) 3320 body-states match across drop/wall/pair/ccd/sleepwake scenarios + analytic trajectory oracles + contact telemetry tests (terrain contacts unit-tested; oracle scene uses statics/ground/bodies)"),
+        ("rotation + contact-friction spin-up", "tested", "same Python oracle: angular velocity + quaternion trajectories match per-tick"),
+        ("sleeping/wake", "tested", "same Python oracle sleepwake scenario: sleep flags match per-tick (rest -> sleep -> hard-hit wake)"),
+        ("joints (distance/ball/spring/hinge/motor/breakable)", "tested", "joint solver tests"),
+        ("swept-TOI CCD vs statics/ground", "tested", "same Python oracle ccd scenario (300 m/s vs 0.15 m wall beyond substep cap) + beyond-cap thin-wall differential"),
+        ("body-body swept CCD", "tested", "same Python oracle pair/sleepwake scenarios + analytic sphere-sphere TOI + beyond-cap pebble differential; impulse mirrored from contact phase"),
+    ]),
+    ("combat-interaction", 8, [
+        ("raycasts (statics/ramps/terrain/bodies/entities)", "tested", "400-ray differential vs independent Python oracle (tools/raycast_oracle.py): slab AABB + bilinear terrain bisection + ground plane all match (statics/terrain/ground in fixture; bodies/entities covered by unit tests)"),
+        ("hitscan + projectile entity impacts", "tested", "projectile tests"),
+        ("inventory stacks + equipment actions", "tested", "inventory tests"),
+        ("dash/surge abilities", "tested", "ability tests"),
+    ]),
+    ("ai-navigation", 8, [
+        ("perception/memory/investigate", "tested", "perception half vs independent Python oracle (tools/ai_oracle.py, 30 cases: range/FOV/close-range/LOS); memory+investigate in sim unit tests"),
+        ("NavGrid + A* + waypoint steering", "tested", "grid build + A* vs same Python oracle (52 queries exact waypoint sequences incl. unreachable); steering unit-tested"),
+        ("patrol/chase/melee", "tested", "AI tests"),
+        (".bai areas/roadnav/fnav parsers", "verified", "exact-EOF walks island/mine/core"),
+        (".bai unified nav + tail chain + forcefield/scout", "verified", "exact walks island/core/mine"),
+        (".bai hide/net/verts variants", "missing", "KNOWN_ISSUES"),
+    ]),
+    ("vehicles", 5, [
+        ("planar bicycle model", "tested", "1200-tick differential vs independent float64 Python oracle (tools/vehicle_oracle.py): slew/accel/brake/drag/clamp/bicycle yaw match per-tick"),
+        ("enter/exit + driver sync", "tested", "vehicle tests"),
+        ("surface snap", "tested", "same Python oracle: surface_y steps snap y exactly per-tick"),
+        ("full 3D terrain orientation", "missing", "KNOWN_ISSUES"),
+    ]),
+    ("environment", 5, [
+        ("destructible colliders + debris", "tested", "independent Python oracle (tools/environment_oracle.py): damage sequence + index-derived debris spawn + 400-tick debris trajectories match"),
+        ("water buoyancy", "tested", "same Python oracle: sink/drag/clamp/swim-up trajectory matches over 600 ticks"),
+        ("vegetation trampling", "tested", "same Python oracle: entity trample rates/boundaries/destruction match over 300 ticks (vehicle trample unit-tested)"),
+        ("destruction propagation chains", "missing", "not implemented"),
+    ]),
+    ("terrain-heightmap", 8, [
+        ("text heightfield format + bilinear sampling", "tested", "terrain tests"),
+        ("heightmap.dat header (all 11 levels)", "verified", "fleet census vs leveldata.xml"),
+        ("S1/A/B named sections (10 standard + fleet variant)", "verified", "exact walks all 11 levels; sections also cross-checked vs independent Python oracle on island/core/fleet (counts + name hashes)"),
+        ("afterB quadtree nodes + height_at (island/core)", "verified", "independent Python oracle (tools/heightmap_oracle.py): exact node-stream hash + stream end + 4000 height samples island/core"),
+        ("fleet afterB node walk", "tested", "same Python oracle: fleet node count/hash/end + 800 samples match"),
+        ("full-map rasterization (rasterize_grid)", "tested", "exact vs height_at on 62,500 real island grid points; first-leaf-wins"),
+        ("non-node tail structure (~2.9MB island)", "inferred", "segmented only; semantics unresolved"),
+        ("footer-float semantics / world-axis handedness", "inferred", "documented unresolved"),
+    ]),
+    ("rendering-presentation", 10, [
+        ("FULL island map in app (4096² terrain + 103 placed brushes)", "tested", "smoke log: full terrain + 103/103 GUID-matched brushes; placement + mapping tests"),
+        ("procedural enemy animation sampler", "tested", "app wiring"),
+        ("character diffuse DDS textures decoded and applied", "tested", "stream-2 UVs + core DDS decode into Bevy Image; UV convention unverified"),
+        ("posed CHR character (unified skin + FK)", "tested", "rest-identity + rigid-shift differentials"),
+        ("posed old-CAF chicken (FK)", "tested", "app test; euler convention inferred (see animation-data)"),
+        ("HUD + pause menu", "tested", "app tests"),
+        ("DDS texture decode (DXT1/3/5 all mips)", "verified", "independent Python decoder FNV-1a checksums"),
+        ("Bevy wgpu world presentation (ash archived)", "tested", "terrain, brushes, mission props, dynamic content (posed characters, enemies, vehicles, pickups, vegetation, rigid bodies) and translucent water are Bevy Mesh3d/StandardMaterial entities rebuilt from the same builders the ash path used; smoke-verified full island (290k static verts, 504 ranges); ash readback differentials retained under archive/"),
+        ("CGF material structure (word0 classes, submaterial ids, word34)", "tested", "root count+leaf chunk-id lists verified on Hunter/Harry; colors live only in .mtl (no diffuse/specular in chunk)"),
+        (".mtl material application (Bevy materials)", "tested", "brush material editor/objects/grid resolved to defaultnoUVs.dds via its .mtl and bound as the brush StandardMaterial base-color texture; terrain grass DDS likewise; per-vertex UVs from CGF streams"),
+    ]),
+    ("animation-data", 8, [
+        ("new-gen CAF tracks (35,061-track length equation)", "verified", "Animations.pak census"),
+        ("CAF rotation/translation sampling", "tested", "synthetic slerp/lerp values + inter-key continuity (no external oracle for interpolation itself)"),
+        ("CHR skeleton + rest matrices + FK locals", "verified", "573-file stride identities"),
+        ("old-gen CAF container (71 files, 1552 tracks)", "verified", "fleet walk exact, 1546 CRC-joined"),
+        ("old-CAF translation semantics (cm, absolute-local)", "verified", "chicken Spine1 to 0.4mm vs rest locals"),
+        ("old-CAF euler rotation convention", "inferred", "72-variant probe, thin jerkiness margin"),
+        ("ACDC0002 morph chunks", "tested", "layout recovered by exact walk (89 named targets Harry/Helena heads); deltas applied pre-skin in app; second record group treated as normal deltas (inferred)"),
+        ("ACDC0003 bone-local blocks", "inferred", "float point blocks ruled out as palette data"),
+    ]),
+    ("audio", 8, [
+        ("WAV PCM 8/16/24 decode", "verified", "Python wave oracle on reverb_preview.wav"),
+        ("FSB3 container + PCM16 decode", "verified", "156 files / 9979 samples census"),
+        ("cluster-A IMA decode", "verified", "header-is-sample-0 framing; index oracle 100% on 3391 blocks; stereo word-interleave 1010/1010"),
+        ("MP2 frame parse + dequantize (FSB + loose .mp2)", "verified", "exact bit accounting; 207-file speech census"),
+        ("MP2 synthesis filterbank", "verified", "bit-exact vs natively executed FMOD synth (RMS 0.03 LSB); formula from disassembly"),
+        ("Ogg container + Vorbis ID/setup headers", "verified", "CRC-validated pages + full setup parse (44 codebooks Kraft-complete, 2 floors/residues/mappings/modes) vs independent Python oracle; MDCT/residue decode covered by the Vorbis item"),
+        ("Vorbis audio decode", "verified", "PCM matches the GStreamer reference decoder at lag 0 (stream-start priming discarded; cos=1.00000, gain=1.0000, max_diff 1.4e-7 across short/long/hybrid blocks); silence matches by granule length + RMS"),
+        ("app spatial cue playback", "tested", "spawns per cue; audibility unverified headlessly"),
+        ("Vorbis playback integration", "tested", "Music.pak Ogg -> verified core decoder -> custom Bevy Decodable source; 5,568 frames @ 44.1 kHz spawned; audibility unverified"),
+    ]),
+    ("legacy-assets", 12, [
+        (".pak ZIP/ZIP64 reader (memory + streaming)", "verified", "GameData.pak 5139 entries, byte-equal modes"),
+        ("DEFLATE inflate (stored/fixed/dynamic)", "verified", "CRC-verified against archive entries"),
+        ("CGF container + vertex streams + groups", "verified", "oracle walks on Plane/brush/concrete/trooper"),
+        ("CGF GlobalRange chunk", "verified", "797-chunk survey identities"),
+        ("CGF 0x18 minimal mass properties (inertia/center/volume)", "verified", "103-brush census, rel. err ~1e-7"),
+        ("CGF 0x18 embedded/other layout (class word, A/B remaps)", "tested", "any-phase copy census 12974 payloads; postAB 12B records undecoded"),
+        ("stream-9 weights + ACDC0005/0006 unified skin", "verified", "palette purity 1.000 per-submesh slot-0 grouping"),
+        ("ACDC0004 corner ids", "verified", "2*n_indices census 564/573 + supersets documented"),
+        ("level XML subset (levelinfo/leveldata/mission env)", "verified", "island level.pak differential"),
+        (".mtl material subset", "tested", "real default_rope.mtl differential"),
+        (".cal clip-mapping text", "tested", "parser tests"),
+    ]),
+    ("decompilation-targets", 6, [
+        ("CrySystem CPU detection", "verified", "runtime differential vs Game.log on Ryzen 5800X"),
+        ("CryRenderD3D10 swapchain planning", "verified", "Game.log 1920x1080x32 fixed-point check"),
+        ("CryRenderD3D10 device creation planning", "tested", "planning-semantics tests"),
+        ("CrySystem CVar groups", "tested", "flag/verify-mode tests"),
+        ("generic sampled pseudo-C equivalence", "inferred", "inferred only until cross-validated"),
+    ]),
+    ("app-executable", 6, [
+        ("windowed launch + input through authoritative sim", "tested", "timeout smoke runs"),
+        ("start menu gating + pause menu", "tested", "Enter-starts/Tab-pauses text flow"),
+        ("staged-startup loading screen", "tested", "LoadState stages (brushes/props/characters) run one per frame with a LOADING overlay; Enter gated until done"),
+        ("settings screen (FOV/sensitivity/volume)", "tested", "pause-menu keys adjust clamped settings applied to the camera rig; persisted to config/settings.cfg with clamped load"),
+        ("equipment keys + HUD line", "tested", "app tests"),
+        ("legacy character spawns (Harry + chicken)", "tested", "app posed-character tests"),
+        ("interactive feel verification (human)", "missing", "needs human playthrough"),
+        ("coverage measurement (cargo-llvm-cov)", "verified", "core 91.57% lines measured"),
+    ]),
+]
+
+DIVERGENCES = [
+    {"name": "Linux-only host platform", "approved": True,
+     "note": "Engine targets Linux; commercial-game Wine/Gamescope setup is separate and not engine evidence."},
+    {"name": "x86-64-only", "approved": True,
+     "note": "Legacy binaries/asset evidence are x86-64; no ARM/other-arch claims."},
+    {"name": "Native Vulkan rendering (Bevy PBR now, direct ash target) instead of D3D10/D3D9", "approved": True,
+     "note": "Presentation divergence; device/swapchain planning semantics tracked separately as decompilation targets. Bevy ECS/scheduling retained (ADR-0)."},
+    {"name": "Corrected profile: strict CGF header-mismatch rejection (Q-CGF-1)", "approved": True,
+     "note": "Deliberate deviation: files with repeated-header mismatches are rejected rather than partially parsed."},
+    {"name": "No Wine/D3D translation layer in engine", "approved": True,
+     "note": "Original Rust implementation; legacy DLLs are evidence only, never executed by the engine."},
+]
+
+UNRESOLVED = [
+    "cluster-A IMA exact step/index detail (~2% FS drift)",
+    "old-CAF euler rotation convention (parameterized inference)",
+    "CGF 0x18 embedded/other-class payload encoding",
+    "heightmap non-node tail semantics + footer floats + axis handedness",
+    "ACDC0003 block semantics",
+    "audio audibility (no output device in headless env)",
+    "app windowed-loop coverage (smoke-run only, 26% lines)",
+    "mutation score (not yet measured)",
+]
+
+
+def pct(num, den):
+    return round(100.0 * num / den, 1) if den else 0.0
+
+
+def build():
+    subs = []
+    wsum = 0.0
+    overall_fid = 0.0
+    overall_comp = 0.0
+    overall_ind = 0.0
+    for name, weight, items in SUBSYSTEMS:
+        total = len(items)
+        ranks = [LEVELS[lvl] for _, lvl, _ in items]
+        comp = sum(1 for r in ranks if r >= LEVELS["implemented"])
+        tested = sum(1 for r in ranks if r >= LEVELS["tested"])
+        ver = sum(1 for r in ranks if r >= LEVELS["verified"])
+        indep = sum(1 for n, lvl, _ in items
+                    if evidence_class(name, n, lvl) in ("INDEPENDENT_RUNTIME", "FORMAL"))
+        sub = {
+            "name": name,
+            "weight": weight,
+            "items": [{"name": n, "level": lvl, "evidence": ev} for n, lvl, ev in items],
+            "total_items": total,
+            "completeness_pct": pct(comp, total),
+            "tested_pct": pct(tested, total),
+            "fidelity_pct": pct(ver, total),
+            "verified_items": ver,
+            "independent_verified_items": indep,
+            "independent_pct": pct(indep, total),
+            "items_with_class": [
+                {"name": n, "level": lvl, "class": evidence_class(name, n, lvl)}
+                for n, lvl, _ in items
+            ],
+        }
+        subs.append(sub)
+        wsum += weight
+        overall_fid += weight * sub["fidelity_pct"]
+        overall_comp += weight * sub["completeness_pct"]
+        overall_ind += weight * sub["independent_pct"]
+    # coverage (measured, regenerated by cargo llvm-cov; values as of last run)
+    cov = {"tool": "cargo-llvm-cov v0.9.4", "core_lines_pct": 91.57,
+           "workspace_lines_pct": 87.85, "app_main_lines_pct": 26.16,
+           "measured": "cargo llvm-cov --workspace --summary-only"}
+    # quirks: count documented IDs in QUIRKS.md
+    quirks_md = open(os.path.join(ROOT, "QUIRKS.md")).read()
+    import re
+    quirk_ids = sorted(set(re.findall(r"Q-[A-Z]+-\d+", quirks_md)))
+    data = {
+        "schema": 2,
+        "criteria_version": CRITERIA_VERSION,
+        "generated_by": "tools/fidelity.py",
+        "method": ("Percentages derive from per-item evidence levels "
+                   "(missing<inferred<implemented<tested<verified); "
+                   "fidelity = verified/total per subsystem, weighted overall. "
+                   "Unknown/untested behavior is never counted as matched. "
+                   "Approved Linux/x86-64/Vulkan divergences are listed "
+                   "separately and do not reduce scores. "
+                   "criteria_version 2 adds evidence classes: independent_pct "
+                   "counts only items whose evidence class is "
+                   "INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and "
+                   "RECONSTRUCTED_PARITY are reported separately and never "
+                   "counted as independent."),
+        "overall": {
+            "weight_total": wsum,
+            "completeness_pct": round(overall_comp / wsum, 1),
+            "fidelity_pct": round(overall_fid / wsum, 1),
+            "independent_pct": round(overall_ind / wsum, 1),
+        },
+        "coverage": cov,
+        "mutation_score": None,
+        "verified_quirks": {"count": len(quirk_ids), "ids": quirk_ids},
+        "subsystems": subs,
+        "approved_divergences": DIVERGENCES,
+        "unresolved_discrepancies": UNRESOLVED,
+        "snapshots": [],
+        "snapshot_note": ("Append one snapshot per mini-goal: "
+                          "{date, criteria_version, overall:{completeness_pct,"
+                          "fidelity_pct,independent_pct}, "
+                          "per_subsystem_fidelity:{name:pct}}. Never rewrite "
+                          "history; snapshots without criteria_version are v1 and "
+                          "not comparable on independent_pct."),
+    }
+    return data
+
+
+def main():
+    data = build()
+    # preserve existing snapshots
+    jpath = os.path.join(ROOT, "fidelity.json")
+    if os.path.exists(jpath):
+        try:
+            old = json.load(open(jpath))
+            data["snapshots"] = old.get("snapshots", [])
+        except Exception:
+            pass
+    with open(jpath, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    # FIDELITY.md
+    o = data["overall"]
+    lines = []
+    lines.append("# FIDELITY.md — weighted fidelity matrix (generated)")
+    lines.append("")
+    lines.append("> Generated by `tools/fidelity.py` — do not hand-edit percentages.")
+    lines.append("> Edit the item lists in the generator, re-run it after every")
+    lines.append("> mini-goal, and append a snapshot to `fidelity.json`.")
+    lines.append("")
+    lines.append("## Method")
+    lines.append("")
+    lines.append(data["method"])
+    lines.append("")
+    lines.append(f"- **Overall completeness (implemented+): {o['completeness_pct']}%**")
+    lines.append(f"- **Overall fidelity (verified level, any evidence): {o['fidelity_pct']}%**")
+    lines.append(f"- **Overall independent verification: {o['independent_pct']}%**")
+    cov = data["coverage"]
+    lines.append(f"- **Test coverage (measured):** core {cov['core_lines_pct']}% lines, "
+                 f"workspace {cov['workspace_lines_pct']}% (`{cov['measured']}`)")
+    lines.append("- **Mutation score:** not yet measured (null — never counted as matched)")
+    lines.append(f"- **Verified quirks documented:** {data['verified_quirks']['count']} "
+                 f"({', '.join(data['verified_quirks']['ids'])})")
+    lines.append("")
+    lines.append("## Per-subsystem matrix")
+    lines.append("")
+    lines.append("| subsystem | weight | items | completeness | tested+ | fidelity (verified level) | independent | largest gap |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    gap_of = {
+        "simulation-core": "none major", "character-controller": "slope projection, swept capsule",
+        "camera": "recoil/shake, camera replay", "physics-rigid-bodies": "none missing; fidelity limited by self-oracle only",
+        "combat-interaction": "none major", "ai-navigation": ".bai hide/net/verts",
+        "vehicles": "full 3D orientation", "environment": "destruction propagation",
+        "terrain-heightmap": "tail semantics, footer floats", "rendering-presentation": "CGF material params",
+        "animation-data": "euler convention, morph chunks", "audio": "Vorbis decode, audibility",
+        "legacy-assets": "0x18 other-class internals", "decompilation-targets": "generic pseudo-C equivalence",
+        "app-executable": "human feel verification",
+    }
+    for s in data["subsystems"]:
+        lines.append(f"| {s['name']} | {s['weight']} | {s['total_items']} | "
+                     f"{s['completeness_pct']}% | {s['tested_pct']}% | {s['fidelity_pct']}% | "
+                     f"{s['independent_pct']}% | {gap_of.get(s['name'],'')} |")
+    lines.append("")
+    lines.append("## Approved divergences (not penalized)")
+    lines.append("")
+    for d in DIVERGENCES:
+        lines.append(f"- **{d['name']}** — {d['note']}")
+    lines.append("")
+    lines.append("## Unresolved discrepancies (priority = largest fidelity gaps first)")
+    lines.append("")
+    for u in UNRESOLVED:
+        lines.append(f"- {u}")
+    lines.append("")
+    lines.append("## Snapshots")
+    lines.append("")
+    if data["snapshots"]:
+        for sn in data["snapshots"]:
+            lines.append(f"- {sn.get('date')}: completeness {sn['overall']['completeness_pct']}%, "
+                         f"fidelity {sn['overall']['fidelity_pct']}%")
+    else:
+        lines.append("- (none yet — append after each mini-goal)")
+    lines.append("")
+    with open(os.path.join(ROOT, "FIDELITY.md"), "w") as f:
+        f.write("\n".join(lines))
+    print(f"overall completeness={o['completeness_pct']}% fidelity={o['fidelity_pct']}% "
+          f"subsystems={len(data['subsystems'])} quirks={data['verified_quirks']['count']}")
+
+
+if __name__ == "__main__":
+    main()

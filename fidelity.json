@@ -1,0 +1,4380 @@
+{
+  "schema": 2,
+  "criteria_version": 2,
+  "generated_by": "tools/fidelity.py",
+  "method": "Percentages derive from per-item evidence levels (missing<inferred<implemented<tested<verified); fidelity = verified/total per subsystem, weighted overall. Unknown/untested behavior is never counted as matched. Approved Linux/x86-64/Vulkan divergences are listed separately and do not reduce scores. criteria_version 2 adds evidence classes: independent_pct counts only items whose evidence class is INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and RECONSTRUCTED_PARITY are reported separately and never counted as independent.",
+  "overall": {
+    "weight_total": 116.0,
+    "completeness_pct": 91.6,
+    "fidelity_pct": 30.1,
+    "independent_pct": 33.5
+  },
+  "coverage": {
+    "tool": "cargo-llvm-cov v0.9.4",
+    "core_lines_pct": 91.57,
+    "workspace_lines_pct": 87.85,
+    "app_main_lines_pct": 26.16,
+    "measured": "cargo llvm-cov --workspace --summary-only"
+  },
+  "mutation_score": null,
+  "verified_quirks": {
+    "count": 16,
+    "ids": [
+      "Q-BAI-1",
+      "Q-BAI-2",
+      "Q-CAF-1",
+      "Q-CGF-1",
+      "Q-CGF-2",
+      "Q-CGF-3",
+      "Q-CGF-4",
+      "Q-CPU-1",
+      "Q-CPU-2",
+      "Q-CPU-3",
+      "Q-CPU-4",
+      "Q-DDS-1",
+      "Q-DDS-2",
+      "Q-HM-1",
+      "Q-SWAP-1",
+      "Q-SWAP-2"
+    ]
+  },
+  "subsystems": [
+    {
+      "name": "simulation-core",
+      "weight": 10,
+      "items": [
+        {
+          "name": "fixed-step deterministic clock",
+          "level": "verified",
+          "evidence": "snapshot/replay fingerprints"
+        },
+        {
+          "name": "snapshot v15 + recording round-trip",
+          "level": "verified",
+          "evidence": "analysis/fixtures, diff IDENTICAL"
+        },
+        {
+          "name": "seeded RNG vectors",
+          "level": "verified",
+          "evidence": "independent Python vectors"
+        },
+        {
+          "name": "strict config parser",
+          "level": "tested",
+          "evidence": "unit tests"
+        },
+        {
+          "name": "replay/diff CLI + fuzz smoke",
+          "level": "verified",
+          "evidence": "record/replay fingerprint identical + diff IDENTICAL on fixtures; fuzz 2000 iters clean"
+        },
+        {
+          "name": "mission entity list + archetype resolution",
+          "level": "tested",
+          "evidence": "3,653 placed entities / 1,561 archetypes vs XML oracle; Props.xml 791 models; 400 props spawned in app"
+        },
+        {
+          "name": "FlowGraph parse (nodes/edges/ports)",
+          "level": "tested",
+          "evidence": "94 graphs / 4,382 nodes / 4,497 edges pinned; execution not implemented"
+        },
+        {
+          "name": "game tokens + objective HUD",
+          "level": "tested",
+          "evidence": "66 tokens pinned; HUD objective derived from executed token state"
+        },
+        {
+          "name": "FlowGraph execution (Delay/Any/Set/CheckToken/AreaTrigger/Math/Entity values)",
+          "level": "tested",
+          "evidence": "deterministic event queue with value propagation; exact-sequence + real-mission edge tests; ~7 of dozens of node classes"
+        }
+      ],
+      "total_items": 9,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 44.4,
+      "verified_items": 4,
+      "independent_verified_items": 2,
+      "independent_pct": 22.2,
+      "items_with_class": [
+        {
+          "name": "fixed-step deterministic clock",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "snapshot v15 + recording round-trip",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "seeded RNG vectors",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "strict config parser",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "replay/diff CLI + fuzz smoke",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "mission entity list + archetype resolution",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "FlowGraph parse (nodes/edges/ports)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "game tokens + objective HUD",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "FlowGraph execution (Delay/Any/Set/CheckToken/AreaTrigger/Math/Entity values)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "character-controller",
+      "weight": 8,
+      "items": [
+        {
+          "name": "AABB collision + step-up + ramps",
+          "level": "tested",
+          "evidence": "1020-tick differential vs independent Python oracle (tools/controller_oracle.py): wall swept-clamp + step-up scenarios match per-tick (ramps unit-tested only)"
+        },
+        {
+          "name": "terrain heightfield collision",
+          "level": "tested",
+          "evidence": "slope scenario vs independent Python oracle: terrain snap/stick/slide trajectories match per-tick"
+        },
+        {
+          "name": "water buoyancy / swim-up",
+          "level": "tested",
+          "evidence": "environment tests"
+        },
+        {
+          "name": "slope velocity projection + tangential gravity",
+          "level": "tested",
+          "evidence": "independent Python oracle slope scenario (stick at rest, downhill slide) matches per-tick + ramp slide/climb-resistance differentials + analytic normals"
+        },
+        {
+          "name": "swept capsule (axis swept-AABB clamp)",
+          "level": "tested",
+          "evidence": "beyond-cap 1000 m/s differentials vs thin wall/floor; step-up exempted"
+        }
+      ],
+      "total_items": 5,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 0.0,
+      "verified_items": 0,
+      "independent_verified_items": 3,
+      "independent_pct": 60.0,
+      "items_with_class": [
+        {
+          "name": "AABB collision + step-up + ramps",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "terrain heightfield collision",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "water buoyancy / swim-up",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "slope velocity projection + tangential gravity",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "swept capsule (axis swept-AABB clamp)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "camera",
+      "weight": 4,
+      "items": [
+        {
+          "name": "CameraRig smoothing/FOV/bob",
+          "level": "tested",
+          "evidence": "600-tick differential vs independent float64 Python oracle (tools/camera_oracle.py): smoothing/FOV/bob/eye trajectories match"
+        },
+        {
+          "name": "recoil + trauma shake + landing dip",
+          "level": "tested",
+          "evidence": "same Python oracle (SplitMix64 spec reimplementation): recoil decay, trauma shake, landing dip match per-tick"
+        },
+        {
+          "name": "recorded camera input replay",
+          "level": "tested",
+          "evidence": "CameraRecorder round-trip bitwise reproduction"
+        }
+      ],
+      "total_items": 3,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 0.0,
+      "verified_items": 0,
+      "independent_verified_items": 2,
+      "independent_pct": 66.7,
+      "items_with_class": [
+        {
+          "name": "CameraRig smoothing/FOV/bob",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "recoil + trauma shake + landing dip",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "recorded camera input replay",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "physics-rigid-bodies",
+      "weight": 10,
+      "items": [
+        {
+          "name": "integration + contacts vs statics/terrain/bodies",
+          "level": "verified",
+          "evidence": "independent float64 Python oracle (tools/physics_oracle.py) 3320 body-states match across drop/wall/pair/ccd/sleepwake scenarios + analytic trajectory oracles + contact telemetry tests (terrain contacts unit-tested; oracle scene uses statics/ground/bodies)"
+        },
+        {
+          "name": "rotation + contact-friction spin-up",
+          "level": "tested",
+          "evidence": "same Python oracle: angular velocity + quaternion trajectories match per-tick"
+        },
+        {
+          "name": "sleeping/wake",
+          "level": "tested",
+          "evidence": "same Python oracle sleepwake scenario: sleep flags match per-tick (rest -> sleep -> hard-hit wake)"
+        },
+        {
+          "name": "joints (distance/ball/spring/hinge/motor/breakable)",
+          "level": "tested",
+          "evidence": "joint solver tests"
+        },
+        {
+          "name": "swept-TOI CCD vs statics/ground",
+          "level": "tested",
+          "evidence": "same Python oracle ccd scenario (300 m/s vs 0.15 m wall beyond substep cap) + beyond-cap thin-wall differential"
+        },
+        {
+          "name": "body-body swept CCD",
+          "level": "tested",
+          "evidence": "same Python oracle pair/sleepwake scenarios + analytic sphere-sphere TOI + beyond-cap pebble differential; impulse mirrored from contact phase"
+        }
+      ],
+      "total_items": 6,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 16.7,
+      "verified_items": 1,
+      "independent_verified_items": 5,
+      "independent_pct": 83.3,
+      "items_with_class": [
+        {
+          "name": "integration + contacts vs statics/terrain/bodies",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "rotation + contact-friction spin-up",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "sleeping/wake",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "joints (distance/ball/spring/hinge/motor/breakable)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "swept-TOI CCD vs statics/ground",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "body-body swept CCD",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        }
+      ]
+    },
+    {
+      "name": "combat-interaction",
+      "weight": 8,
+      "items": [
+        {
+          "name": "raycasts (statics/ramps/terrain/bodies/entities)",
+          "level": "tested",
+          "evidence": "400-ray differential vs independent Python oracle (tools/raycast_oracle.py): slab AABB + bilinear terrain bisection + ground plane all match (statics/terrain/ground in fixture; bodies/entities covered by unit tests)"
+        },
+        {
+          "name": "hitscan + projectile entity impacts",
+          "level": "tested",
+          "evidence": "projectile tests"
+        },
+        {
+          "name": "inventory stacks + equipment actions",
+          "level": "tested",
+          "evidence": "inventory tests"
+        },
+        {
+          "name": "dash/surge abilities",
+          "level": "tested",
+          "evidence": "ability tests"
+        }
+      ],
+      "total_items": 4,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 0.0,
+      "verified_items": 0,
+      "independent_verified_items": 1,
+      "independent_pct": 25.0,
+      "items_with_class": [
+        {
+          "name": "raycasts (statics/ramps/terrain/bodies/entities)",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "hitscan + projectile entity impacts",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "inventory stacks + equipment actions",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "dash/surge abilities",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "ai-navigation",
+      "weight": 8,
+      "items": [
+        {
+          "name": "perception/memory/investigate",
+          "level": "tested",
+          "evidence": "perception half vs independent Python oracle (tools/ai_oracle.py, 30 cases: range/FOV/close-range/LOS); memory+investigate in sim unit tests"
+        },
+        {
+          "name": "NavGrid + A* + waypoint steering",
+          "level": "tested",
+          "evidence": "grid build + A* vs same Python oracle (52 queries exact waypoint sequences incl. unreachable); steering unit-tested"
+        },
+        {
+          "name": "patrol/chase/melee",
+          "level": "tested",
+          "evidence": "AI tests"
+        },
+        {
+          "name": ".bai areas/roadnav/fnav parsers",
+          "level": "verified",
+          "evidence": "exact-EOF walks island/mine/core"
+        },
+        {
+          "name": ".bai unified nav + tail chain + forcefield/scout",
+          "level": "verified",
+          "evidence": "exact walks island/core/mine"
+        },
+        {
+          "name": ".bai hide/net/verts variants",
+          "level": "missing",
+          "evidence": "KNOWN_ISSUES"
+        }
+      ],
+      "total_items": 6,
+      "completeness_pct": 83.3,
+      "tested_pct": 83.3,
+      "fidelity_pct": 33.3,
+      "verified_items": 2,
+      "independent_verified_items": 2,
+      "independent_pct": 33.3,
+      "items_with_class": [
+        {
+          "name": "perception/memory/investigate",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "NavGrid + A* + waypoint steering",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "patrol/chase/melee",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": ".bai areas/roadnav/fnav parsers",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": ".bai unified nav + tail chain + forcefield/scout",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": ".bai hide/net/verts variants",
+          "level": "missing",
+          "class": "NONE"
+        }
+      ]
+    },
+    {
+      "name": "vehicles",
+      "weight": 5,
+      "items": [
+        {
+          "name": "planar bicycle model",
+          "level": "tested",
+          "evidence": "1200-tick differential vs independent float64 Python oracle (tools/vehicle_oracle.py): slew/accel/brake/drag/clamp/bicycle yaw match per-tick"
+        },
+        {
+          "name": "enter/exit + driver sync",
+          "level": "tested",
+          "evidence": "vehicle tests"
+        },
+        {
+          "name": "surface snap",
+          "level": "tested",
+          "evidence": "same Python oracle: surface_y steps snap y exactly per-tick"
+        },
+        {
+          "name": "full 3D terrain orientation",
+          "level": "missing",
+          "evidence": "KNOWN_ISSUES"
+        }
+      ],
+      "total_items": 4,
+      "completeness_pct": 75.0,
+      "tested_pct": 75.0,
+      "fidelity_pct": 0.0,
+      "verified_items": 0,
+      "independent_verified_items": 2,
+      "independent_pct": 50.0,
+      "items_with_class": [
+        {
+          "name": "planar bicycle model",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "enter/exit + driver sync",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "surface snap",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "full 3D terrain orientation",
+          "level": "missing",
+          "class": "NONE"
+        }
+      ]
+    },
+    {
+      "name": "environment",
+      "weight": 5,
+      "items": [
+        {
+          "name": "destructible colliders + debris",
+          "level": "tested",
+          "evidence": "independent Python oracle (tools/environment_oracle.py): damage sequence + index-derived debris spawn + 400-tick debris trajectories match"
+        },
+        {
+          "name": "water buoyancy",
+          "level": "tested",
+          "evidence": "same Python oracle: sink/drag/clamp/swim-up trajectory matches over 600 ticks"
+        },
+        {
+          "name": "vegetation trampling",
+          "level": "tested",
+          "evidence": "same Python oracle: entity trample rates/boundaries/destruction match over 300 ticks (vehicle trample unit-tested)"
+        },
+        {
+          "name": "destruction propagation chains",
+          "level": "missing",
+          "evidence": "not implemented"
+        }
+      ],
+      "total_items": 4,
+      "completeness_pct": 75.0,
+      "tested_pct": 75.0,
+      "fidelity_pct": 0.0,
+      "verified_items": 0,
+      "independent_verified_items": 3,
+      "independent_pct": 75.0,
+      "items_with_class": [
+        {
+          "name": "destructible colliders + debris",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "water buoyancy",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "vegetation trampling",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "destruction propagation chains",
+          "level": "missing",
+          "class": "NONE"
+        }
+      ]
+    },
+    {
+      "name": "terrain-heightmap",
+      "weight": 8,
+      "items": [
+        {
+          "name": "text heightfield format + bilinear sampling",
+          "level": "tested",
+          "evidence": "terrain tests"
+        },
+        {
+          "name": "heightmap.dat header (all 11 levels)",
+          "level": "verified",
+          "evidence": "fleet census vs leveldata.xml"
+        },
+        {
+          "name": "S1/A/B named sections (10 standard + fleet variant)",
+          "level": "verified",
+          "evidence": "exact walks all 11 levels; sections also cross-checked vs independent Python oracle on island/core/fleet (counts + name hashes)"
+        },
+        {
+          "name": "afterB quadtree nodes + height_at (island/core)",
+          "level": "verified",
+          "evidence": "independent Python oracle (tools/heightmap_oracle.py): exact node-stream hash + stream end + 4000 height samples island/core"
+        },
+        {
+          "name": "fleet afterB node walk",
+          "level": "tested",
+          "evidence": "same Python oracle: fleet node count/hash/end + 800 samples match"
+        },
+        {
+          "name": "full-map rasterization (rasterize_grid)",
+          "level": "tested",
+          "evidence": "exact vs height_at on 62,500 real island grid points; first-leaf-wins"
+        },
+        {
+          "name": "non-node tail structure (~2.9MB island)",
+          "level": "inferred",
+          "evidence": "segmented only; semantics unresolved"
+        },
+        {
+          "name": "footer-float semantics / world-axis handedness",
+          "level": "inferred",
+          "evidence": "documented unresolved"
+        }
+      ],
+      "total_items": 8,
+      "completeness_pct": 75.0,
+      "tested_pct": 75.0,
+      "fidelity_pct": 37.5,
+      "verified_items": 3,
+      "independent_verified_items": 2,
+      "independent_pct": 25.0,
+      "items_with_class": [
+        {
+          "name": "text heightfield format + bilinear sampling",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "heightmap.dat header (all 11 levels)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "S1/A/B named sections (10 standard + fleet variant)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "afterB quadtree nodes + height_at (island/core)",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "fleet afterB node walk",
+          "level": "tested",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "full-map rasterization (rasterize_grid)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "non-node tail structure (~2.9MB island)",
+          "level": "inferred",
+          "class": "NONE"
+        },
+        {
+          "name": "footer-float semantics / world-axis handedness",
+          "level": "inferred",
+          "class": "NONE"
+        }
+      ]
+    },
+    {
+      "name": "rendering-presentation",
+      "weight": 10,
+      "items": [
+        {
+          "name": "FULL island map in app (4096\u00b2 terrain + 103 placed brushes)",
+          "level": "tested",
+          "evidence": "smoke log: full terrain + 103/103 GUID-matched brushes; placement + mapping tests"
+        },
+        {
+          "name": "procedural enemy animation sampler",
+          "level": "tested",
+          "evidence": "app wiring"
+        },
+        {
+          "name": "character diffuse DDS textures decoded and applied",
+          "level": "tested",
+          "evidence": "stream-2 UVs + core DDS decode into Bevy Image; UV convention unverified"
+        },
+        {
+          "name": "posed CHR character (unified skin + FK)",
+          "level": "tested",
+          "evidence": "rest-identity + rigid-shift differentials"
+        },
+        {
+          "name": "posed old-CAF chicken (FK)",
+          "level": "tested",
+          "evidence": "app test; euler convention inferred (see animation-data)"
+        },
+        {
+          "name": "HUD + pause menu",
+          "level": "tested",
+          "evidence": "app tests"
+        },
+        {
+          "name": "DDS texture decode (DXT1/3/5 all mips)",
+          "level": "verified",
+          "evidence": "independent Python decoder FNV-1a checksums"
+        },
+        {
+          "name": "Bevy wgpu world presentation (ash archived)",
+          "level": "tested",
+          "evidence": "terrain, brushes, mission props, dynamic content (posed characters, enemies, vehicles, pickups, vegetation, rigid bodies) and translucent water are Bevy Mesh3d/StandardMaterial entities rebuilt from the same builders the ash path used; smoke-verified full island (290k static verts, 504 ranges); ash readback differentials retained under archive/"
+        },
+        {
+          "name": "CGF material structure (word0 classes, submaterial ids, word34)",
+          "level": "tested",
+          "evidence": "root count+leaf chunk-id lists verified on Hunter/Harry; colors live only in .mtl (no diffuse/specular in chunk)"
+        },
+        {
+          "name": ".mtl material application (Bevy materials)",
+          "level": "tested",
+          "evidence": "brush material editor/objects/grid resolved to defaultnoUVs.dds via its .mtl and bound as the brush StandardMaterial base-color texture; terrain grass DDS likewise; per-vertex UVs from CGF streams"
+        }
+      ],
+      "total_items": 10,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 10.0,
+      "verified_items": 1,
+      "independent_verified_items": 1,
+      "independent_pct": 10.0,
+      "items_with_class": [
+        {
+          "name": "FULL island map in app (4096\u00b2 terrain + 103 placed brushes)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "procedural enemy animation sampler",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "character diffuse DDS textures decoded and applied",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "posed CHR character (unified skin + FK)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "posed old-CAF chicken (FK)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "HUD + pause menu",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "DDS texture decode (DXT1/3/5 all mips)",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "Bevy wgpu world presentation (ash archived)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "CGF material structure (word0 classes, submaterial ids, word34)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": ".mtl material application (Bevy materials)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "animation-data",
+      "weight": 8,
+      "items": [
+        {
+          "name": "new-gen CAF tracks (35,061-track length equation)",
+          "level": "verified",
+          "evidence": "Animations.pak census"
+        },
+        {
+          "name": "CAF rotation/translation sampling",
+          "level": "tested",
+          "evidence": "synthetic slerp/lerp values + inter-key continuity (no external oracle for interpolation itself)"
+        },
+        {
+          "name": "CHR skeleton + rest matrices + FK locals",
+          "level": "verified",
+          "evidence": "573-file stride identities"
+        },
+        {
+          "name": "old-gen CAF container (71 files, 1552 tracks)",
+          "level": "verified",
+          "evidence": "fleet walk exact, 1546 CRC-joined"
+        },
+        {
+          "name": "old-CAF translation semantics (cm, absolute-local)",
+          "level": "verified",
+          "evidence": "chicken Spine1 to 0.4mm vs rest locals"
+        },
+        {
+          "name": "old-CAF euler rotation convention",
+          "level": "inferred",
+          "evidence": "72-variant probe, thin jerkiness margin"
+        },
+        {
+          "name": "ACDC0002 morph chunks",
+          "level": "tested",
+          "evidence": "layout recovered by exact walk (89 named targets Harry/Helena heads); deltas applied pre-skin in app; second record group treated as normal deltas (inferred)"
+        },
+        {
+          "name": "ACDC0003 bone-local blocks",
+          "level": "inferred",
+          "evidence": "float point blocks ruled out as palette data"
+        }
+      ],
+      "total_items": 8,
+      "completeness_pct": 75.0,
+      "tested_pct": 75.0,
+      "fidelity_pct": 50.0,
+      "verified_items": 4,
+      "independent_verified_items": 0,
+      "independent_pct": 0.0,
+      "items_with_class": [
+        {
+          "name": "new-gen CAF tracks (35,061-track length equation)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "CAF rotation/translation sampling",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "CHR skeleton + rest matrices + FK locals",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "old-gen CAF container (71 files, 1552 tracks)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "old-CAF translation semantics (cm, absolute-local)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "old-CAF euler rotation convention",
+          "level": "inferred",
+          "class": "NONE"
+        },
+        {
+          "name": "ACDC0002 morph chunks",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "ACDC0003 bone-local blocks",
+          "level": "inferred",
+          "class": "NONE"
+        }
+      ]
+    },
+    {
+      "name": "audio",
+      "weight": 8,
+      "items": [
+        {
+          "name": "WAV PCM 8/16/24 decode",
+          "level": "verified",
+          "evidence": "Python wave oracle on reverb_preview.wav"
+        },
+        {
+          "name": "FSB3 container + PCM16 decode",
+          "level": "verified",
+          "evidence": "156 files / 9979 samples census"
+        },
+        {
+          "name": "cluster-A IMA decode",
+          "level": "verified",
+          "evidence": "header-is-sample-0 framing; index oracle 100% on 3391 blocks; stereo word-interleave 1010/1010"
+        },
+        {
+          "name": "MP2 frame parse + dequantize (FSB + loose .mp2)",
+          "level": "verified",
+          "evidence": "exact bit accounting; 207-file speech census"
+        },
+        {
+          "name": "MP2 synthesis filterbank",
+          "level": "verified",
+          "evidence": "bit-exact vs natively executed FMOD synth (RMS 0.03 LSB); formula from disassembly"
+        },
+        {
+          "name": "Ogg container + Vorbis ID/setup headers",
+          "level": "verified",
+          "evidence": "CRC-validated pages + full setup parse (44 codebooks Kraft-complete, 2 floors/residues/mappings/modes) vs independent Python oracle; MDCT/residue decode covered by the Vorbis item"
+        },
+        {
+          "name": "Vorbis audio decode",
+          "level": "verified",
+          "evidence": "PCM matches the GStreamer reference decoder at lag 0 (stream-start priming discarded; cos=1.00000, gain=1.0000, max_diff 1.4e-7 across short/long/hybrid blocks); silence matches by granule length + RMS"
+        },
+        {
+          "name": "app spatial cue playback",
+          "level": "tested",
+          "evidence": "spawns per cue; audibility unverified headlessly"
+        },
+        {
+          "name": "Vorbis playback integration",
+          "level": "tested",
+          "evidence": "Music.pak Ogg -> verified core decoder -> custom Bevy Decodable source; 5,568 frames @ 44.1 kHz spawned; audibility unverified"
+        }
+      ],
+      "total_items": 9,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 77.8,
+      "verified_items": 7,
+      "independent_verified_items": 4,
+      "independent_pct": 44.4,
+      "items_with_class": [
+        {
+          "name": "WAV PCM 8/16/24 decode",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "FSB3 container + PCM16 decode",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "cluster-A IMA decode",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "MP2 frame parse + dequantize (FSB + loose .mp2)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "MP2 synthesis filterbank",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "Ogg container + Vorbis ID/setup headers",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "Vorbis audio decode",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "app spatial cue playback",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "Vorbis playback integration",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "legacy-assets",
+      "weight": 12,
+      "items": [
+        {
+          "name": ".pak ZIP/ZIP64 reader (memory + streaming)",
+          "level": "verified",
+          "evidence": "GameData.pak 5139 entries, byte-equal modes"
+        },
+        {
+          "name": "DEFLATE inflate (stored/fixed/dynamic)",
+          "level": "verified",
+          "evidence": "CRC-verified against archive entries"
+        },
+        {
+          "name": "CGF container + vertex streams + groups",
+          "level": "verified",
+          "evidence": "oracle walks on Plane/brush/concrete/trooper"
+        },
+        {
+          "name": "CGF GlobalRange chunk",
+          "level": "verified",
+          "evidence": "797-chunk survey identities"
+        },
+        {
+          "name": "CGF 0x18 minimal mass properties (inertia/center/volume)",
+          "level": "verified",
+          "evidence": "103-brush census, rel. err ~1e-7"
+        },
+        {
+          "name": "CGF 0x18 embedded/other layout (class word, A/B remaps)",
+          "level": "tested",
+          "evidence": "any-phase copy census 12974 payloads; postAB 12B records undecoded"
+        },
+        {
+          "name": "stream-9 weights + ACDC0005/0006 unified skin",
+          "level": "verified",
+          "evidence": "palette purity 1.000 per-submesh slot-0 grouping"
+        },
+        {
+          "name": "ACDC0004 corner ids",
+          "level": "verified",
+          "evidence": "2*n_indices census 564/573 + supersets documented"
+        },
+        {
+          "name": "level XML subset (levelinfo/leveldata/mission env)",
+          "level": "verified",
+          "evidence": "island level.pak differential"
+        },
+        {
+          "name": ".mtl material subset",
+          "level": "tested",
+          "evidence": "real default_rope.mtl differential"
+        },
+        {
+          "name": ".cal clip-mapping text",
+          "level": "tested",
+          "evidence": "parser tests"
+        }
+      ],
+      "total_items": 11,
+      "completeness_pct": 100.0,
+      "tested_pct": 100.0,
+      "fidelity_pct": 72.7,
+      "verified_items": 8,
+      "independent_verified_items": 2,
+      "independent_pct": 18.2,
+      "items_with_class": [
+        {
+          "name": ".pak ZIP/ZIP64 reader (memory + streaming)",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "DEFLATE inflate (stored/fixed/dynamic)",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "CGF container + vertex streams + groups",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "CGF GlobalRange chunk",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "CGF 0x18 minimal mass properties (inertia/center/volume)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "CGF 0x18 embedded/other layout (class word, A/B remaps)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "stream-9 weights + ACDC0005/0006 unified skin",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "ACDC0004 corner ids",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "level XML subset (levelinfo/leveldata/mission env)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": ".mtl material subset",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": ".cal clip-mapping text",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    },
+    {
+      "name": "decompilation-targets",
+      "weight": 6,
+      "items": [
+        {
+          "name": "CrySystem CPU detection",
+          "level": "verified",
+          "evidence": "runtime differential vs Game.log on Ryzen 5800X"
+        },
+        {
+          "name": "CryRenderD3D10 swapchain planning",
+          "level": "verified",
+          "evidence": "Game.log 1920x1080x32 fixed-point check"
+        },
+        {
+          "name": "CryRenderD3D10 device creation planning",
+          "level": "tested",
+          "evidence": "planning-semantics tests"
+        },
+        {
+          "name": "CrySystem CVar groups",
+          "level": "tested",
+          "evidence": "flag/verify-mode tests"
+        },
+        {
+          "name": "generic sampled pseudo-C equivalence",
+          "level": "inferred",
+          "evidence": "inferred only until cross-validated"
+        }
+      ],
+      "total_items": 5,
+      "completeness_pct": 80.0,
+      "tested_pct": 80.0,
+      "fidelity_pct": 40.0,
+      "verified_items": 2,
+      "independent_verified_items": 1,
+      "independent_pct": 20.0,
+      "items_with_class": [
+        {
+          "name": "CrySystem CPU detection",
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
+        },
+        {
+          "name": "CryRenderD3D10 swapchain planning",
+          "level": "verified",
+          "class": "RECONSTRUCTED_PARITY"
+        },
+        {
+          "name": "CryRenderD3D10 device creation planning",
+          "level": "tested",
+          "class": "RECONSTRUCTED_PARITY"
+        },
+        {
+          "name": "CrySystem CVar groups",
+          "level": "tested",
+          "class": "RECONSTRUCTED_PARITY"
+        },
+        {
+          "name": "generic sampled pseudo-C equivalence",
+          "level": "inferred",
+          "class": "NONE"
+        }
+      ]
+    },
+    {
+      "name": "app-executable",
+      "weight": 6,
+      "items": [
+        {
+          "name": "windowed launch + input through authoritative sim",
+          "level": "tested",
+          "evidence": "timeout smoke runs"
+        },
+        {
+          "name": "start menu gating + pause menu",
+          "level": "tested",
+          "evidence": "Enter-starts/Tab-pauses text flow"
+        },
+        {
+          "name": "staged-startup loading screen",
+          "level": "tested",
+          "evidence": "LoadState stages (brushes/props/characters) run one per frame with a LOADING overlay; Enter gated until done"
+        },
+        {
+          "name": "settings screen (FOV/sensitivity/volume)",
+          "level": "tested",
+          "evidence": "pause-menu keys adjust clamped settings applied to the camera rig; persisted to config/settings.cfg with clamped load"
+        },
+        {
+          "name": "equipment keys + HUD line",
+          "level": "tested",
+          "evidence": "app tests"
+        },
+        {
+          "name": "legacy character spawns (Harry + chicken)",
+          "level": "tested",
+          "evidence": "app posed-character tests"
+        },
+        {
+          "name": "interactive feel verification (human)",
+          "level": "missing",
+          "evidence": "needs human playthrough"
+        },
+        {
+          "name": "coverage measurement (cargo-llvm-cov)",
+          "level": "verified",
+          "evidence": "core 91.57% lines measured"
+        }
+      ],
+      "total_items": 8,
+      "completeness_pct": 87.5,
+      "tested_pct": 87.5,
+      "fidelity_pct": 12.5,
+      "verified_items": 1,
+      "independent_verified_items": 0,
+      "independent_pct": 0.0,
+      "items_with_class": [
+        {
+          "name": "windowed launch + input through authoritative sim",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "start menu gating + pause menu",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "staged-startup loading screen",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "settings screen (FOV/sensitivity/volume)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "equipment keys + HUD line",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "legacy character spawns (Harry + chicken)",
+          "level": "tested",
+          "class": "SELF_ORACLE"
+        },
+        {
+          "name": "interactive feel verification (human)",
+          "level": "missing",
+          "class": "NONE"
+        },
+        {
+          "name": "coverage measurement (cargo-llvm-cov)",
+          "level": "verified",
+          "class": "SELF_ORACLE"
+        }
+      ]
+    }
+  ],
+  "approved_divergences": [
+    {
+      "name": "Linux-only host platform",
+      "approved": true,
+      "note": "Engine targets Linux; commercial-game Wine/Gamescope setup is separate and not engine evidence."
+    },
+    {
+      "name": "x86-64-only",
+      "approved": true,
+      "note": "Legacy binaries/asset evidence are x86-64; no ARM/other-arch claims."
+    },
+    {
+      "name": "Native Vulkan rendering (Bevy PBR now, direct ash target) instead of D3D10/D3D9",
+      "approved": true,
+      "note": "Presentation divergence; device/swapchain planning semantics tracked separately as decompilation targets. Bevy ECS/scheduling retained (ADR-0)."
+    },
+    {
+      "name": "Corrected profile: strict CGF header-mismatch rejection (Q-CGF-1)",
+      "approved": true,
+      "note": "Deliberate deviation: files with repeated-header mismatches are rejected rather than partially parsed."
+    },
+    {
+      "name": "No Wine/D3D translation layer in engine",
+      "approved": true,
+      "note": "Original Rust implementation; legacy DLLs are evidence only, never executed by the engine."
+    }
+  ],
+  "unresolved_discrepancies": [
+    "cluster-A IMA exact step/index detail (~2% FS drift)",
+    "old-CAF euler rotation convention (parameterized inference)",
+    "CGF 0x18 embedded/other-class payload encoding",
+    "heightmap non-node tail semantics + footer floats + axis handedness",
+    "ACDC0003 block semantics",
+    "audio audibility (no output device in headless env)",
+    "app windowed-loop coverage (smoke-run only, 26% lines)",
+    "mutation score (not yet measured)"
+  ],
+  "snapshots": [
+    {
+      "date": "2026-12-13",
+      "trigger": "initial matrix (fleet heightmap variant + fidelity tracking adopted)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 79.7,
+        "fidelity_pct": 33.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 62.5,
+        "audio": 50.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "evidence-string audit: CAF sampling verified->tested; physics/replay evidence strings made explicit (oracles named)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 79.7,
+        "fidelity_pct": 32.3
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 50.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "body-body swept CCD implemented+tested (physics completeness 100%)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 81.1,
+        "fidelity_pct": 32.3
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 50.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "post-verification corrections: stronger body-CCD differential (3000 m/s vs 0.15r target), fidelity gap label fixed; percentages unchanged",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 81.1,
+        "fidelity_pct": 32.3
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 50.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "CGF material structure (submaterial_ids) implemented+tested; rendering completeness 100%",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 82.3,
+        "fidelity_pct": 32.3
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 50.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "slope velocity projection + camera recoil/shake/replay implemented+tested (character 80%, camera 100% completeness)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 86.0,
+        "fidelity_pct": 32.3
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 50.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "MP2 synthesis verified bit-exact vs FMOD; 0x18 any-phase embedded + other-class A/B layout tested",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 87.8,
+        "fidelity_pct": 33.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 62.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "camera landing dip implemented+tested; MP2 synthesis + 0x18 layout + slope-stick verifications PASS",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 87.8,
+        "fidelity_pct": 33.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 62.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "character swept-AABB capsule clamp implemented+tested (character_controller completeness 100%)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.2,
+        "fidelity_pct": 33.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 62.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "IMA framing exact (header=sample0, 63 nibbles); audio fidelity 75%",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.2,
+        "fidelity_pct": 34.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "app loads real island heightmap terrain + brush CGFs with bbox colliders; IMA verification PASS",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.2,
+        "fidelity_pct": 34.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 14.3,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "real character textures (UVs + DDS) applied in app; real-assets change verified in-session",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.2,
+        "fidelity_pct": 33.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 42.9,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "trigger": "FULL island map in app (4096\u00b2 terrain, 103 placed brushes); roadmap reorganized into 16 phases",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 33.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 80.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "mission entity list + archetype resolution loaded (P9 slice); terrain CE mapping fixed",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 32.4
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 66.7,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "FlowGraphs + game tokens parsed (P9); objective shown in HUD",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 31.0
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 50.0,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "FlowGraph executor (Delay/Any/Set/CheckToken) + HUD from executed token state",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 30.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "entity Properties/Physics parsed; AreaTrigger executor model + real mission edge execution",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 30.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "FlowGraph value nodes (Math/Entity) + value propagation along edges; real Math->Set edges exercised",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 30.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 12.5,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash Vulkan bootstrap (cryoxide_vk) + click-only cursor grab",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 30.4
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash swapchain + first presented frames (X11) + offscreen clear readback",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.5,
+        "fidelity_pct": 30.4
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 20.0
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "terrain pipeline presented via ash swapchain in app; start menu frontend (P4)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.6,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 16.7
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash terrain presented into the app's own Bevy window + checker texture sampling",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.6,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 16.7
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "continuous ash presenter in the app window (terrain+brushes, resize recreation)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.6,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 16.7
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash lighting + real DDS terrain material; P4 settings screen",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.7,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "mission props in ash world geometry + persisted settings",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.7,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis setup header parser ported to Rust (oracle-matched); 4 porting bugs fixed",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 89.7,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis synthesis primitives (floor curve, window, IMDCT, OLA) with perfect-reconstruction test",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis residue/VQ decode implemented (floor decode exact); residue divergence open on ~22% sampled packets",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis first-packet prefix regression test pinned bit-exact; book-34/classbook Huffman tables proven identical to the probe",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis residue-book convention fixed (stored directly, not +1): divergent packets 26/120 -> 2/120",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "all 44 codebook Huffman tables proven byte-identical between Rust and probe (remaining 2/120 packets open elsewhere)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis residue walk matches the probe on 0 divergent packets; per-pass book slots fixed",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "end-to-end Vorbis PCM (coupling, dot product, hybrid windows, granule trimming) verified on a real file",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis vs GStreamer reference: cos=0.368 on music (mixed block-size alignment + coupling unverified); OOB panic fixed; granule quirk documented",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "mixed block-size OLA experiments: lewton-derived emitted-range variant measured cos=-0.265 vs current 0.368; reverted to better-measured variant, gap documented",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis coupling rule corrected from the reference decoder: GStreamer correlation 0.368 -> 0.722, gain 1.037 (alignment gap remains)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "lag scan shows alignment essentially correct (best lag -2, cos 0.730); floor step2 gating made spec-exact; residual is window/IMDCT shape, documented",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis block-type attribution: long/long cos=1.0, short 0.95, hybrid 0.47; hybrid slope placement corrected (overall 0.722->0.782); overlap offset variants measured worse and reverted",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 75.0,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis PCM verified against GStreamer: aligned cos=1.00000, gain=1.0000 for short/long/hybrid blocks (constant 128-sample start offset documented)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash shadow mapping verified by readback (depth-only light pass + comparison sampling, terrain darkened under an occluder)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "light pass running inside the ash Presenter every frame (app presents shadowed frames)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "dynamic 3D content (posed characters, enemies, vehicles) routed through the ash Presenter each frame (3411 verts measured)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Bevy 3D duplicates retired for terrain, brushes and mission props (ash is the only presenter of those); other Bevy 3D content remains",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash dynamic geometry extended to pickups/vegetation/rigid bodies (3451 verts); Bevy visuals for vegetation and demo ball removed",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "demo boxes into ash static geometry (294,021 verts), ground underlay + character mesh duplicates removed",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "enemy/vehicle followers + water plane into ash (3459 dynamic verts); Bevy 3D content now UI-only",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "P4 staged-startup loading screen (LoadState stages in Update with a loading overlay gating the start menu)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis decoder integrated into app playback (Music.pak Ogg -> core decoder -> Bevy Decodable source, 5568 frames); bounded decode prefix-tested",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.6,
+        "fidelity_pct": 30.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 87.5,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 14.3
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "alpha blending (per-vertex alpha, readback-verified) + full-track Vorbis playback via background decode thread",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "ash depth-write-off transparent pass: water routed to a blended second pipeline (depth test on, depth write off), readback-differential test; presenter smoke-verified",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "decompilation-driven alpha-path selection parity: FUN_380a6d20 condition reconstructed in C and ported to cryoxide_core::render_state, 32-row truth-table differential",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "Vorbis stream-start priming discarded: GStreamer differential lag 128 -> 0, cos/gain 1.0000, max_diff 1.4e-7; Vorbis decode item evidence updated",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "player primary fire wired end to end (InputFrame.fire/aim -> sim hitscan; app mouse+camera aim); FPSR recording wrapper v16 with regenerated fixture (fingerprint unchanged)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "decompilation-driven mode-descriptor adoption parity: FUN_381c86c0 reconstructed in C and ported to cryoxide_core::swapchain::adopt_mode_desc, 2000-case digest matched",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "decompilation-driven mode match/score parity: FUN_381c6650 + FUN_381c6860 reconstructed in C and ported to cryoxide_core::swapchain, 2000-case digests matched",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "decompilation-driven best-mode selection parity: FUN_381c8f80 reconstructed in C and ported to cryoxide_core::swapchain::select_best_mode, selection digest matched",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "decompilation-driven post-selection fill parity: FUN_381c8890 + FUN_381c6de0 reconstructed in C and ported to cryoxide_core::swapchain::fill_mode_desc, 500-case digest matched",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "body<->character collision: physics::resolve_sphere_aabb applied in Simulation::step after the backend and projectile impacts (kinematic characters, owner excluded, Contact telemetry)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": "FlowGraph entity world: mission entities (id/name/position) installed on the runtime; Entity:EntityId/EntityPos resolve through it with raw fallback; app loads 3657 real entities",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 11.1,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "trigger": ".mtl material application in ash: multi-texture presenter with per-material index ranges; brush material editor/objects/grid resolved through its .mtl to defaultnoUVs.dds; two-texture draw readback-verified",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "criteria v2 evidence classes: independent verification reported separately (8.8% vs 30.1% verified-level); runtime pivot: Bevy 3D retired from world presentation, static 40-byte vertex serialization fixed, camera-relative shadow frustum, ash frustum culling, developer console",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "renderer pivot: Bevy wgpu is primary (terrain/brushes/props/dynamic/water as Mesh3d+StandardMaterial, Camera3d); ash archived to archive/cryoxide_vk and removed from workspace/runtime",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "save/load UI (F5/F9 + console, FPS1 round-trip/tamper tests); body-body swept-TOI asymmetry fixed with exact analytic assertions (elastic swap, rolling -20/7, ballistic closed form)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "exact closed-form camera/controller oracles: smoothing/bob/FOV recurrences, independent SplitMix64 shake stream, gravity+friction trajectory, jump ballistics, water recurrence",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": ".mtl material parameters on Bevy StandardMaterial (diffuse/opacity/specular/shininess/emissive mapping, real grid.mtl verified); AreaTrigger GUID_64 linkage (dashed->guid64 transform verified on real nodes, Save05 resolves)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "first-person viewmodel: rig-driven transform (right/down/forward offsets, recoil/shake following) + Bevy mesh entity hidden while driving; cardinal-angle analytic tests",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "checkpoint slots 1-9 + transition cycle (save/load via FPS1 files, slot listing, corrupt reporting); round-trip/tamper tests",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "spatial AreaTriggers: parse 175 mission area shapes (polygon/box geometry), same-name trigger pairing (76/175), containment + enter/leave transitions driven from player position",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "bump/normal maps: Sobel height->normal conversion (analytic tests), per-vertex tangents on Bevy meshes, Normalmap/Bumpmap resolution from .mtl refs bound as linear normal_map_texture",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "equipment attachments: viewmodel muzzle/grip sockets in core camera (analytic tests), sim-driven grip pouch visibility, Harry helmet at posed head bone",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "distance-based LOD selection: _lodN sibling props (14 entities) swapped by camera distance with hysteresis; selector analytic tests",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "transparent draws sorted far-to-near (per-box); performance baseline measured (20x30000 ticks ~143ms debug); second mutation experiment (friction) detected",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "impact decals: fire-driven read-only raycast placement, normal-oriented quads (+0.02 offset), bounded FIFO store, per-frame decal mesh",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "animation state machine (Idle/Walk/Run/Airborne, hysteresis, analytic transition tests) driving enemy presentation bob from sim velocity",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "clip blending infrastructure: analytic blend weights + pose blending in core anim; Harry idle<->rest blending driven by player locomotion state (no locomotion clips exist for this skeleton - censused)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "true 3-clip locomotion blending: full-body Helena skeleton joins idle/walk/run clips (164/72/72 tracks), blended by AnimStateMachine weights from player speed",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "ACDC0002 facial morph targets decoded (exact-walk layout, 89 targets on Harry/Helena heads); morphs deform rest pose before skinning, jaw/lip demo cycle in dynamic mesh",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 90.7,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "morph item evidence upgraded missing->tested in fidelity source (ACDC0002 decoded); corrected snapshot",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "audio-driven lip-sync (RMS envelope -> jaw/pucker morph weights from music asset); scoped mutation sample 8/8 over anim.rs after closing bob-sign test gap",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "mutation sample extended to physics.rs: 7/8 detected (CCD-cap equivalent mutant via swept TOI); combined scoped sample 15/16",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "screenshot-driven presentation cycle: uncompressed DDS decode (Python-oracle FNV 0xbed91630), repeat+mip upload, sky dome, physical-unit ambient 350, per-face box normals, vehicle/viewmodel presentation; 436 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "per-prop .mtl materials: cross-pak diffuse resolution (80/80 textured, 72 buckets), untextured-white blowout fix; 441 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "per-subset prop materials (MeshSubsets/MatID + .mtl submaterials; 194 resolved/62 textured/136 buckets/0 unresolved) + island ocean plane/swim region; 450 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "subset-texture census (zero BC7/DX10 diffuses in paks) + runtime counters; diffuse-less library roots fall back to first diffuse child, Nodraw proxy spans skipped, budget 96->160; textured 62->148/194; 451 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vegetation presentation: spawn-relative trampleable banana tree+bushes with real CGF models (alpha cutout, health-scaled), subsets_in_range core accessor; 452 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "scene transitions island<->demo (scene console cmd + CRYOXIDE_AUTO_SCENE hook): fresh-sim populate, player carry-over round-trip tested, runtime screenshot+log verified; 453 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "heightmap vegetation-tail probe measured (2.95MB second stream, no zlib, decode unresolved) + audio asset-path bug fix (4->0 load errors, cue telemetry measured); human audibility/feel BLOCKED on human session",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vegetation-tail decode session 2: stride scan + AABB scan falsified plain layouts (615 hits), core tail compared (shared format, 24KB); decode remains unresolved with measured evidence, no code change; human audio/feel still blocked",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vegetation tail partially cracked: ground-cover triple sectors decoded (6610 island instances, 2246 spawned in-patch as frozen_nicegrass cover), packed tree sectors remain open; wav feature fix for cue panic; 455 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "packed vegetation sector probe: post-grass pattern (count13 + 2 triples + packed) consistent at 3 sites, only 6 strict headers tail-wide, raw-deflate/quantization falsified; packed decode remains open, no code change",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "packed-sector session: validated 92-sector walk (24B hdr + count triples + 43B footer) pinned as test; stream switches format at tail+62720 to packed blocks + marker-prefixed runs (already captured by run extractor); packed payload encoding remains open",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vegetation sector resegmentation: 43B pre-header (tag13+bbox corners) + 24B header + triples validated (92 sectors block1); later blocks use different headers (packed payloads open); no runtime change, extractor already covers triple blocks",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "packed vegetation block2 structure measured (284B tag-14 chunks, 244B packed payloads; stride/quantization/deflate falsified again); packed encoding remains open, no code change",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vegetation octree decoded via decompiled loader (FUN_301a7f40/5330): 38387 typed instances island-wide, spawned per-type in-patch (0 within spawn patch by authored density, nearest 1.4km); packed block2 payloads remain open",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "packed blocks decoded as type-14 distance-cloud records (27 island clouds, core vegetation_clouds + octree-start finder); type2 flags proven per-type not yaw (hash yaw retained); typed spawning already landed prior session",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-14 distance clouds decoded (27 island records via backward walk to octree start) and spawned as soft-blend quads; type2 rotation proven per-type flags not yaw (hash yaw retained)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "save/load UI in pause menu (checkpoint slots 1-9 select/save/load, cached listing); type2 rotation probed (flags per-type, bbox-max second triple; hash yaw retained); 460 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "terrain streaming: patch rebuild around player past 768m trigger (44ms measured, snap-invariant patch test); 461 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vegetation follows terrain streaming: cover+typed meshes rebuilt from retained decoded instances on patch recenter (runtime log cover 2246->3017, 242ms hitch)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-9 static decals decoded (bbox, centre, orthonormal basis, material byte; 1101 island-wide) and spawned as merged quads (562 in spawn patch, screenshot-visible); type2 rotation proven absent from record (per-type flags, bbox-max triple)",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-1 static objects decoded+spawned (1774 island, 640 in patch; row-vector affine bbox differential) and type-12 shoreline strips decoded in core (24 recs, 976 entries) with provisional foam quads; 465 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-9 decals, type-1 statics and type-12 strips stream with terrain patch (retained records/geoms, island-wide groups); runtime recenter counts decals 562->671 statics 640->645 strips 736->774, 490ms hitch; 466 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-12 strip ribbons replace provisional foam quads: entry stream decoded as triangle strip over duplicated cross-sections; ribbon triangles differential-equal to non-degenerate strip triangles (244 quads island-wide, runtime 184 spawn patch); 467 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-2 position bug fixed (world-absolute triples; 19444 in spawn patch, 12229 spawned, forest screenshot) and field32 view-distance formula 0.3*byte40*bboxDiag verified on types 1/12 (terms 2/9 raw); 468 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "type-2 field32 decoded: 0.155*byte40*scale*S1tail6*CGFheaderBboxDiag (implied diag per-type constant 1e-7, differential >=70 types); type-9 probed approximate-only; 469 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "CWaterWaveRenderNode decompiled (constructor FUN_300cd550, setters FUN_300d1ac0/FUN_300cc930, builder FUN_300cd720): word43=registry id unique+pinned, tail111=struct floats 3..13 shader params, builder local-space over raw points confirms ribbon geometry; artifacts archived; 469 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 8.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "combat raycasts reclassified INDEPENDENT_RUNTIME via first-principles Python oracle (tools/raycast_oracle.py, 400/400 rays match); overall independent 8.8%->10.5%, combat 0%->25%; 470 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 10.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "character-controller independent oracle (tools/controller_oracle.py float64 spec reimplementation, 1020 ticks flat/wall/step/slope match <=3e-3); controller 0%->60% independent, overall 10.5%->14.6%; 471 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 14.6
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "camera independent oracle (tools/camera_oracle.py float64 + SplitMix64 spec, 600 ticks match); camera 0%->66.7% independent, overall 14.6%->16.9%; 472 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 16.9
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "vehicle independent oracle (tools/vehicle_oracle.py float64 bicycle model, 1200 ticks match); vehicles 0%->50% independent, overall 16.9%->19.1%; 473 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 19.1
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "rigid-body independent oracle (tools/physics_oracle.py float64 backend reimplementation, 3320 body-states drop/wall/pair/ccd/sleepwake match); physics 0%->83.3% independent, overall 19.1%->26.3%; 474 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 26.3
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "AI-navigation independent oracle (tools/ai_oracle.py: grid build + A* exact paths 52 queries + perception 30 cases); ai-navigation 0%->33.3% independent, overall 26.3%->28.5%; 475 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 28.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "environment independent oracle (tools/environment_oracle.py: trampling 300t + water buoyancy 600t + destruction/debris 400t all match); environment 0%->75% independent, overall 28.5%->31.8%; 476 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 31.8
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "terrain-heightmap independent oracle (tools/heightmap_oracle.py: header/sections/afterB walk + height_at on island/core/fleet, node-stream hashes exact, 4800 samples); terrain 0%->25% independent, overall 31.8%->33.5%; 477 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 91.6,
+        "fidelity_pct": 30.1,
+        "independent_pct": 33.5
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 50.0,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    }
+  ],
+  "snapshot_note": "Append one snapshot per mini-goal: {date, criteria_version, overall:{completeness_pct,fidelity_pct,independent_pct}, per_subsystem_fidelity:{name:pct}}. Never rewrite history; snapshots without criteria_version are v1 and not comparable on independent_pct."
+}

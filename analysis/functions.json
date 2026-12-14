@@ -1,0 +1,1181 @@
+{
+  "functions": [
+    {
+      "function_id": "func_sim_step",
+      "reconstructed_name": "Simulation::step",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/sim.rs",
+      "evidence": [
+        "differential",
+        "dynamic",
+        "boundary",
+        "property"
+      ],
+      "unresolved": [
+        "External-title behavioral equivalence not measured; no oracle fixtures exist yet"
+      ]
+    },
+    {
+      "function_id": "func_fixed_clock_advance",
+      "reconstructed_name": "FixedClock::advance",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/sim.rs",
+      "evidence": [
+        "boundary",
+        "property"
+      ],
+      "unresolved": []
+    },
+    {
+      "function_id": "func_snapshot_roundtrip",
+      "reconstructed_name": "Snapshot::to_bytes/from_bytes",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/snapshot.rs",
+      "evidence": [
+        "differential",
+        "fuzz",
+        "boundary"
+      ],
+      "unresolved": [
+        "Format is pre-1.0 (v2); future fields require a version bump and fixture regeneration"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001000",
+      "reconstructed_name": "FUN_37001000",
+      "status": "static_analysis",
+      "original_address": "37001000",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 1624 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001660",
+      "reconstructed_name": "FUN_37001660",
+      "status": "static_analysis",
+      "original_address": "37001660",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 252 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001760",
+      "reconstructed_name": "CryModuleGetMemoryInfo",
+      "status": "static_analysis",
+      "original_address": "37001760",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 107 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_370017e0",
+      "reconstructed_name": "_onexit",
+      "status": "static_analysis",
+      "original_address": "370017e0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 176 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_370018d0",
+      "reconstructed_name": "FUN_370018d0",
+      "status": "static_analysis",
+      "original_address": "370018d0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 101 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001940",
+      "reconstructed_name": "FUN_37001940",
+      "status": "static_analysis",
+      "original_address": "37001940",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 483 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001b80",
+      "reconstructed_name": "FUN_37001b80",
+      "status": "static_analysis",
+      "original_address": "37001b80",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 234 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001ca0",
+      "reconstructed_name": "FUN_37001ca0",
+      "status": "static_analysis",
+      "original_address": "37001ca0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 64 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001d10",
+      "reconstructed_name": "FUN_37001d10",
+      "status": "static_analysis",
+      "original_address": "37001d10",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 62 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001d50",
+      "reconstructed_name": "FUN_37001d50",
+      "status": "static_analysis",
+      "original_address": "37001d50",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 62 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001dd0",
+      "reconstructed_name": "_FindPESection",
+      "status": "static_analysis",
+      "original_address": "37001dd0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 71 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001e20",
+      "reconstructed_name": "_IsNonwritableInCurrentImage",
+      "status": "static_analysis",
+      "original_address": "37001e20",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 57 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001ea0",
+      "reconstructed_name": "FUN_37001ea0",
+      "status": "static_analysis",
+      "original_address": "37001ea0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 187 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001f80",
+      "reconstructed_name": "__chkstk",
+      "status": "static_analysis",
+      "original_address": "37001f80",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 78 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001fd0",
+      "reconstructed_name": "FUN_37001fd0",
+      "status": "static_analysis",
+      "original_address": "37001fd0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 133 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_Crysis64_37001c70",
+      "reconstructed_name": "entry",
+      "status": "static_analysis",
+      "original_address": "37001c70",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 18 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36501000",
+      "reconstructed_name": "FUN_36501000",
+      "status": "static_analysis",
+      "original_address": "36501000",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 281 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36501120",
+      "reconstructed_name": "FUN_36501120",
+      "status": "static_analysis",
+      "original_address": "36501120",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 332 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36501270",
+      "reconstructed_name": "FUN_36501270",
+      "status": "static_analysis",
+      "original_address": "36501270",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 1125 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_365016e0",
+      "reconstructed_name": "FUN_365016e0",
+      "status": "static_analysis",
+      "original_address": "365016e0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 132 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36501770",
+      "reconstructed_name": "FUN_36501770",
+      "status": "static_analysis",
+      "original_address": "36501770",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 72 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_365017c0",
+      "reconstructed_name": "FUN_365017c0",
+      "status": "static_analysis",
+      "original_address": "365017c0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 502 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_365019c0",
+      "reconstructed_name": "FUN_365019c0",
+      "status": "static_analysis",
+      "original_address": "365019c0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 252 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36501ac0",
+      "reconstructed_name": "FUN_36501ac0",
+      "status": "static_analysis",
+      "original_address": "36501ac0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 1195 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36501f70",
+      "reconstructed_name": "FUN_36501f70",
+      "status": "static_analysis",
+      "original_address": "36501f70",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 368 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_365020e0",
+      "reconstructed_name": "FUN_365020e0",
+      "status": "static_analysis",
+      "original_address": "365020e0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 585 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36502330",
+      "reconstructed_name": "FUN_36502330",
+      "status": "static_analysis",
+      "original_address": "36502330",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 962 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36502700",
+      "reconstructed_name": "FUN_36502700",
+      "status": "static_analysis",
+      "original_address": "36502700",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 273 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36502820",
+      "reconstructed_name": "FUN_36502820",
+      "status": "static_analysis",
+      "original_address": "36502820",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 2184 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_365030b0",
+      "reconstructed_name": "FUN_365030b0",
+      "status": "static_analysis",
+      "original_address": "365030b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 220 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36503190",
+      "reconstructed_name": "FUN_36503190",
+      "status": "static_analysis",
+      "original_address": "36503190",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 265 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36614820",
+      "reconstructed_name": "entry",
+      "status": "static_analysis",
+      "original_address": "36614820",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 61 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_3674fa96",
+      "reconstructed_name": "RtlLookupFunctionEntry",
+      "status": "static_analysis",
+      "original_address": "3674fa96",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 6 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001000",
+      "reconstructed_name": "FUN_38001000",
+      "status": "static_analysis",
+      "original_address": "38001000",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 71 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001050",
+      "reconstructed_name": "FUN_38001050",
+      "status": "static_analysis",
+      "original_address": "38001050",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 82 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_380010b0",
+      "reconstructed_name": "FUN_380010b0",
+      "status": "static_analysis",
+      "original_address": "380010b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 326 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001210",
+      "reconstructed_name": "FUN_38001210",
+      "status": "static_analysis",
+      "original_address": "38001210",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 188 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_380012d0",
+      "reconstructed_name": "FUN_380012d0",
+      "status": "static_analysis",
+      "original_address": "380012d0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 214 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_380013b0",
+      "reconstructed_name": "FUN_380013b0",
+      "status": "static_analysis",
+      "original_address": "380013b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 206 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_380014b0",
+      "reconstructed_name": "FUN_380014b0",
+      "status": "static_analysis",
+      "original_address": "380014b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 167 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001560",
+      "reconstructed_name": "FUN_38001560",
+      "status": "static_analysis",
+      "original_address": "38001560",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 288 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001680",
+      "reconstructed_name": "FUN_38001680",
+      "status": "static_analysis",
+      "original_address": "38001680",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 263 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001790",
+      "reconstructed_name": "FUN_38001790",
+      "status": "static_analysis",
+      "original_address": "38001790",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 202 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001860",
+      "reconstructed_name": "FUN_38001860",
+      "status": "static_analysis",
+      "original_address": "38001860",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 217 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001940",
+      "reconstructed_name": "FUN_38001940",
+      "status": "static_analysis",
+      "original_address": "38001940",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 100 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_380019b0",
+      "reconstructed_name": "FUN_380019b0",
+      "status": "static_analysis",
+      "original_address": "380019b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 348 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001b60",
+      "reconstructed_name": "FUN_38001b60",
+      "status": "static_analysis",
+      "original_address": "38001b60",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 228 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38001c50",
+      "reconstructed_name": "FUN_38001c50",
+      "status": "static_analysis",
+      "original_address": "38001c50",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 1534 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_381ca3b0",
+      "reconstructed_name": "entry",
+      "status": "static_analysis",
+      "original_address": "381ca3b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 61 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CryRenderD3D10_38230682",
+      "reconstructed_name": "RtlLookupFunctionEntry",
+      "status": "static_analysis",
+      "original_address": "38230682",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Sampled pseudo-C only (size 6 bytes); semantics inferred, not yet cross-validated, implemented, or tested"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_3650a090",
+      "reconstructed_name": "FUN_3650a090 (per-CPU detection)",
+      "status": "static_analysis",
+      "original_address": "3650a090",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Brand-string fill (FUN_3650a000) and fallback model-enum table not replicated; hyperthreading tail in unknown-vendor path not implemented",
+        "Semantics inferred from pseudo-C + asm cross-check (OR 0x1c/0x18, CPUID vendor compare, base-nibble family/model/stepping); not yet implemented as-is"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_3650a7e0",
+      "reconstructed_name": "FUN_3650a7e0 (per-processor reporting loop)",
+      "status": "static_analysis",
+      "original_address": "3650a7e0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Affinity-mask per-processor loop and speed estimation (FUN_36509eb0) not implemented; only its printed fields (family/model/stepping, MMX/SSE/3DNow bits, FPU/serial) were cross-validated"
+      ]
+    },
+    {
+      "function_id": "func_detect_cpu_features",
+      "reconstructed_name": "cryoxide_core::cpu::detect_cpu_features",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/cpu.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "Native runtime differential verified only on AMD Ryzen 7 5800X (AMD path); Intel/unknown paths verified synthetically only"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c99b0",
+      "reconstructed_name": "FUN_381c99b0 (load d3d10/dxgi, resolve create pointers)",
+      "status": "static_analysis",
+      "original_address": "381c99b0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Loader semantics only; no Rust equivalent implemented (OS loader layer)"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c9cf0",
+      "reconstructed_name": "FUN_381c9cf0 (D3D10CreateDevice wrapper)",
+      "status": "static_analysis",
+      "original_address": "381c9cf0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Stack arg7/8 (SDKVersion/out) forwarding inferred from asm; caller stack slots not fully resolved"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c4480",
+      "reconstructed_name": "FUN_381c4480 (create device by ordinal + swapchain)",
+      "status": "static_analysis",
+      "original_address": "381c4480",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Swapchain desc struct at settings+0x18 and callbacks at +0x330/+0x338 not recovered/implemented"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c7d80",
+      "reconstructed_name": "FUN_381c7d80 (try hardware then reference)",
+      "status": "static_analysis",
+      "original_address": "381c7d80",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Reference-path adapter handling differs from main path (null adapter); only fallback order adopted"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c0870",
+      "reconstructed_name": "FUN_381c0870 (device error message switch)",
+      "status": "static_analysis",
+      "original_address": "381c0870",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "D3D9-context probe calls (FUN_381c02e0/FUN_381c01f0) not analyzed; approximated as a boolean parameter"
+      ]
+    },
+    {
+      "function_id": "func_plan_device_creation",
+      "reconstructed_name": "cryoxide_core::device::plan_device_creation",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/device.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "Planning semantics only - no actual D3D10CreateDevice call in core",
+        "Runtime differential limited to ordinal/feature-level observations (DXVK log FL10_0, single RX 580 adapter); no creation-oracle comparison"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36565c50",
+      "reconstructed_name": "FUN_36565c50 (cvar flag names)",
+      "status": "static_analysis",
+      "original_address": "36565c50",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Only six dump-flag bits recovered; any other flag-name rendering elsewhere not analyzed"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36575aa0",
+      "reconstructed_name": "FUN_36575aa0 (console variable group parse/insert)",
+      "status": "static_analysis",
+      "original_address": "36575aa0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "RB-tree internals and string helpers not replicated; semantics distilled to group-name/key rules in docs/cvar.md"
+      ]
+    },
+    {
+      "function_id": "func_CrySystem_36578020",
+      "reconstructed_name": "FUN_36578020 (console variable group verify/apply)",
+      "status": "static_analysis",
+      "original_address": "36578020",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Filter-map parameter inferred as exclusion list from control flow; SetValue callback details simplified in Rust VerifyMode"
+      ]
+    },
+    {
+      "function_id": "func_cvar_flag_names",
+      "reconstructed_name": "cryoxide_core::cvar::flag_names",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/cvar.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "Verified against pseudo-C append order + asm BT bit tests; no runtime dump-string comparison on this host"
+      ]
+    },
+    {
+      "function_id": "func_cvar_verify_group",
+      "reconstructed_name": "cryoxide_core::cvar::verify_group",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/cvar.rs",
+      "evidence": [
+        "decompiled",
+        "differential"
+      ],
+      "unresolved": [
+        "Modes 2/3 collapsed to one plain diff format; filter-map exclusion and callback application side effects simplified (documented)"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c5b90",
+      "reconstructed_name": "FUN_381c5b90 (build swapchain desc)",
+      "status": "static_analysis",
+      "original_address": "381c5b90",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Companion word 2 never written on this path in reference (left stale); Rust zeroes it",
+        "Scanline 2c0/2c1 arms unreachable because builder sets byte +0x2bf=1 at entry (preserved)",
+        "Field semantics of several payload words (p0/p2/p3/p16) inferred from converter+consumer indices, names kept offset-based"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c9870",
+      "reconstructed_name": "FUN_381c9870 (payload layout conversion)",
+      "status": "static_analysis",
+      "original_address": "381c9870",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Unset output words rely on caller zeroing (memset 0x70) - modeled as 0",
+        "Which layout is D3D9 vs DXGI internal naming not asserted"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c9680",
+      "reconstructed_name": "FUN_381c9680 (format code conversion)",
+      "status": "static_analysis",
+      "original_address": "381c9680",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Table verified pseudo-C vs asm jump-table constants; DXGI format names not asserted for all codes"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381c03d0",
+      "reconstructed_name": "FUN_381c03d0 (backbuffer texture/view desc)",
+      "status": "static_analysis",
+      "original_address": "381c03d0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Only desc construction modeled; CreateTexture2D/CreateRTV calls not replicated"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_380c8710",
+      "reconstructed_name": "FUN_380c8710 (change resolution)",
+      "status": "static_analysis",
+      "original_address": "380c8710",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Window placement/SetWindowPos side effects not modeled; refresh-id source (global/flag bit12) simplified to an explicit field"
+      ]
+    },
+    {
+      "function_id": "func_CryRender_381bf9e0",
+      "reconstructed_name": "FUN_381bf9e0 (DXGI factory init)",
+      "status": "static_analysis",
+      "original_address": "381bf9e0",
+      "source_path": null,
+      "evidence": [
+        "decompiled",
+        "static"
+      ],
+      "unresolved": [
+        "Settings-block allocation/zeroing modeled as constants+defaults only"
+      ]
+    },
+    {
+      "function_id": "func_swapchain_build",
+      "reconstructed_name": "cryoxide_core::swapchain::build_swapchain_desc",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "No CreateSwapChain call in core (presentation layer)",
+        "Companion word 2 divergence documented above"
+      ]
+    },
+    {
+      "function_id": "func_swapchain_convert_format",
+      "reconstructed_name": "cryoxide_core::swapchain::convert_format",
+      "status": "differential_passed",
+      "original_address": null,
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "Table verified against pseudo-C and asm constants; no runtime format oracle"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_alpha_path_select",
+      "reconstructed_name": "CryRenderD3D10 FUN_380a6d20 alpha-path selection",
+      "status": "differential_passed",
+      "original_address": "0x380a6d20",
+      "source_path": "crates/cryoxide_core/src/render_state.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C (analysis/reconstruction/alpha_path.c), not the shipped engine",
+        "Exact D3D10_BLEND_DESC / depth-stencil descriptor words not yet recovered"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_adopt_mode_desc",
+      "reconstructed_name": "CryRenderD3D10 FUN_381c86c0 display-mode descriptor adoption",
+      "status": "differential_passed",
+      "original_address": "0x381c86c0",
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C (analysis/reconstruction/adopt_mode_desc.c), not the shipped engine",
+        "FUN_381c84f0 display-mode probing is modeled as DisplayMode inputs, not executed"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_mode_matches",
+      "reconstructed_name": "CryRenderD3D10 FUN_381c6650 display-mode match test",
+      "status": "differential_passed",
+      "original_address": "0x381c6650",
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C (analysis/reconstruction/mode_match_score.c), not the shipped engine",
+        "DXGI adapter/output traversal is modeled as plain entry lists, not executed"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_mode_score",
+      "reconstructed_name": "CryRenderD3D10 FUN_381c6860 display-mode scoring",
+      "status": "differential_passed",
+      "original_address": "0x381c6860",
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C (analysis/reconstruction/mode_match_score.c), not the shipped engine",
+        "DXGI adapter/output traversal is modeled as plain entry lists, not executed"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_select_best_mode",
+      "reconstructed_name": "CryRenderD3D10 FUN_381c8f80 best display-mode selection",
+      "status": "differential_passed",
+      "original_address": "0x381c8f80",
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C (analysis/reconstruction/mode_match_score.c), not the shipped engine",
+        "FUN_381c8890 mode-struct fill after selection is not ported; only the selected mode words are returned",
+        "Adapter enumeration and the unused current-display probe are modeled, not executed"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_fill_mode_desc",
+      "reconstructed_name": "CryRenderD3D10 FUN_381c8890 post-selection mode-descriptor fill",
+      "status": "differential_passed",
+      "original_address": "0x381c8890",
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C (analysis/reconstruction/fill_mode_desc.c), not the shipped engine",
+        "Reference copies uninitialized stack words and can read an unseeded local; the port uses documented corrected behavior",
+        "Window handles are modeled as inputs rather than obtained from Win32"
+      ]
+    },
+    {
+      "function_id": "func_cryrender_resolve_closest_mode",
+      "reconstructed_name": "CryRenderD3D10 FUN_381c6de0 closest display-mode pick",
+      "status": "differential_passed",
+      "original_address": "0x381c6de0",
+      "source_path": "crates/cryoxide_core/src/swapchain.rs",
+      "evidence": [
+        "decompiled",
+        "differential",
+        "boundary"
+      ],
+      "unresolved": [
+        "C<->Rust parity is against the reconstructed C, not the shipped engine",
+        "Fallback path in the reference copies uninitialized words; the port returns the wanted size instead"
+      ]
+    }
+  ],
+  "traces": []
+}

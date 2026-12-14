@@ -1,0 +1,343 @@
+{
+ "binaries": [
+  {
+   "file": "Crysis64.exe",
+   "source_path": "/mnt/hdd/Games/game-crysis-(2.0.0.7)/extracted/game/Bin64/Crysis64.exe",
+   "sha256": "40092494833fd7c1c6e6bb58bed28e997b21507f9c98b8c10ec1ade198eb27ce",
+   "size_bytes": 53472,
+   "pe": {
+    "machine": "0x8664",
+    "sections_count": 6,
+    "timestamp_unix": 1205262799,
+    "timestamp_utc": "2008-03-11T19:13:19+00:00",
+    "optional_header_magic": "0x20b",
+    "image_base": "0x37000000",
+    "subsystem": 2,
+    "characteristics": "0x23"
+   },
+   "sections": [
+    {
+     "name": ".text",
+     "virtual_size": 4195,
+     "virtual_address": 4096,
+     "raw_size": 4608
+    },
+    {
+     "name": ".rdata",
+     "virtual_size": 3092,
+     "virtual_address": 12288,
+     "raw_size": 3584
+    },
+    {
+     "name": ".data",
+     "virtual_size": 2840,
+     "virtual_address": 16384,
+     "raw_size": 512
+    },
+    {
+     "name": ".pdata",
+     "virtual_size": 288,
+     "virtual_address": 20480,
+     "raw_size": 512
+    },
+    {
+     "name": ".tls",
+     "virtual_size": 8,
+     "virtual_address": 24576,
+     "raw_size": 512
+    },
+    {
+     "name": ".rsrc",
+     "virtual_size": 37300,
+     "virtual_address": 28672,
+     "raw_size": 37376
+    }
+   ],
+   "import_dlls": [
+    "KERNEL32.dll",
+    "USER32.dll",
+    "SHELL32.dll",
+    "MSVCR80.dll"
+   ],
+   "cvar_like_strings_count": 0,
+   "cvar_like_strings_sample": []
+  },
+  {
+   "file": "CrySystem.dll",
+   "source_path": "/mnt/hdd/Games/game-crysis-(2.0.0.7)/backup-originals/CrySystem-Bin64-original.dll",
+   "sha256": "f54900b261705ecc27f25f9310add669599a3ad2ad722919472da45b6a621dab",
+   "size_bytes": 2989792,
+   "pe": {
+    "machine": "0x8664",
+    "sections_count": 7,
+    "timestamp_unix": 1205264544,
+    "timestamp_utc": "2008-03-11T19:42:24+00:00",
+    "optional_header_magic": "0x20b",
+    "image_base": "0x36500000",
+    "subsystem": 2,
+    "characteristics": "0x2022"
+   },
+   "sections": [
+    {
+     "name": ".text",
+     "virtual_size": 2423087,
+     "virtual_address": 4096,
+     "raw_size": 2423296
+    },
+    {
+     "name": ".rdata",
+     "virtual_size": 377332,
+     "virtual_address": 2428928,
+     "raw_size": 377344
+    },
+    {
+     "name": ".data",
+     "virtual_size": 148820,
+     "virtual_address": 2809856,
+     "raw_size": 23552
+    },
+    {
+     "name": ".pdata",
+     "virtual_size": 130944,
+     "virtual_address": 2961408,
+     "raw_size": 131072
+    },
+    {
+     "name": ".tls",
+     "virtual_size": 17,
+     "virtual_address": 3092480,
+     "raw_size": 512
+    },
+    {
+     "name": ".rsrc",
+     "virtual_size": 2236,
+     "virtual_address": 3096576,
+     "raw_size": 2560
+    },
+    {
+     "name": ".reloc",
+     "virtual_size": 25038,
+     "virtual_address": 3100672,
+     "raw_size": 25088
+    }
+   ],
+   "import_dlls": [
+    "WININET.dll",
+    "KERNEL32.dll",
+    "USER32.dll",
+    "ADVAPI32.dll",
+    "SHELL32.dll",
+    "MSVCR80.dll",
+    "AVIFIL32.dll",
+    "VERSION.dll",
+    "dbghelp.dll",
+    "WINMM.dll",
+    "PSAPI.DLL"
+   ],
+   "cvar_like_strings_count": 149,
+   "cvar_like_strings_sample": [
+    "ai_NoUpdate",
+    "e_EntitySuppressionLevel",
+    "e_time_smoothing",
+    "e_timer_debug",
+    "g_language",
+    "g_localActorId",
+    "p_GEB_max_cells",
+    "p_accuracy_LCPCG",
+    "p_accuracy_LCPCG_no_improvement",
+    "p_accuracy_MC",
+    "p_approx_caps_len",
+    "p_break_on_validation",
+    "p_collision_mode",
+    "p_cull_distance",
+    "p_damping_group_size",
+    "p_debug_explosions",
+    "p_debug_joints",
+    "p_do_step",
+    "p_draw_helpers",
+    "p_draw_helpers_num",
+    "p_enforce_contacts",
+    "p_fixed_timestep",
+    "p_fly_mode",
+    "p_gravity_z",
+    "p_group_damping",
+    "p_jump_to_profile_ent",
+    "p_lattice_max_iters",
+    "p_limit_simple_solver_energy",
+    "p_list_active_objects",
+    "p_log_lattice_tension",
+    "p_max_LCPCG_contacts",
+    "p_max_LCPCG_fruitless_iters",
+    "p_max_LCPCG_iters",
+    "p_max_LCPCG_microiters",
+    "p_max_LCPCG_microiters_final",
+    "p_max_LCPCG_subiters",
+    "p_max_LCPCG_subiters_final",
+    "p_max_MC_iters",
+    "p_max_MC_mass_ratio",
+    "p_max_MC_vel",
+    "p_max_approx_caps",
+    "p_max_contact_gap",
+    "p_max_contact_gap_player",
+    "p_max_contact_gap_simple",
+    "p_max_contacts",
+    "p_max_debris_mass",
+    "p_max_entity_cells",
+    "p_max_object_splashes",
+    "p_max_plane_contacts",
+    "p_max_plane_contacts_distress",
+    "p_max_player_velocity",
+    "p_max_substeps",
+    "p_max_substeps_large_group",
+    "p_max_unproj_vel",
+    "p_max_velocity",
+    "p_max_world_step",
+    "p_min_LCPCG_improvement",
+    "p_min_separation_speed",
+    "p_net_angsnapmul",
+    "p_net_minsnapdist"
+   ]
+  },
+  {
+   "file": "CryRenderD3D10.dll",
+   "source_path": "/mnt/hdd/Games/game-crysis-(2.0.0.7)/extracted/game/Bin64/CryRenderD3D10.dll",
+   "sha256": "5bf35593a54dd77d9eb2397f9f98babd63084f2aafdd40a4d4c8bc297b19d9ea",
+   "size_bytes": 3100896,
+   "pe": {
+    "machine": "0x8664",
+    "sections_count": 8,
+    "timestamp_unix": 1205263274,
+    "timestamp_utc": "2008-03-11T19:21:14+00:00",
+    "optional_header_magic": "0x20b",
+    "image_base": "0x38000000",
+    "subsystem": 2,
+    "characteristics": "0x2022"
+   },
+   "sections": [
+    {
+     "name": ".text",
+     "virtual_size": 2391553,
+     "virtual_address": 4096,
+     "raw_size": 2392064
+    },
+    {
+     "name": "PSFD00",
+     "virtual_size": 8532,
+     "virtual_address": 2396160,
+     "raw_size": 8704
+    },
+    {
+     "name": ".rdata",
+     "virtual_size": 405439,
+     "virtual_address": 2408448,
+     "raw_size": 405504
+    },
+    {
+     "name": ".data",
+     "virtual_size": 8159824,
+     "virtual_address": 2813952,
+     "raw_size": 142336
+    },
+    {
+     "name": ".pdata",
+     "virtual_size": 107820,
+     "virtual_address": 10977280,
+     "raw_size": 108032
+    },
+    {
+     "name": ".tls",
+     "virtual_size": 8,
+     "virtual_address": 11087872,
+     "raw_size": 512
+    },
+    {
+     "name": ".rsrc",
+     "virtual_size": 1040,
+     "virtual_address": 11091968,
+     "raw_size": 1536
+    },
+    {
+     "name": ".reloc",
+     "virtual_size": 35720,
+     "virtual_address": 11096064,
+     "raw_size": 35840
+    }
+   ],
+   "import_dlls": [
+    "d3dx10_34.dll",
+    "d3d10.dll",
+    "KERNEL32.dll",
+    "USER32.dll",
+    "GDI32.dll",
+    "ADVAPI32.dll",
+    "SHELL32.dll",
+    "MSVCR80.dll",
+    "WINMM.dll"
+   ],
+   "cvar_like_strings_count": 291,
+   "cvar_like_strings_sample": [
+    "e_debug_draw",
+    "e_debug_mask",
+    "e_decals",
+    "e_gsm_combined",
+    "e_gsm_lods_num",
+    "e_gsm_range",
+    "e_gsm_range_step",
+    "e_gsm_range_step_terrain",
+    "e_gsm_view_space",
+    "e_shadows",
+    "e_shadows_clouds",
+    "e_shadows_debug",
+    "e_shadows_from_terrain_in_all_lods",
+    "e_terrain_lm_gen_threshold",
+    "e_vegetation_sphericalskinning",
+    "e_vegetation_sprites_distance_ratio",
+    "e_water_ocean",
+    "r_ATOC",
+    "r_Beams",
+    "r_BeamsDistFactor",
+    "r_BeamsHelpers",
+    "r_BeamsMaxSlices",
+    "r_BeamsSoftClip",
+    "r_Brightness",
+    "r_Character_NoDeform",
+    "r_CloudsDebug",
+    "r_CloudsUpdateAlways",
+    "r_ColorBits",
+    "r_ColorGrading",
+    "r_ColorGradingDof",
+    "r_ColorGradingFilters",
+    "r_ColorGradingLevels",
+    "r_ColorGradingSelectiveColor",
+    "r_Contrast",
+    "r_CoronaColorScale",
+    "r_CoronaFade",
+    "r_CoronaSizeScale",
+    "r_Coronas",
+    "r_CullByClipPlanes",
+    "r_CullGeometryForLights",
+    "r_CustomVisions",
+    "r_DebugExtraSceneTargetFSAA",
+    "r_DebugLights",
+    "r_DebugMotionBlur",
+    "r_DebugRefraction",
+    "r_DebugRenderMode",
+    "r_DebugScreenEffects",
+    "r_DepthOfField",
+    "r_DetailDistance",
+    "r_DetailNumLayers",
+    "r_DetailScale",
+    "r_DetailTextures",
+    "r_DisplayInfo",
+    "r_DrawNearFoV",
+    "r_DynTexAtlasCloudsMaxSize",
+    "r_DynTexAtlasSpritesMaxSize",
+    "r_DynTexMaxSize",
+    "r_EnvCMResolution",
+    "r_EnvCMWrite",
+    "r_EnvCMupdateInterval"
+   ]
+  }
+ ],
+ "method": "objdump -p DLL imports; python struct PE parse for headers/sections; strings -a regex (cvar-like identifiers). CrySystem.dll entry uses the pristine backup-originals copy, not the PCGW-patched Bin64 copy. No Ghidra decompiler installed; radare2 5.9.8 present (decompiler plugin availability checked separately). Evidence level: guide L1 (static metadata), not pseudo-C reconstruction."
+}

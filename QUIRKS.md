@@ -1,0 +1,101 @@
+# QUIRKS.md — legacy peculiarities and compatibility profiles
+
+Observable quirks, numerical peculiarities, and harmless legacy
+bugs discovered in authorized reference assets/binaries, classified
+by how CryOxide treats them. Status values:
+
+- **Reproduced** — CryOxide intentionally matches the legacy
+  behavior bit-for-bit (compatibility profile), verified by tests.
+- **Corrected** — CryOxide deliberately deviates (stricter or
+  safer handling); the deviation is documented here and in
+  `VERIFICATION.md`/`KNOWN_ISSUES.md`.
+- **Documented-only** — observed and recorded; not reproduced and
+  not relied upon (parsing claims stay bounded to what is pinned).
+- **Unresolved** — observed, cause not yet pinned.
+
+Never reproduced: vulnerabilities, unsafe undefined behavior, or
+anything whose reproduction would compromise determinism/safety.
+See `AGENTS.md` (methodology) and `COMPATIBILITY.md` (claims).
+
+## CPU detection (CrySystem, decompiled + runtime-verified)
+
+Evidence: `docs/cpu-detection.md`, `VERIFICATION.md` (CPU section),
+`crates/cryoxide_core/src/cpu.rs`. Runtime differential on Ryzen 7
+5800X matches the reference `Game.log` exactly.
+
+| ID | Quirk | Status |
+|---|---|---|
+| Q-CPU-1 | Neither vendor path sets flags bit1, so **MMX is never reported** on either AMD (`0x1c`) or Intel (`0x18`) paths, even when CPUID leaf 1 advertises MMX. | Reproduced |
+| Q-CPU-2 | AMD path flags `0x1c` always include bit2, so **AMD always reports 3DNow!** regardless of leaf-1 features. | Reproduced |
+| Q-CPU-3 | Family/model/stepping decode **base EAX nibbles only** (bits 11:8/7:4/3:0); extended family/model fields ignored. | Reproduced |
+| Q-CPU-4 | Serial-number bytes cleared on both vendor paths ("not present") despite leaf-1 ECX emulation bits. | Reproduced |
+
+## Swapchain / device creation (CryRenderD3D10, decompiled)
+
+Evidence: `docs/swapchain.md`, `VERIFICATION.md` (swapchain section),
+`crates/cryoxide_core/src/swapchain.rs`. Pseudo-C cross-validated
+against assembly; runtime fixed-point check vs `Game.log`
+(`1920x1080x32`).
+
+| ID | Quirk | Status |
+|---|---|---|
+| Q-SWAP-1 | Descriptor-builder entry-set writes at frame offset `+0x2bf` (asm-verified against the pseudo-C store layout). | Reproduced (word-level planning semantics) |
+| Q-SWAP-2 | Resolution normalizer clamps to minimum 512×300 and snaps depth16–32 (legacy clamp, not a modern superset). | Reproduced |
+
+## DDS textures (extracted `.dds`)
+
+Evidence: `docs/legacy-assets.md` (DDS section), `KNOWN_ISSUES.md`.
+
+| ID | Quirk | Status |
+|---|---|---|
+| Q-DDS-1 | Extracted files store **pitch-or-linear-size = 0**. | Documented-only (parser ignores the field; claims header + standard chain only) |
+| Q-DDS-2 | Files carry **trailing bytes beyond header+chain** (Armada +32, core +20); file size ≠ 128 + chain length. | Documented-only (parser claims the standard chain length only) |
+
+## Heightmap header (`terrain/heightmap.dat`)
+
+Evidence: `docs/legacy-assets.md` (heightmap section), `KNOWN_ISSUES.md`.
+
+| ID | Quirk | Status |
+|---|---|---|
+| Q-HM-1 | Fleet-wide anomaly: **max-height word is 0** while the following reserved word holds **1000** (all 11 shipped levels). | Documented-only (exposed raw; cause unresolved) |
+
+## CGF container and chunks
+
+Evidence: `docs/legacy-assets.md` (CGF section), `VERIFICATION.md`
+(CGF sections), `crates/cryoxide_core/src/cgf.rs`.
+
+| ID | Quirk | Status |
+|---|---|---|
+| Q-CGF-1 | Several skeleton-carrying files (`Alien_tubePose_01`, `reef_fish01`, `trooper_idleVert_01_brush`, `Badowsky`, `nk_soldier_camp_cover_light_05_*`) have **chunk directory entries disagreeing with their repeated chunk headers**. | Corrected (strict parser rejects with `HeaderMismatch`; documented discrepancy, not silently tolerated) |
+| Q-CGF-2 | `0x18` physics payload word0 is **self-referential**: `word0 = payload_len − 24` in every sampled payload. | Reproduced as reported invariant in `physics_chunk_infos()` (not enforced) |
+| Q-CGF-3 | `0x14` material trailing f32 at +276 is only ever **1.0 or 0.0** across 1,507 sampled chunks (flag-like, unpinned). | Documented-only (exposed raw as `trailing_f32`) |
+| Q-CGF-4 | `0x0E` "GlobalRange" chunk carries constant **f32 1/4800 and word 160** with the name always the literal `GlobalRange` (797 samples). | Documented-only (exposed raw via `global_range()`) |
+
+## Navigation data (`.bai`)
+
+Evidence: `docs/legacy-assets.md` (`.bai` sections),
+`crates/cryoxide_core/src/bai.rs`.
+
+| ID | Quirk | Status |
+|---|---|---|
+| Q-BAI-1 | FNav header word1 is **signed** (ascension: −21), unlike surrounding count words. | Reproduced (signed `i32` header words) |
+| Q-BAI-2 | Modifier-section sequential index word runs 0..N−1 across mixed record types (index is positional, not per-type). | Reproduced (exposed raw as `word33`) |
+
+| Q-CAF-1 | 6 of 1,552 old-generation CAF track bone CRCs match no name in the file's own `0xCCCC0005` list (crab phys bones ×3, mp_flags ×3); the names list also contains duplicates (`MASTER`, `R_leg04` twice in crab). | Documented-only (tracks parse; `bone_name`/`bone_index` stay `None`) |
+
+## Profiles summary
+
+- **Compatibility profile** (reproduce): CPU detection
+  (Q-CPU-1..4), swapchain planning words/clamps (Q-SWAP-1..2),
+  reported invariants (Q-CGF-2), signed/positional raw fields
+  (Q-BAI-1..2).
+- **Corrected profile** (deviate deliberately): CGF header-mismatch
+  rejection (Q-CGF-1).
+- **Documented-only**: DDS pitch/trailing bytes (Q-DDS-1..2),
+  heightmap anomaly (Q-HM-1), material/GlobalRange constants
+  (Q-CGF-3..4), unjoined old-CAF tracks (Q-CAF-1).
+
+New quirks discovered during differential testing should be added
+here with evidence pointers before any reproduction is attempted;
+reproduction requires a synthetic + differential test pair (see
+`AGENTS.md` methodology).

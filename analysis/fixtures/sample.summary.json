@@ -1,0 +1,1 @@
+{"tick":30000,"entities":20,"events":695,"final_fingerprint":7519367637392420,"config":"tick_rate_hz = 60\nseed = 424242\ngravity = 9.81\nground_y = 0\nmax_entities = 64\nplayer_accel = 30\njump_velocity = 5\nfriction = 0.98\nstep_height = 0.55\n"}

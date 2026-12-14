@@ -1,0 +1,17 @@
+[package]
+name = "cryoxide_app"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Launchable Bevy executable: renders a level from a text asset, authoritative cryoxide_core simulation, first-person movement and collision."
+
+[[bin]]
+name = "cryoxide"
+path = "src/main.rs"
+
+[dependencies]
+cryoxide_core = { path = "../cryoxide_core" }
+cryoxide_bevy = { path = "../cryoxide_bevy" }
+bevy = { version = "0.17", features = ["wav"] }
+bevy_asset = "0.17"
+bevy_mesh = "0.17"

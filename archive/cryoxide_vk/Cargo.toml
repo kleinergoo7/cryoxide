@@ -1,0 +1,13 @@
+[package]
+name = "cryoxide_vk"
+version = "0.1.0"
+edition = "2021"
+description = "Direct Vulkan (ash) backend for CryOxide"
+
+[dependencies]
+ash = "0.38"
+naga = { version = "31.0.1", features = ["wgsl-in", "spv-out"] }
+x11-dl = "2"
+
+[dev-dependencies]
+cryoxide_core = { path = "../cryoxide_core" }

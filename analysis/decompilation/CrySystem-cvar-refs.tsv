@@ -1,0 +1,7 @@
+string_addr	string	ref_from	function_addr	function_name	function_size
+36772708	REQUIRE_APP_RESTART, 	36565d51	36565c50	FUN_36565c50	385
+36773770	Error: ConsoleVariableGroup [%s] is no valid group	365760d9	36575aa0	FUN_36575aa0	1646
+367737b0	Error: ConsoleVariableGroup '%s' key '%s' specified mutliple times	36575f10	36575aa0	FUN_36575aa0	1646
+36773800	Error: ConsoleVariableGroup '%s' key '%s' is not missing in default	365760b9	36575aa0	FUN_36575aa0	1646
+36773908	Error: ConsoleVariableGroup '%s' key '%s' is cheat protected	36578340	36578020	FUN_36578020	1064
+36773950	Error: ConsoleVariableGroup '%s' key '%s' is no registered console variable	365783a5	36578020	FUN_36578020	1064

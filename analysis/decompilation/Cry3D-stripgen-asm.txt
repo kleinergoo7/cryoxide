@@ -1,0 +1,207 @@
+// ==== 300ccbf0 FUN_300ccbf0 ====
+300ccbf0: SUB RSP,0xb8
+300ccbf7: MOV EAX,dword ptr [RCX + 0x124]
+300ccbfd: MOVSS XMM5,dword ptr [0x301cb568]
+300ccc05: MOVAPS xmmword ptr [RSP + 0x30],XMM13
+300ccc0b: MOV dword ptr [RCX + 0x13c],EAX
+300ccc11: MOV EAX,dword ptr [RCX + 0x128]
+300ccc17: MOV dword ptr [RCX + 0x140],EAX
+300ccc1d: MOV EAX,dword ptr [RCX + 0x12c]
+300ccc23: MOV dword ptr [RCX + 0x144],EAX
+300ccc29: MOV EAX,dword ptr [RCX + 0x118]
+300ccc2f: MOV dword ptr [RCX + 0x130],EAX
+300ccc35: MOV EAX,dword ptr [RCX + 0x11c]
+300ccc3b: MOV dword ptr [RCX + 0x134],EAX
+300ccc41: MOV EAX,dword ptr [RCX + 0x120]
+300ccc47: MOV dword ptr [RCX + 0x138],EAX
+300ccc4d: MOVSS XMM13,dword ptr [RCX + 0x130]
+300ccc56: COMISS XMM13,dword ptr [RCX + 0x13c]
+300ccc5e: JBE 0x300cccaf
+300ccc60: MOVSS XMM0,dword ptr [0x301cb564]
+300ccc68: LEA RDX,[RSP]
+300ccc6c: MOVSS dword ptr [RSP],XMM0
+300ccc71: MOVSS dword ptr [RSP + 0x4],XMM0
+300ccc77: MOVSS dword ptr [RSP + 0x8],XMM0
+300ccc7d: MOV EAX,dword ptr [RDX]
+300ccc7f: MOV dword ptr [RCX + 0x130],EAX
+300ccc85: MOV EAX,dword ptr [RDX + 0x4]
+300ccc88: MOVSS XMM0,dword ptr [0x301cb560]
+300ccc90: MOV dword ptr [RCX + 0x134],EAX
+300ccc96: MOV EAX,dword ptr [RDX + 0x8]
+300ccc99: MOVSS dword ptr [RSP],XMM0
+300ccc9e: MOVSS dword ptr [RSP + 0x4],XMM0
+300ccca4: MOVSS dword ptr [RSP + 0x8],XMM0
+300cccaa: JMP 0x300ccfe3
+300cccaf: MOVSD XMM2,qword ptr [0x301cb540]
+300cccb7: MOVSS XMM1,dword ptr [RCX + 0xec]
+300cccbf: CVTSS2SD XMM0,dword ptr [RCX + 0xe8]
+300cccc7: MOVAPS xmmword ptr [RSP + 0xa0],XMM6
+300ccccf: MOVAPS xmmword ptr [RSP + 0x90],XMM7
+300cccd7: MOVAPS xmmword ptr [RSP + 0x80],XMM8
+300ccce0: ANDPD XMM0,XMM2
+300ccce4: MOVSS XMM3,dword ptr [RCX + 0x13c]
+300cccec: MOVSS dword ptr [RSP + 0xc8],XMM1
+300cccf5: MOVAPS xmmword ptr [RSP + 0x70],XMM9
+300cccfb: MOVAPS xmmword ptr [RSP + 0x60],XMM10
+300ccd01: MOVAPS xmmword ptr [RSP + 0x50],XMM11
+300ccd07: MOVAPS xmmword ptr [RSP + 0x40],XMM12
+300ccd0d: CVTSD2SS XMM12,XMM0
+300ccd12: CVTSS2SD XMM0,XMM1
+300ccd16: CVTSS2SD XMM1,dword ptr [RCX + 0xf0]
+300ccd1e: ANDPD XMM0,XMM2
+300ccd22: ANDPD XMM1,XMM2
+300ccd26: MOVAPS xmmword ptr [RSP + 0x20],XMM14
+300ccd2c: MOVAPS xmmword ptr [RSP + 0x10],XMM15
+300ccd32: MOVSS XMM14,dword ptr [RCX + 0x138]
+300ccd3b: MOVSS XMM15,dword ptr [RCX + 0x140]
+300ccd44: CVTSD2SS XMM9,XMM1
+300ccd49: MOVSS XMM1,dword ptr [RCX + 0xfc]
+300ccd51: CVTSD2SS XMM6,XMM0
+300ccd55: CVTSS2SD XMM0,dword ptr [RCX + 0xf8]
+300ccd5d: ANDPD XMM0,XMM2
+300ccd61: MOVSS dword ptr [RSP + 0xd0],XMM1
+300ccd6a: CVTSS2SD XMM1,XMM1
+300ccd6e: CVTSD2SS XMM11,XMM0
+300ccd73: ANDPD XMM1,XMM2
+300ccd77: CVTSS2SD XMM0,dword ptr [RCX + 0x100]
+300ccd7f: CVTSD2SS XMM5,XMM1
+300ccd83: CVTSS2SD XMM1,dword ptr [RCX + 0x108]
+300ccd8b: ANDPD XMM0,XMM2
+300ccd8f: ANDPD XMM1,XMM2
+300ccd93: CVTSD2SS XMM8,XMM0
+300ccd98: MOVSS XMM0,dword ptr [RCX + 0x10c]
+300ccda0: CVTSD2SS XMM10,XMM1
+300ccda5: CVTSS2SD XMM1,dword ptr [RCX + 0x110]
+300ccdad: MOVSS dword ptr [RSP + 0xd8],XMM0
+300ccdb6: CVTSS2SD XMM0,XMM0
+300ccdba: ANDPD XMM0,XMM2
+300ccdbe: ANDPD XMM1,XMM2
+300ccdc2: MOVSS XMM2,dword ptr [RCX + 0x144]
+300ccdca: CVTSD2SS XMM7,XMM1
+300ccdce: SUBSS XMM3,XMM13
+300ccdd3: MOVSS XMM13,dword ptr [RCX + 0x134]
+300ccddc: CVTSD2SS XMM4,XMM0
+300ccde0: MOVSS XMM0,dword ptr [0x301cb568]
+300ccde8: MULSS XMM3,XMM0
+300ccdec: SUBSS XMM2,XMM14
+300ccdf1: ADDSS XMM14,dword ptr [RCX + 0x144]
+300ccdfa: SUBSS XMM15,XMM13
+300ccdff: MULSS XMM15,XMM0
+300cce04: MULSS XMM2,XMM0
+300cce08: MOVAPS XMM0,XMM3
+300cce0b: MOVAPS XMM1,XMM2
+300cce0e: MULSS XMM1,XMM9
+300cce13: MULSS XMM0,XMM12
+300cce18: ADDSS XMM13,dword ptr [RCX + 0x140]
+300cce21: MOVSS dword ptr [RSP + 0xc0],XMM15
+300cce2b: MULSS XMM15,XMM6
+300cce30: MOVSS XMM9,dword ptr [RSP + 0xc0]
+300cce3a: ADDSS XMM15,XMM0
+300cce3f: MOVAPS XMM6,XMM9
+300cce43: MOVAPS XMM0,XMM3
+300cce46: MULSS XMM9,XMM4
+300cce4b: ADDSS XMM15,XMM1
+300cce50: MULSS XMM6,XMM5
+300cce54: MULSS XMM0,XMM11
+300cce59: MOVAPS XMM1,XMM2
+300cce5c: ADDSS XMM6,XMM0
+300cce60: MULSS XMM1,XMM8
+300cce65: MULSS XMM3,XMM10
+300cce6a: MULSS XMM2,XMM7
+300cce6e: ADDSS XMM6,XMM1
+300cce72: MOVSS XMM1,dword ptr [RCX + 0x130]
+300cce7a: ADDSS XMM9,XMM3
+300cce7f: ADDSS XMM1,dword ptr [RCX + 0x13c]
+300cce87: ADDSS XMM9,XMM2
+300cce8c: MOVSS XMM0,dword ptr [RCX + 0xe8]
+300cce94: MOVSS XMM5,dword ptr [0x301cb568]
+300cce9c: MOVSS XMM4,dword ptr [RSP + 0xc8]
+300ccea5: MOVAPS XMM12,xmmword ptr [RSP + 0x40]
+300cceab: MOVAPS XMM11,xmmword ptr [RSP + 0x50]
+300cceb1: MOVAPS XMM10,xmmword ptr [RSP + 0x60]
+300cceb7: LEA RDX,[RSP]
+300ccebb: MULSS XMM1,XMM5
+300ccebf: MULSS XMM14,XMM5
+300ccec4: MULSS XMM13,XMM5
+300ccec9: MOVSS XMM3,dword ptr [RSP + 0xd0]
+300cced2: MOVSS XMM2,dword ptr [RSP + 0xd8]
+300ccedb: MOVAPS XMM8,xmmword ptr [RSP + 0x80]
+300ccee4: MOVAPS XMM7,xmmword ptr [RSP + 0x90]
+300cceec: MULSS XMM0,XMM1
+300ccef0: MULSS XMM4,XMM13
+300ccef5: MULSS XMM3,XMM13
+300ccefa: ADDSS XMM4,XMM0
+300ccefe: MOVSS XMM0,dword ptr [RCX + 0xf0]
+300ccf06: MULSS XMM0,XMM14
+300ccf0b: MULSS XMM2,XMM13
+300ccf10: ADDSS XMM4,XMM0
+300ccf14: MOVSS XMM0,dword ptr [RCX + 0xf8]
+300ccf1c: MULSS XMM0,XMM1
+300ccf20: ADDSS XMM4,dword ptr [RCX + 0xf4]
+300ccf28: ADDSS XMM3,XMM0
+300ccf2c: MOVSS XMM0,dword ptr [RCX + 0x100]
+300ccf34: MULSS XMM0,XMM14
+300ccf39: ADDSS XMM3,XMM0
+300ccf3d: MOVSS XMM0,dword ptr [RCX + 0x108]
+300ccf45: MULSS XMM0,XMM1
+300ccf49: ADDSS XMM3,dword ptr [RCX + 0x104]
+300ccf51: ADDSS XMM2,XMM0
+300ccf55: MOVSS XMM0,dword ptr [RCX + 0x110]
+300ccf5d: MULSS XMM0,XMM14
+300ccf62: MOVAPS XMM14,xmmword ptr [RSP + 0x20]
+300ccf68: MOVAPS XMM1,XMM3
+300ccf6b: ADDSS XMM2,XMM0
+300ccf6f: SUBSS XMM1,XMM6
+300ccf73: ADDSS XMM3,XMM6
+300ccf77: MOVAPS XMM6,xmmword ptr [RSP + 0xa0]
+300ccf7f: MOVAPS XMM0,XMM4
+300ccf82: ADDSS XMM2,dword ptr [RCX + 0x114]
+300ccf8a: SUBSS XMM0,XMM15
+300ccf8f: MOVSS dword ptr [RSP + 0x4],XMM1
+300ccf95: MOVSS dword ptr [RSP],XMM0
+300ccf9a: ADDSS XMM4,XMM15
+300ccf9f: MOVAPS XMM15,xmmword ptr [RSP + 0x10]
+300ccfa5: MOVAPS XMM0,XMM2
+300ccfa8: SUBSS XMM0,XMM9
+300ccfad: ADDSS XMM2,XMM9
+300ccfb2: MOVAPS XMM9,xmmword ptr [RSP + 0x70]
+300ccfb8: MOVSS dword ptr [RSP + 0x8],XMM0
+300ccfbe: MOV EAX,dword ptr [RDX]
+300ccfc0: MOV dword ptr [RCX + 0x130],EAX
+300ccfc6: MOV EAX,dword ptr [RDX + 0x4]
+300ccfc9: MOV dword ptr [RCX + 0x134],EAX
+300ccfcf: MOV EAX,dword ptr [RDX + 0x8]
+300ccfd2: MOVSS dword ptr [RSP],XMM4
+300ccfd7: MOVSS dword ptr [RSP + 0x4],XMM3
+300ccfdd: MOVSS dword ptr [RSP + 0x8],XMM2
+300ccfe3: MOVAPS XMM13,xmmword ptr [RSP + 0x30]
+300ccfe9: MOV dword ptr [RCX + 0x138],EAX
+300ccfef: LEA RDX,[RSP]
+300ccff3: MOV EAX,dword ptr [RDX]
+300ccff5: MOV dword ptr [RCX + 0x13c],EAX
+300ccffb: MOV EAX,dword ptr [RDX + 0x4]
+300ccffe: MOV dword ptr [RCX + 0x140],EAX
+300cd004: MOV EAX,dword ptr [RDX + 0x8]
+300cd007: LEA RDX,[RSP]
+300cd00b: MOV dword ptr [RCX + 0x144],EAX
+300cd011: MOVSS XMM0,dword ptr [RCX + 0x130]
+300cd019: MOVSS XMM1,dword ptr [RCX + 0x140]
+300cd021: MOVSS XMM2,dword ptr [RCX + 0x144]
+300cd029: ADDSS XMM0,dword ptr [RCX + 0x13c]
+300cd031: ADDSS XMM1,dword ptr [RCX + 0x134]
+300cd039: ADDSS XMM2,dword ptr [RCX + 0x138]
+300cd041: MULSS XMM0,XMM5
+300cd045: MULSS XMM1,XMM5
+300cd049: MULSS XMM2,XMM5
+300cd04d: MOVSS dword ptr [RSP],XMM0
+300cd052: MOVSS dword ptr [RSP + 0x4],XMM1
+300cd058: MOVSS dword ptr [RSP + 0x8],XMM2
+300cd05e: MOV EAX,dword ptr [RDX]
+300cd060: MOV dword ptr [RCX + 0xa0],EAX
+300cd066: MOV EAX,dword ptr [RDX + 0x4]
+300cd069: MOV dword ptr [RCX + 0xa4],EAX
+300cd06f: MOV EAX,dword ptr [RDX + 0x8]
+300cd072: MOV dword ptr [RCX + 0xa8],EAX
+300cd078: ADD RSP,0xb8
+300cd07f: RET
+

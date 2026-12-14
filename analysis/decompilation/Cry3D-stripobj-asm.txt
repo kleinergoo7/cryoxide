@@ -1,0 +1,67 @@
+// ==== 300cd550 FUN_300cd550 ====
+300cd550: MOV qword ptr [RSP + 0x8],RBX
+300cd555: PUSH RDI
+300cd556: SUB RSP,0x20
+300cd55a: MOV RBX,RCX
+300cd55d: XOR ECX,ECX
+300cd55f: LEA RAX,[0x301d1c68]
+300cd566: MOV qword ptr [RBX],RAX
+300cd569: MOV dword ptr [RBX + 0xc],ECX
+300cd56c: MOV byte ptr [RBX + 0x18],0x64
+300cd570: MOV byte ptr [RBX + 0x19],0x64
+300cd574: MOV qword ptr [RBX + 0x10],RCX
+300cd578: MOV dword ptr [RBX + 0x8],ECX
+300cd57b: MOV byte ptr [RBX + 0x1a],CL
+300cd57e: MOV byte ptr [RBX + 0x1b],CL
+300cd581: MOV qword ptr [RBX + 0x20],RCX
+300cd585: MOV qword ptr [RBX + 0x28],RCX
+300cd589: MOV qword ptr [RBX + 0x30],RCX
+300cd58d: MOV qword ptr [RBX + 0x38],-0x1
+300cd595: MOV dword ptr [RBX + 0x40],0xbf800000
+300cd59c: MOV qword ptr [RBX + 0x48],RCX
+300cd5a0: MOV qword ptr [RBX + 0x50],RCX
+300cd5a4: MOV qword ptr [RBX + 0x58],RCX
+300cd5a8: MOV dword ptr [RBX + 0xac],0x40a00000
+300cd5b2: MOV dword ptr [RBX + 0xb0],0x40000000
+300cd5bc: MOV dword ptr [RBX + 0xb4],0x41000000
+300cd5c6: MOV dword ptr [RBX + 0xb8],0x40000000
+300cd5d0: MOV dword ptr [RBX + 0xbc],0x3f400000
+300cd5da: MOV dword ptr [RBX + 0xc0],0x3ecccccd
+300cd5e4: MOV dword ptr [RBX + 0xc4],0x40a00000
+300cd5ee: MOV dword ptr [RBX + 0xc8],0xbf800000
+300cd5f8: MOV dword ptr [RBX + 0xcc],0xbf800000
+300cd602: MOV dword ptr [RBX + 0xd0],ECX
+300cd608: MOV dword ptr [RBX + 0xd4],0x3f800000
+300cd612: MOV dword ptr [RBX + 0xdc],ECX
+300cd618: MOV dword ptr [RBX + 0xe0],ECX
+300cd61e: MOV dword ptr [RBX + 0xe4],ECX
+300cd624: MOV dword ptr [RBX + 0x118],ECX
+300cd62a: MOV dword ptr [RBX + 0x11c],ECX
+300cd630: MOV dword ptr [RBX + 0x120],ECX
+300cd636: MOV dword ptr [RBX + 0x124],ECX
+300cd63c: MOV dword ptr [RBX + 0x128],ECX
+300cd642: MOV dword ptr [RBX + 0x12c],ECX
+300cd648: MOV RCX,qword ptr [0x3022b928]
+300cd64f: LEA RDX,[0x301d1c38]
+300cd656: XOR R9D,R9D
+300cd659: MOV RAX,qword ptr [RCX]
+300cd65c: XOR R8D,R8D
+300cd65f: CALL qword ptr [RAX + 0x18]
+300cd662: TEST RAX,RAX
+300cd665: MOV RDI,RAX
+300cd668: JZ 0x300cd673
+300cd66a: MOV RDX,qword ptr [RAX]
+300cd66d: MOV RCX,RAX
+300cd670: CALL qword ptr [RDX + 0x8]
+300cd673: MOV RCX,qword ptr [RBX + 0x50]
+300cd677: TEST RCX,RCX
+300cd67a: JZ 0x300cd682
+300cd67c: MOV RDX,qword ptr [RCX]
+300cd67f: CALL qword ptr [RDX + 0x10]
+300cd682: MOV RAX,RBX
+300cd685: MOV qword ptr [RBX + 0x50],RDI
+300cd689: MOV RBX,qword ptr [RSP + 0x30]
+300cd68e: ADD RSP,0x20
+300cd692: POP RDI
+300cd693: RET
+

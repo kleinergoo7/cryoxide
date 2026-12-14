@@ -1,0 +1,92 @@
+// ==== 300d1ac0 FUN_300d1ac0 ====
+300d1ac0: CMP R9D,0x4
+300d1ac4: JC 0x300d1c33
+300d1aca: MOV qword ptr [RSP + 0x10],RBP
+300d1acf: MOV qword ptr [RSP + 0x18],RSI
+300d1ad4: MOV qword ptr [RSP + 0x20],RDI
+300d1ad9: PUSH R12
+300d1adb: SUB RSP,0x50
+300d1adf: MOV RAX,qword ptr [RSP + 0x80]
+300d1ae7: MOV qword ptr [RSP + 0x60],RBX
+300d1aec: MOV RBX,qword ptr [RSP + 0x88]
+300d1af4: MOV qword ptr [RSP + 0x28],RBX
+300d1af9: MOV EBP,R9D
+300d1afc: MOV R12,R8
+300d1aff: MOV RDI,RDX
+300d1b02: MOV RSI,RCX
+300d1b05: MOV qword ptr [RSP + 0x20],RAX
+300d1b0a: CALL 0x300d16e0
+300d1b0f: LEA RCX,[RSI + 0xe8]
+300d1b16: MOV RDX,RBX
+300d1b19: MOV R8D,0x30
+300d1b1f: MOV qword ptr [RSI + 0x38],RDI
+300d1b23: CALL 0x301c7b98
+300d1b28: MOV RCX,qword ptr [0x3022b918]
+300d1b2f: MOV RDX,RSI
+300d1b32: CALL 0x300ce9e0
+300d1b37: MOV RCX,qword ptr [0x3022b8d8]
+300d1b3e: MOV RDX,RSI
+300d1b41: MOV RAX,qword ptr [RCX]
+300d1b44: CALL qword ptr [RAX + 0x98]
+300d1b4a: MOV R8D,EBP
+300d1b4d: MOV RDX,R12
+300d1b50: MOV RCX,RSI
+300d1b53: CALL 0x300cd720
+300d1b58: MOV RDX,qword ptr [RSI + 0x38]
+300d1b5c: LEA RCX,[RSP + 0x30]
+300d1b61: MOVSS XMM0,dword ptr [RSI + 0xf4]
+300d1b69: MOVSS XMM1,dword ptr [RSI + 0x104]
+300d1b71: MOVSS dword ptr [RSP + 0x30],XMM0
+300d1b77: MOVSS XMM0,dword ptr [RSI + 0x114]
+300d1b7f: MOVSS dword ptr [RSP + 0x34],XMM1
+300d1b85: MOVSS dword ptr [RSP + 0x38],XMM0
+300d1b8b: MOV EAX,dword ptr [RCX]
+300d1b8d: MOV dword ptr [RSI + 0xdc],EAX
+300d1b93: MOV EAX,dword ptr [RCX + 0x4]
+300d1b96: MOV dword ptr [RSI + 0xe0],EAX
+300d1b9c: MOV EAX,dword ptr [RCX + 0x8]
+300d1b9f: MOV dword ptr [RSI + 0xe4],EAX
+300d1ba5: MOV RBX,qword ptr [0x3022b918]
+300d1bac: MOV RAX,qword ptr [RBX + 0x8]
+300d1bb0: MOV RCX,RBX
+300d1bb3: TEST RAX,RAX
+300d1bb6: JZ 0x300d1bdb
+300d1bb8: CMP qword ptr [RAX + 0x20],RDX
+300d1bbc: JC 0x300d1bc7
+300d1bbe: MOV RCX,RAX
+300d1bc1: MOV RAX,qword ptr [RAX + 0x10]
+300d1bc5: JMP 0x300d1bcb
+300d1bc7: MOV RAX,qword ptr [RAX + 0x18]
+300d1bcb: TEST RAX,RAX
+300d1bce: JNZ 0x300d1bb8
+300d1bd0: CMP RCX,RBX
+300d1bd3: JZ 0x300d1bdb
+300d1bd5: CMP RDX,qword ptr [RCX + 0x20]
+300d1bd9: JNC 0x300d1bf7
+300d1bdb: MOV qword ptr [RSP + 0x30],RDX
+300d1be0: LEA R8,[RSP + 0x30]
+300d1be5: LEA RDX,[RSP + 0x40]
+300d1bea: MOV RCX,RBX
+300d1bed: MOV qword ptr [RSP + 0x38],RSI
+300d1bf2: CALL 0x300efbd0
+300d1bf7: MOV RDX,RSI
+300d1bfa: MOV RCX,RBX
+300d1bfd: CALL 0x300cf6a0
+300d1c02: MOV RDX,RSI
+300d1c05: MOV qword ptr [RSI + 0x58],RAX
+300d1c09: MOV RCX,qword ptr [0x3022b8d8]
+300d1c10: MOV RAX,qword ptr [RCX]
+300d1c13: CALL qword ptr [RAX + 0x88]
+300d1c19: MOV RBX,qword ptr [RSP + 0x60]
+300d1c1e: MOV RBP,qword ptr [RSP + 0x68]
+300d1c23: MOV RSI,qword ptr [RSP + 0x70]
+300d1c28: MOV RDI,qword ptr [RSP + 0x78]
+300d1c2d: ADD RSP,0x50
+300d1c31: POP R12
+300d1c33: RET 0x0
+
+// ==== 300cc930 FUN_300cc930 ====
+300cc930: ADD RCX,0xa0
+300cc937: MOV R8D,0x38
+300cc93d: JMP 0x301c7b98
+
