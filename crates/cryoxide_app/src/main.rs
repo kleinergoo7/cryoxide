@@ -67,8 +67,293 @@ struct MenuRoot;
 #[derive(Component)]
 struct MenuText;
 
+/// Frontend screens (military sci-fi shell over the live 3D scene).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum FrontendScreen {
+    Loading,
+    #[default]
+    Main,
+    Load,
+    Settings,
+    Credits,
+    Pause,
+}
+
+/// One activatable frontend row/button.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MenuItem {
+    NewGame,
+    ContinueGame,
+    SaveCheckpoint,
+    LoadGame,
+    Settings,
+    Credits,
+    Quit,
+    Resume,
+    QuitToMenu,
+    Back,
+    Slot(u32),
+    SetFov,
+    SetSens,
+    SetVolume,
+    SetShadows,
+}
+
+/// Every row that gets a spawned button entity (visibility is
+/// per-screen; see `menu_items_for`).
+const ALL_MENU_ITEMS: &[MenuItem] = &[
+    MenuItem::NewGame,
+    MenuItem::ContinueGame,
+    MenuItem::SaveCheckpoint,
+    MenuItem::LoadGame,
+    MenuItem::Settings,
+    MenuItem::Credits,
+    MenuItem::Quit,
+    MenuItem::Resume,
+    MenuItem::QuitToMenu,
+    MenuItem::Back,
+    MenuItem::Slot(1),
+    MenuItem::Slot(2),
+    MenuItem::Slot(3),
+    MenuItem::Slot(4),
+    MenuItem::Slot(5),
+    MenuItem::Slot(6),
+    MenuItem::Slot(7),
+    MenuItem::Slot(8),
+    MenuItem::Slot(9),
+    MenuItem::SetFov,
+    MenuItem::SetSens,
+    MenuItem::SetVolume,
+    MenuItem::SetShadows,
+];
+
+/// Ordered rows shown on a screen. `Continue` appears only when a
+/// populated slot exists; slot rows always list 1..=9.
+fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<MenuItem> {
+    match screen {
+        FrontendScreen::Loading => Vec::new(),
+        FrontendScreen::Main => {
+            let mut v = vec![MenuItem::NewGame];
+            if has_continue {
+                v.push(MenuItem::ContinueGame);
+            }
+            v.extend([MenuItem::LoadGame, MenuItem::Settings, MenuItem::Credits, MenuItem::Quit]);
+            v
+        }
+        FrontendScreen::Pause => vec![
+            MenuItem::Resume,
+            MenuItem::SaveCheckpoint,
+            MenuItem::LoadGame,
+            MenuItem::Settings,
+            MenuItem::QuitToMenu,
+            MenuItem::Quit,
+        ],
+        FrontendScreen::Load => {
+            let mut v: Vec<MenuItem> = (1..=MAX_SLOT).map(MenuItem::Slot).collect();
+            v.push(MenuItem::Back);
+            v
+        }
+        FrontendScreen::Settings => vec![
+            MenuItem::SetFov,
+            MenuItem::SetSens,
+            MenuItem::SetVolume,
+            MenuItem::SetShadows,
+            MenuItem::Back,
+        ],
+        FrontendScreen::Credits => vec![MenuItem::Back],
+    }
+}
+
+/// Next frontend screen from gating state (pure; tested headless).
+/// Loading gates everything until assets are in; before the game
+/// starts the shell shows Main (sub-screens stay put); once started,
+/// opening the pause menu pulls Main/Loading/Credits into Pause.
+fn synced_screen(current: FrontendScreen, load_done: bool, started: bool, menu_open: bool) -> FrontendScreen {
+    if !load_done {
+        return FrontendScreen::Loading;
+    }
+    if !started {
+        return match current {
+            FrontendScreen::Loading | FrontendScreen::Pause => FrontendScreen::Main,
+            other => other,
+        };
+    }
+    if menu_open
+        && matches!(current, FrontendScreen::Loading | FrontendScreen::Main | FrontendScreen::Credits)
+    {
+        return FrontendScreen::Pause;
+    }
+    current
+}
+
+/// Wrap-around selection move over `len` rows (len 0 → 0).
+fn menu_move(selected: usize, len: usize, down: bool) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    if down {
+        (selected + 1) % len
+    } else {
+        (selected + len - 1) % len
+    }
+}
+
+#[derive(Component, Clone, Copy)]
+struct MenuButton(MenuItem);
+
+#[derive(Component, Clone, Copy)]
+struct MenuButtonText(MenuItem);
+
+#[derive(Component)]
+struct CreditsText;
+
+#[derive(Component)]
+struct LoadingText;
+
+#[derive(Component)]
+struct NoticeText;
+
+#[derive(Component)]
+struct PauseStatsText;
+
+/// Frontend (main-menu shell) state.
+#[derive(Resource)]
+struct Frontend {
+    screen: FrontendScreen,
+    /// Screen Back returns to (Pause from in-game, Main otherwise).
+    return_to: FrontendScreen,
+    selected: usize,
+    /// 0→1 fade-in timer after each screen change.
+    fade: f32,
+    /// Menu-camera drift base yaw (captured when frontend becomes
+    /// visible pre-start).
+    base_yaw: f32,
+}
+
+impl Default for Frontend {
+    fn default() -> Self {
+        Self {
+            screen: FrontendScreen::Loading,
+            return_to: FrontendScreen::Main,
+            selected: 0,
+            fade: 1.0,
+            base_yaw: 0.0,
+        }
+    }
+}
+
+impl Frontend {
+    fn show(&mut self, screen: FrontendScreen) {
+        self.show_logged(screen, false);
+    }
+
+    /// `show` with an optional transition log line
+    /// (`CRYOXIDE_FRONTEND_DEBUG=1`) covering every screen change,
+    /// whether it came from the gating sync or a menu action.
+    fn show_logged(&mut self, screen: FrontendScreen, debug: bool) {
+        if self.screen != screen {
+            if debug {
+                eprintln!("cryoxide: frontend screen {:?} -> {screen:?}", self.screen);
+            }
+            self.screen = screen;
+            self.selected = 0;
+            self.fade = 0.0;
+        }
+    }
+}
+
+/// Set by a mouse-activated frontend action that closes the menu:
+/// the same click must not immediately grab the cursor (grab only
+/// on a fresh click inside the window, per user preference).
+#[derive(Resource, Default)]
+struct SuppressNextGrab(bool);
+
 #[derive(Resource, Default)]
 struct MenuOpen(bool);
+
+/// Env-gated frontend diagnostics (`CRYOXIDE_FRONTEND_DEBUG=1`):
+/// logs screen changes, selection moves, activations, slot probes,
+/// settings changes and scripted input. Log-only, no behavior change.
+#[derive(Resource, Default)]
+struct FrontendDebug(bool);
+
+/// Scripted frontend input for headless verification
+/// (`CRYOXIDE_FRONTEND_SCRIPT="down,down,enter,escape,..."`): one token
+/// fires every `interval` frames once loading finished, so menu flows
+/// can be exercised from the log without sending synthetic keyboard
+/// events to the desktop. Tokens: up/down/left/right/enter/space/
+/// escape/tab.
+#[derive(Resource)]
+struct FrontendScript {
+    tokens: Vec<KeyCode>,
+    next: usize,
+    frame: u64,
+    interval: u64,
+    /// Token firing on the current frame (consumed by `pressed`).
+    current: Option<KeyCode>,
+    done: bool,
+}
+
+impl Default for FrontendScript {
+    fn default() -> Self {
+        let tokens = std::env::var("CRYOXIDE_FRONTEND_SCRIPT")
+            .map(|s| parse_frontend_script(&s))
+            .unwrap_or_default();
+        Self {
+            done: tokens.is_empty(),
+            tokens,
+            next: 0,
+            frame: 0,
+            interval: 20,
+            current: None,
+        }
+    }
+}
+
+impl FrontendScript {
+    /// Advance the script clock (only once loading finished) and
+    /// latch the token for this frame.
+    fn tick(&mut self, enabled: bool) {
+        self.current = None;
+        if !enabled || self.done {
+            return;
+        }
+        self.frame += 1;
+        if self.frame % self.interval != 0 {
+            return;
+        }
+        if let Some(key) = self.tokens.get(self.next) {
+            self.current = Some(*key);
+            eprintln!("cryoxide: frontend script: {key:?} ({}/{})", self.next + 1, self.tokens.len());
+            self.next += 1;
+            if self.next >= self.tokens.len() {
+                self.done = true;
+            }
+        }
+    }
+
+    fn pressed(&self, key: KeyCode) -> bool {
+        self.current == Some(key)
+    }
+}
+
+/// Parse the comma-separated script tokens (unknown tokens are
+/// skipped; whitespace and case are ignored).
+fn parse_frontend_script(text: &str) -> Vec<KeyCode> {
+    text.split(',')
+        .filter_map(|t| match t.trim().to_ascii_lowercase().as_str() {
+            "up" => Some(KeyCode::ArrowUp),
+            "down" => Some(KeyCode::ArrowDown),
+            "left" => Some(KeyCode::ArrowLeft),
+            "right" => Some(KeyCode::ArrowRight),
+            "enter" | "return" => Some(KeyCode::Enter),
+            "space" => Some(KeyCode::Space),
+            "escape" | "esc" => Some(KeyCode::Escape),
+            "tab" => Some(KeyCode::Tab),
+            _ => None,
+        })
+        .collect()
+}
 
 /// Developer console state (`` ` `` toggles it).
 #[derive(Resource, Default)]
@@ -326,12 +611,15 @@ struct Settings {
     fov_deg: f32,
     sensitivity: f32,
     volume: f32,
+    /// Directional-light shadow pass (runtime toggle; the
+    /// `CRYOXIDE_SHADOWS=0` env still forces it off at startup).
+    shadows: bool,
     binds: Keybinds,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { fov_deg: 75.0, sensitivity: 0.0025, volume: 1.0, binds: Keybinds::default() }
+        Self { fov_deg: 75.0, sensitivity: 0.0025, volume: 1.0, shadows: true, binds: Keybinds::default() }
     }
 }
 
@@ -344,6 +632,7 @@ enum SettingAction {
     SenseDown,
     VolumeUp,
     VolumeDown,
+    ShadowsToggle,
 }
 
 /// Settings file (simple `key = value` lines; unknown keys and
@@ -352,8 +641,8 @@ const SETTINGS_PATH: &str = "config/settings.cfg";
 
 fn settings_to_text(s: &Settings) -> String {
     let mut out = format!(
-        "# CryOxide settings (written by the settings screen)\nfov_deg = {}\nsensitivity = {}\nvolume = {}\n",
-        s.fov_deg, s.sensitivity, s.volume
+        "# CryOxide settings (written by the settings screen)\nfov_deg = {}\nsensitivity = {}\nvolume = {}\nshadows = {}\n",
+        s.fov_deg, s.sensitivity, s.volume, s.shadows
     );
     for action in Keybinds::ACTIONS {
         if let Some(key) = s.binds.get(action) {
@@ -375,6 +664,10 @@ fn settings_from_text(text: &str) -> Settings {
             if let Some(key) = parse_key_name(v) {
                 s.binds.set(action, key);
             }
+            continue;
+        }
+        if k.trim() == "shadows" {
+            s.shadows = matches!(v.trim(), "true" | "1");
             continue;
         }
         let Ok(v) = v.trim().parse::<f32>() else { continue };
@@ -411,6 +704,7 @@ impl Settings {
             SettingAction::SenseDown => self.sensitivity = (self.sensitivity / 1.25).max(0.0005),
             SettingAction::VolumeUp => self.volume = (self.volume + 0.1).min(1.0),
             SettingAction::VolumeDown => self.volume = (self.volume - 0.1).max(0.0),
+            SettingAction::ShadowsToggle => self.shadows = !self.shadows,
         }
     }
 }
@@ -589,6 +883,19 @@ fn cue_speed(kind: cryoxide_core::audio::CueKind) -> f32 {
         K::Ability => 1.2,
         K::VehicleEnter | K::VehicleExit => 0.9,
     }
+}
+
+/// Credits screen text (original production credits).
+fn credits_text() -> &'static str {
+    "CRYOXIDE is an original, clean-room engine written in Rust.\n\
+     It renders authorized legacy game assets through Bevy/wgpu\n\
+     on native Linux x86-64 — no proprietary engine code runs here.\n\n\
+     ENGINE   Rust · Bevy · wgpu/Vulkan · custom deterministic sim\n\
+     ASSETS   decoded at runtime from your legally acquired game files\n\
+     AUDIO    WAV/FSB/MP2/Vorbis decode · spatial cue playback\n\
+     STATE    snapshot v16 checkpoints · deterministic replay\n\n\
+     Thanks to the reverse-engineering testing methodology that\n\
+     keeps every claim here measured, not imagined."
 }
 
 /// Start-menu text (shown until Enter).
@@ -3561,6 +3868,12 @@ struct CurrentScene(SceneKind);
 #[derive(Resource, Default)]
 struct SceneTransitionRequest(Option<SceneKind>);
 
+/// New-Game restart: force-rebuild the requested scene even when
+/// already there, with default carry (full health/inventory)
+/// instead of carrying current player state across.
+#[derive(Resource, Default)]
+struct SceneRestartRequest(bool);
+
 /// Stable snapshot `scene_id` for a scene kind (island is the
 /// historic default 0; demo is 1).
 fn scene_id_of(kind: SceneKind) -> u32 {
@@ -4028,11 +4341,22 @@ fn list_slots(dir: &std::path::Path) -> Vec<SlotInfo> {
             continue;
         };
         let Ok(slot) = rest.parse::<u32>() else { continue };
-        let parsed = std::fs::read(entry.path())
-            .ok()
-            .and_then(|b| cryoxide_core::snapshot::Snapshot::from_bytes(&b).ok());
-        let (tick, scene_id) = match &parsed {
-            Some(s) => (Some(s.tick), Some(s.scene_id)),
+        // Header-only probe: slot files are ~67 MB island
+        // snapshots; listing must never read/parse them whole
+        // (the pause-menu refresh stalled on exactly that).
+        let probed = {
+            use std::io::Read as _;
+            let mut buf = vec![0u8; cryoxide_core::snapshot::HEADER_PROBE_LEN];
+            match std::fs::File::open(entry.path()) {
+                Ok(mut f) => match f.read_exact(&mut buf) {
+                    Ok(()) => cryoxide_core::snapshot::probe_header(&buf),
+                    Err(_) => None,
+                },
+                Err(_) => None,
+            }
+        };
+        let (tick, scene_id) = match probed {
+            Some((tick, scene_id)) => (Some(tick), Some(scene_id)),
             None => (None, None),
         };
         out.push(SlotInfo { slot, tick, scene_id });
@@ -4050,6 +4374,33 @@ struct SelectedSlot(u32);
 #[derive(Resource, Default)]
 struct MenuNotice(String);
 
+/// Load checkpoint `slot` into the sim (direct same-scene restore,
+/// or deferred through the scene-transition pipeline for
+/// cross-scene slots). Shared by the pause hotkeys and the
+/// frontend Load/Continue screens.
+fn request_slot_load(
+    slot: u32,
+    sim: &mut cryoxide_core::sim::Simulation,
+    scene: SceneKind,
+    scene_request: &mut SceneTransitionRequest,
+    pending: &mut PendingSlotLoad,
+) -> Result<String, String> {
+    let path = slot_path(&slot_dir(), slot)?;
+    match decide_load(&path, scene) {
+        Ok(LoadRequest::Direct) => match load_snapshot_from(sim, &path) {
+            Ok(tick) => Ok(format!("loaded slot {slot} (tick {tick})")),
+            Err(e) => Err(format!("load failed: {e}")),
+        },
+        Ok(LoadRequest::Deferred(kind)) => {
+            eprintln!("cryoxide: slot {slot} is in scene {kind:?}; transitioning then loading");
+            scene_request.0 = Some(kind);
+            pending.0 = Some(path);
+            Ok(format!("slot {slot} is in {kind:?} — switching scene…"))
+        }
+        Err(e) => Err(format!("load failed: {e}")),
+    }
+}
+
 /// Settings keys while the pause menu is open:
 /// [ / ] FOV, , / . sensitivity, - / = volume, F5 save, F9 load.
 fn settings_input(
@@ -4065,6 +4416,7 @@ fn settings_input(
     scene: Res<CurrentScene>,
     mut scene_request: ResMut<SceneTransitionRequest>,
     mut pending: ResMut<PendingSlotLoad>,
+    frontend: Res<Frontend>,
 ) {
     if !menu.0 || !started.0 {
         return;
@@ -4088,34 +4440,20 @@ fn settings_input(
         };
         eprintln!("cryoxide: {}", notice.0);
     }
-    if keys.just_pressed(KeyCode::Enter) {
-        match slot_path(&slot_dir(), selected.0).and_then(|p| {
-            decide_load(&p, scene.0).map(|a| (p, a))
-        }) {
-            Ok((path, LoadRequest::Direct)) => {
-                match load_snapshot_from(&mut sim.0, &path) {
-                    Ok(tick) => {
-                        eprintln!("cryoxide: loaded slot {} (tick {tick})", selected.0);
-                        menu.0 = false;
-                        paused.0 = false;
-                    }
-                    Err(e) => {
-                        notice.0 = format!("load failed: {e}");
-                        eprintln!("cryoxide: {}", notice.0);
-                    }
-                }
-            }
-            Ok((path, LoadRequest::Deferred(kind))) => {
-                eprintln!("cryoxide: slot {} is in scene {kind:?}; transitioning then loading", selected.0);
-                notice.0 = format!("slot {} is in {kind:?} — switching scene…", selected.0);
-                scene_request.0 = Some(kind);
-                pending.0 = Some(path);
+    // Enter loads the selected slot — except on the frontend Load
+    // screen, where Enter activates the selected row instead
+    // (update_frontend owns that screen's activation).
+    if keys.just_pressed(KeyCode::Enter) && frontend.screen != FrontendScreen::Load {
+        match request_slot_load(selected.0, &mut sim.0, scene.0, &mut scene_request, &mut pending) {
+            Ok(msg) => {
+                eprintln!("cryoxide: {msg}");
+                notice.0 = msg;
                 menu.0 = false;
                 paused.0 = false;
             }
             Err(e) => {
-                notice.0 = format!("load failed: {e}");
-                eprintln!("cryoxide: {}", notice.0);
+                notice.0 = e.clone();
+                eprintln!("cryoxide: {e}");
             }
         }
         return;
@@ -4932,6 +5270,7 @@ struct PreparedTransition(Option<PreparedScene>);
 #[allow(clippy::too_many_arguments)]
 fn prepare_scene_transition(
     mut request: ResMut<SceneTransitionRequest>,
+    mut restart: ResMut<SceneRestartRequest>,
     current: Res<CurrentScene>,
     level: Res<LevelData>,
     terrain_res: Res<TerrainRes>,
@@ -4943,14 +5282,21 @@ fn prepare_scene_transition(
     mut prepared: ResMut<PreparedTransition>,
 ) {
     let Some(target) = request.0.take() else { return };
-    if target == current.0 {
+    let force_restart = restart.0;
+    restart.0 = false;
+    if target == current.0 && !force_restart {
         eprintln!("cryoxide: scene transition already at {target:?}");
         return;
     }
     let started = std::time::Instant::now();
-    let carry = match player_id.as_deref() {
-        Some(p) => CarryState::from_sim(&sim.0, p.0),
-        None => CarryState { health: 100.0, medkits: 2, grenades: 2 },
+    let carry = if force_restart {
+        // New Game: defaults, nothing carried from the old run.
+        CarryState { health: 100.0, medkits: 2, grenades: 2 }
+    } else {
+        match player_id.as_deref() {
+            Some(p) => CarryState::from_sim(&sim.0, p.0),
+            None => CarryState { health: 100.0, medkits: 2, grenades: 2 },
+        }
     };
     let (terrain, shift_v, water_y, spawn, game_dir) = match target {
         SceneKind::Island => {
@@ -5541,7 +5887,12 @@ fn setup(
         Transform::IDENTITY,
     ));
 
-    // Pause menu overlay (Tab toggles; hidden initially).
+    // Frontend shell (main menu / pause / load / settings /
+    // credits) over the live 3D scene: left-aligned military
+    // panel, title block, button column. Rows are spawned once
+    // for every MenuItem; update_frontend toggles visibility,
+    // labels, and highlight per screen. Hidden initially;
+    // update_frontend drives Display.
     commands
         .spawn((
             MenuRoot,
@@ -5549,19 +5900,103 @@ fn setup(
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Column,
+                padding: UiRect { left: Val::Px(72.0), top: Val::Px(56.0), right: Val::Px(24.0), bottom: Val::Px(24.0) },
                 display: Display::None,
                 ..Default::default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.65)),
+            BackgroundColor(Color::srgba(0.008, 0.03, 0.055, 0.78)),
         ))
-        .with_child((
-            MenuText,
-            Text::new(menu_text(0, 100.0, 100.0, 0, None, &Settings::default(), "")),
-            TextFont { font_size: 18.0, ..Default::default() },
-            TextColor(Color::WHITE),
-        ));
+        .with_children(|parent| {
+            parent.spawn((
+                Text::new("CRYOXIDE"),
+                TextFont { font_size: 68.0, ..Default::default() },
+                TextColor(Color::srgba(0.72, 0.88, 1.0, 1.0)),
+            ));
+            parent.spawn((
+                Text::new("ISLAND THEATRE  //  NANOSUIT FIELD BUILD"),
+                TextFont { font_size: 15.0, ..Default::default() },
+                TextColor(Color::srgba(0.45, 0.62, 0.72, 1.0)),
+            ));
+            // Accent rule under the title block.
+            parent.spawn((
+                Node {
+                    width: Val::Px(340.0),
+                    height: Val::Px(3.0),
+                    margin: UiRect { top: Val::Px(12.0), bottom: Val::Px(30.0), ..Default::default() },
+                    ..Default::default()
+                },
+                BackgroundColor(Color::srgba(0.2, 0.72, 0.92, 0.95)),
+            ));
+            // Pause stats (visible on the Pause screen only).
+            parent.spawn((
+                PauseStatsText,
+                Text::new(""),
+                TextFont { font_size: 16.0, ..Default::default() },
+                TextColor(Color::srgba(0.8, 0.82, 0.8, 1.0)),
+                Node { display: Display::None, margin: UiRect { bottom: Val::Px(18.0), ..Default::default() }, ..Default::default() },
+            ));
+            // Button column: one Button per MenuItem.
+            parent.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
+                ..Default::default()
+            }).with_children(|col| {
+                for item in ALL_MENU_ITEMS {
+                    col.spawn((
+                        MenuButton(*item),
+                        Button {},
+                        Node {
+                            width: Val::Px(440.0),
+                            height: Val::Px(36.0),
+                            padding: UiRect { left: Val::Px(16.0), ..Default::default() },
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::FlexStart,
+                            display: Display::None,
+                            ..Default::default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.1, 0.14, 0.55)),
+                        Interaction::None,
+                    ))
+                    .with_child((
+                        MenuButtonText(*item),
+                        Text::new(""),
+                        TextFont { font_size: 21.0, ..Default::default() },
+                        TextColor(Color::WHITE),
+                    ));
+                }
+            });
+            // Credits block (Credits screen only).
+            parent.spawn((
+                CreditsText,
+                Text::new(credits_text()),
+                TextFont { font_size: 17.0, line_height: bevy::text::LineHeight::Px(24.0), ..Default::default() },
+                TextColor(Color::srgba(0.85, 0.88, 0.9, 1.0)),
+                Node { display: Display::None, ..Default::default() },
+            ));
+            // Loading progress line (Loading screen only).
+            parent.spawn((
+                LoadingText,
+                Text::new("LOADING…"),
+                TextFont { font_size: 20.0, ..Default::default() },
+                TextColor(Color::srgba(0.72, 0.88, 1.0, 1.0)),
+                Node { display: Display::None, margin: UiRect { top: Val::Px(10.0), ..Default::default() }, ..Default::default() },
+            ));
+            // Transient notice (save/load results).
+            parent.spawn((
+                NoticeText,
+                Text::new(""),
+                TextFont { font_size: 16.0, ..Default::default() },
+                TextColor(Color::srgba(0.95, 0.8, 0.45, 1.0)),
+                Node { margin: UiRect { top: Val::Px(16.0), ..Default::default() }, ..Default::default() },
+            ));
+            parent.spawn((
+                Text::new("↑↓ select · Enter/click activate · Esc back · Tab pause (in game)"),
+                TextFont { font_size: 14.0, ..Default::default() },
+                TextColor(Color::srgba(0.5, 0.58, 0.65, 1.0)),
+                Node { margin: UiRect { top: Val::Px(26.0), ..Default::default() }, ..Default::default() },
+            ));
+        });
 
     // HUD line (health/items/cooldowns), refreshed from sim state.
     commands.spawn((
@@ -5840,6 +6275,7 @@ fn player_input(
     menu: Res<MenuOpen>,
     console: Res<DevConsole>,
     mut queue: ResMut<InputQueue>,
+    mut suppress_grab: ResMut<SuppressNextGrab>,
 ) {
     if menu.0 || !started.0 || console.open {
         for _ in mouse_motion.read() {}
@@ -5847,8 +6283,10 @@ fn player_input(
         return;
     }
     // The cursor is grabbed ONLY when the user clicks (never on startup),
-    // and Escape always releases it.
-    let clicked = mouse_buttons.just_pressed(MouseButton::Left);
+    // and Escape always releases it. A click that just activated a
+    // frontend button (closing the menu) must not grab: suppress it.
+    let clicked = mouse_buttons.just_pressed(MouseButton::Left) && !suppress_grab.0;
+    suppress_grab.0 = false;
     let was_grabbed = view.cursor_grabbed;
     let released = keys.just_pressed(KeyCode::Escape);
     if let Ok(mut cursor) = cursors.single_mut() {
@@ -5936,6 +6374,587 @@ fn player_input(
 /// Hide destroyed level-box meshes and scale vegetation visuals
 /// by remaining health fraction (presentation reads sim state).
 
+/// Static button caption (dynamic rows — slots/settings — are
+/// built by `menu_row_label`).
+fn menu_row_label(item: MenuItem, settings: &Settings, slot: Option<&SlotInfo>) -> String {
+    match item {
+        MenuItem::NewGame => "NEW GAME".to_string(),
+        MenuItem::ContinueGame => "CONTINUE".to_string(),
+        MenuItem::SaveCheckpoint => "SAVE CHECKPOINT".to_string(),
+        MenuItem::LoadGame => "LOAD GAME".to_string(),
+        MenuItem::Settings => "SETTINGS".to_string(),
+        MenuItem::Credits => "CREDITS".to_string(),
+        MenuItem::Quit => "QUIT".to_string(),
+        MenuItem::Resume => "RESUME".to_string(),
+        MenuItem::QuitToMenu => "QUIT TO MENU".to_string(),
+        MenuItem::Back => "BACK".to_string(),
+        MenuItem::Slot(n) => match slot {
+            Some(info) => match info.tick {
+                Some(t) => {
+                    let scene = info
+                        .scene_id
+                        .and_then(scene_kind_of)
+                        .map(|k| match k {
+                            SceneKind::Island => "island",
+                            SceneKind::Demo => "demo",
+                        })
+                        .unwrap_or("?");
+                    format!("SLOT {n}   tick {t}  [{scene}]")
+                }
+                None => format!("SLOT {n}   — corrupt/unreadable"),
+            },
+            None => format!("SLOT {n}   — empty"),
+        },
+        MenuItem::SetFov => format!("FIELD OF VIEW      <  {}°  >", settings.fov_deg.round() as i32),
+        MenuItem::SetSens => format!("MOUSE SENSITIVITY  <  {:.4}  >", settings.sensitivity),
+        MenuItem::SetVolume => format!("VOLUME             <  {}%  >", (settings.volume * 100.0).round() as i32),
+        MenuItem::SetShadows => format!(
+            "SHADOWS            <  {}  >",
+            if settings.shadows { "ON" } else { "OFF" }
+        ),
+    }
+}
+
+/// Latest populated slot by tick (Continue target), if any.
+fn latest_populated_slot(slots: &[SlotInfo]) -> Option<u32> {
+    slots
+        .iter()
+        .filter(|s| s.tick.is_some())
+        .max_by_key(|s| s.tick)
+        .map(|s| s.slot)
+}
+
+fn wrap_delta_angle(mut d: f32) -> f32 {
+    while d > std::f32::consts::PI {
+        d -= std::f32::consts::TAU;
+    }
+    while d < -std::f32::consts::PI {
+        d += std::f32::consts::TAU;
+    }
+    d
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct FrontendInputParams<'w, 's> {
+    keys: Res<'w, ButtonInput<KeyCode>>,
+    time: Res<'w, Time>,
+    load: Res<'w, LoadState>,
+    started: ResMut<'w, Started>,
+    menu: ResMut<'w, MenuOpen>,
+    paused: ResMut<'w, SimPaused>,
+    frontend: ResMut<'w, Frontend>,
+    settings: ResMut<'w, Settings>,
+    sim: ResMut<'w, SimWorld>,
+    scene: Res<'w, CurrentScene>,
+    scene_request: ResMut<'w, SceneTransitionRequest>,
+    restart: ResMut<'w, SceneRestartRequest>,
+    pending: ResMut<'w, PendingSlotLoad>,
+    selected_slot: ResMut<'w, SelectedSlot>,
+    notice: ResMut<'w, MenuNotice>,
+    suppress_grab: ResMut<'w, SuppressNextGrab>,
+    view: ResMut<'w, PlayerView>,
+    exit: MessageWriter<'w, bevy::app::AppExit>,
+    cursors: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
+    buttons: Query<'w, 's, (&'static Interaction, &'static MenuButton)>,
+    lights: Query<'w, 's, &'static mut DirectionalLight>,
+    stats_text: Query<'w, 's, &'static mut Text, With<PauseStatsText>>,
+    player_id: Option<Res<'w, PlayerId>>,
+    debug: Res<'w, FrontendDebug>,
+    script: ResMut<'w, FrontendScript>,
+}
+
+/// Frontend shell logic: screen sync, keyboard/mouse navigation,
+/// actions (New Game / Continue / Load / Save / Settings / Credits
+/// / Quit / Resume). Runs before `update_frontend_ui`.
+fn frontend_input(
+    mut p: FrontendInputParams,
+    mut shadows_applied: Local<Option<bool>>,
+    mut last_slots: Local<Option<usize>>,
+) {
+    let visible = !p.started.0 || p.menu.0;
+    // Scripted input for headless verification (fires once loading
+    // finished; merges with real input via `pressed`).
+    p.script.tick(p.load.done);
+    let debug = p.debug.0;
+    let pressed = {
+        let keys = &p.keys;
+        let scripted = p.script.current;
+        move |k: KeyCode| keys.just_pressed(k) || scripted == Some(k)
+    };
+
+    // Pause toggle (in game): Tab opens (releases cursor) / closes
+    // (stays ungrabbed until an in-window click, by design).
+    if p.started.0 && pressed(p.settings.binds.pause) {
+        p.menu.0 = !p.menu.0;
+        p.paused.0 = p.menu.0;
+        if p.menu.0 {
+            if let Ok(mut cursor) = p.cursors.single_mut() {
+                cursor.grab_mode = CursorGrabMode::None;
+                cursor.visible = true;
+            }
+            p.view.cursor_grabbed = false;
+        }
+    }
+
+    // Screen sync with load/started/menu state.
+    let next = synced_screen(p.frontend.screen, p.load.done, p.started.0, p.menu.0);
+    p.frontend.show_logged(next, debug);
+
+    // Pause stats line (tick / health / hostiles) from sim state.
+    if p.frontend.screen == FrontendScreen::Pause {
+        let (hp, max) = p
+            .player_id
+            .as_ref()
+            .and_then(|pid| p.sim.0.entity(pid.0))
+            .map(|e| (e.health, e.max_health))
+            .unwrap_or((0.0, 0.0));
+        let enemies_alive = p
+            .sim
+            .0
+            .agents()
+            .iter()
+            .filter(|a| p.sim.0.entity(a.entity_id).is_some_and(|e| e.alive))
+            .count();
+        if let Ok(mut t) = p.stats_text.single_mut() {
+            t.0 = format!(
+                "TICK {}   HP {}/{}   HOSTILES {}   SLOT {} SELECTED",
+                p.sim.0.tick(),
+                hp.round(),
+                max.round(),
+                enemies_alive,
+                p.selected_slot.0
+            );
+        }
+    }
+
+    // Slot probe (header-only, cheap): Continue/Load targets.
+    let slots = list_slots(&slot_dir());
+    let has_continue = latest_populated_slot(&slots).is_some();
+    if debug && *last_slots != Some(slots.len()) {
+        let summary: Vec<String> = slots
+            .iter()
+            .map(|s| match s.tick {
+                Some(t) => format!("slot {} tick {t}", s.slot),
+                None => format!("slot {} corrupt", s.slot),
+            })
+            .collect();
+        eprintln!(
+            "cryoxide: frontend slots: {} populated [{}] continue={:?}",
+            slots.len(),
+            summary.join(", "),
+            latest_populated_slot(&slots)
+        );
+        *last_slots = Some(slots.len());
+    }
+
+    // Menu backdrop camera drift (pre-start screens only): slow
+    // cinematic pan around the spawn-facing yaw. The sim is paused
+    // behind the menu, so this is presentation-only.
+    if visible && !p.started.0 && p.frontend.screen != FrontendScreen::Loading {
+        let t = p.time.elapsed_secs();
+        let sens = p.view.rig.config().sensitivity.max(1e-6);
+        let desired_yaw = p.frontend.base_yaw + (t * 0.07).sin() * 0.35;
+        let dyaw = wrap_delta_angle(desired_yaw - p.view.rig.target_yaw()) * 0.03;
+        let desired_pitch = (t * 0.05).sin() * 0.04;
+        let dpitch = wrap_delta_angle(desired_pitch - p.view.rig.target_pitch()) * 0.03;
+        p.view.rig.add_mouse(dyaw / sens, dpitch / sens);
+    } else if !p.started.0 {
+        p.frontend.base_yaw = p.view.rig.target_yaw();
+    }
+
+    // Shadows setting → directional light (env CRYOXIDE_SHADOWS=0
+    // still forces off, matching startup).
+    if *shadows_applied != Some(p.settings.shadows) {
+        let env_off = std::env::var_os("CRYOXIDE_SHADOWS").is_some_and(|v| v == "0");
+        let on = p.settings.shadows && !env_off;
+        for mut light in p.lights.iter_mut() {
+            light.shadows_enabled = on;
+        }
+        *shadows_applied = Some(p.settings.shadows);
+    }
+
+    if !visible || p.frontend.screen == FrontendScreen::Loading {
+        return;
+    }
+    let items = menu_items_for(p.frontend.screen, has_continue);
+    if items.is_empty() {
+        return;
+    }
+    if p.frontend.selected >= items.len() {
+        p.frontend.selected = menu_move(p.frontend.selected, items.len(), true).min(items.len() - 1);
+    }
+
+    // Mouse hover selects; pressed activates that row.
+    let mut mouse_item: Option<MenuItem> = None;
+    for (interaction, btn) in p.buttons.iter() {
+        if !items.contains(&btn.0) {
+            continue;
+        }
+        match interaction {
+            Interaction::Hovered => {
+                if let Some(idx) = items.iter().position(|i| *i == btn.0) {
+                    p.frontend.selected = idx;
+                }
+            }
+            Interaction::Pressed => mouse_item = Some(btn.0),
+            Interaction::None => {}
+        }
+    }
+
+    // Keyboard navigation + activation.
+    let sel_before = p.frontend.selected;
+    if pressed(KeyCode::ArrowDown) {
+        p.frontend.selected = menu_move(p.frontend.selected, items.len(), true);
+    }
+    if pressed(KeyCode::ArrowUp) {
+        p.frontend.selected = menu_move(p.frontend.selected, items.len(), false);
+    }
+    let selected_item = items[p.frontend.selected.min(items.len() - 1)];
+    if debug && p.frontend.selected != sel_before {
+        eprintln!(
+            "cryoxide: frontend select [{}] {selected_item:?}",
+            p.frontend.selected
+        );
+    }
+
+    // Settings rows: Left/Right adjust the selected row.
+    let adjust_dir: i32 = if p.keys.just_pressed(KeyCode::ArrowRight) {
+        1
+    } else if p.keys.just_pressed(KeyCode::ArrowLeft) {
+        -1
+    } else {
+        0
+    };
+    if adjust_dir != 0 && mouse_item.is_none() {
+        let up = adjust_dir > 0;
+        let action = match selected_item {
+            MenuItem::SetFov => Some(if up { SettingAction::FovUp } else { SettingAction::FovDown }),
+            MenuItem::SetSens => Some(if up { SettingAction::SenseUp } else { SettingAction::SenseDown }),
+            MenuItem::SetVolume => Some(if up { SettingAction::VolumeUp } else { SettingAction::VolumeDown }),
+            MenuItem::SetShadows => Some(SettingAction::ShadowsToggle),
+            _ => None,
+        };
+        if let Some(a) = action {
+            p.settings.adjust(a);
+            if debug {
+                eprintln!("cryoxide: frontend settings {}", settings_summary(&p.settings));
+            }
+            return;
+        }
+    }
+
+    let activate: Option<(MenuItem, bool)> = if let Some(item) = mouse_item {
+        Some((item, true))
+    } else if pressed(KeyCode::Enter) || pressed(KeyCode::Space) {
+        Some((selected_item, false))
+    } else {
+        None
+    };
+    let back_pressed = pressed(KeyCode::Escape) || pressed(KeyCode::Backspace);
+
+    // Escape/Backspace: back out of sub-screens; in Pause it resumes.
+    if back_pressed && mouse_item.is_none() {
+        match p.frontend.screen {
+            FrontendScreen::Load | FrontendScreen::Settings | FrontendScreen::Credits => {
+                let back_to = if p.started.0 && p.frontend.return_to == FrontendScreen::Main {
+                    FrontendScreen::Pause
+                } else {
+                    p.frontend.return_to
+                };
+                p.frontend.show_logged(back_to, debug);
+            }
+            FrontendScreen::Pause => {
+                p.menu.0 = false;
+                p.paused.0 = false;
+            }
+            _ => {}
+        }
+        return;
+    }
+
+    let Some((item, via_mouse)) = activate else { return };
+    if debug {
+        eprintln!("cryoxide: frontend activate {item:?} (mouse={via_mouse})");
+    }
+    if via_mouse {
+        // The activating click must not also grab the cursor.
+        p.suppress_grab.0 = true;
+    }
+    match item {
+        MenuItem::NewGame => {
+            let needs_reset = p.sim.0.tick() > 0 || p.scene.0 != SceneKind::Island;
+            if needs_reset {
+                p.restart.0 = true;
+                p.scene_request.0 = Some(SceneKind::Island);
+                eprintln!("cryoxide: new game — rebuilding island scene");
+            }
+            p.notice.0.clear();
+            p.started.0 = true;
+            p.menu.0 = false;
+            p.paused.0 = false;
+        }
+        MenuItem::ContinueGame => {
+            if let Some(slot) = latest_populated_slot(&slots) {
+                p.selected_slot.0 = slot;
+                match request_slot_load(slot, &mut p.sim.0, p.scene.0, &mut p.scene_request, &mut p.pending) {
+                    Ok(msg) => {
+                        eprintln!("cryoxide: {msg}");
+                        p.notice.0 = msg;
+                        p.started.0 = true;
+                        p.menu.0 = false;
+                        p.paused.0 = false;
+                        // Leave the Load screen behind: the next Tab
+                        // must reopen Pause, not the stale slot list.
+                        p.frontend.show_logged(FrontendScreen::Main, debug);
+                    }
+                    Err(e) => {
+                        p.notice.0 = e.clone();
+                        eprintln!("cryoxide: {e}");
+                    }
+                }
+            }
+        }
+        MenuItem::Slot(n) => {
+            p.selected_slot.0 = n;
+            let info = slots.iter().find(|s| s.slot == n);
+            if info.is_some_and(|i| i.tick.is_some()) {
+                match request_slot_load(n, &mut p.sim.0, p.scene.0, &mut p.scene_request, &mut p.pending) {
+                    Ok(msg) => {
+                        eprintln!("cryoxide: {msg}");
+                        p.notice.0 = msg;
+                        p.started.0 = true;
+                        p.menu.0 = false;
+                        p.paused.0 = false;
+                        // Leave the Load screen behind: the next Tab
+                        // must reopen Pause, not the stale slot list.
+                        p.frontend.show_logged(FrontendScreen::Main, debug);
+                    }
+                    Err(e) => {
+                        p.notice.0 = e.clone();
+                        eprintln!("cryoxide: {e}");
+                    }
+                }
+            } else {
+                p.notice.0 = format!(
+                    "slot {n} is empty{}",
+                    if p.started.0 { " — press S to save here" } else { "" }
+                );
+            }
+        }
+        MenuItem::SaveCheckpoint => {
+            let slot = p.selected_slot.0;
+            p.notice.0 = match save_to_slot(&p.sim.0, &slot_dir(), slot) {
+                Ok(tick) => format!("saved slot {slot} (tick {tick}) [ok]"),
+                Err(e) => format!("save failed: {e}"),
+            };
+            eprintln!("cryoxide: {}", p.notice.0);
+        }
+        MenuItem::LoadGame => {
+            p.frontend.return_to = p.frontend.screen;
+            p.frontend.show_logged(FrontendScreen::Load, debug);
+        }
+        MenuItem::Settings => {
+            p.frontend.return_to = p.frontend.screen;
+            p.frontend.show_logged(FrontendScreen::Settings, debug);
+        }
+        MenuItem::Credits => {
+            p.frontend.return_to = FrontendScreen::Main;
+            p.frontend.show_logged(FrontendScreen::Credits, debug);
+        }
+        MenuItem::Resume => {
+            p.menu.0 = false;
+            p.paused.0 = false;
+        }
+        MenuItem::QuitToMenu => {
+            p.started.0 = false;
+            p.menu.0 = false;
+            p.frontend.return_to = FrontendScreen::Main;
+            p.frontend.show_logged(FrontendScreen::Main, debug);
+            if let Ok(mut cursor) = p.cursors.single_mut() {
+                cursor.grab_mode = CursorGrabMode::None;
+                cursor.visible = true;
+            }
+            p.view.cursor_grabbed = false;
+        }
+        MenuItem::Quit => {
+            eprintln!("cryoxide: quit from frontend");
+            p.exit.write(bevy::app::AppExit::Success);
+        }
+        MenuItem::Back => {
+            let back_to = if p.started.0 && p.frontend.return_to == FrontendScreen::Main && p.frontend.screen != FrontendScreen::Credits {
+                FrontendScreen::Pause
+            } else {
+                p.frontend.return_to
+            };
+            p.frontend.show_logged(back_to, debug);
+        }
+        MenuItem::SetFov => p.settings.adjust(SettingAction::FovUp),
+        MenuItem::SetSens => p.settings.adjust(SettingAction::SenseUp),
+        MenuItem::SetVolume => p.settings.adjust(SettingAction::VolumeUp),
+        MenuItem::SetShadows => p.settings.adjust(SettingAction::ShadowsToggle),
+    }
+    if debug && matches!(item, MenuItem::SetFov | MenuItem::SetSens | MenuItem::SetVolume | MenuItem::SetShadows) {
+        eprintln!("cryoxide: frontend settings {}", settings_summary(&p.settings));
+    }
+}
+
+/// One-line settings summary for frontend debug logs.
+fn settings_summary(s: &Settings) -> String {
+    format!(
+        "fov={:.0} sens={:.4} vol={:.2} shadows={}",
+        s.fov_deg, s.sensitivity, s.volume, s.shadows
+    )
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct FrontendUiParams<'w, 's> {
+    time: Res<'w, Time>,
+    started: Res<'w, Started>,
+    menu: Res<'w, MenuOpen>,
+    load: Res<'w, LoadState>,
+    frontend: ResMut<'w, Frontend>,
+    settings: Res<'w, Settings>,
+    selected_slot: Res<'w, SelectedSlot>,
+    notice: Res<'w, MenuNotice>,
+    // Node accesses: pairwise disjoint through Without filters
+    // (Bevy validates this at system init).
+    root: Query<
+        'w,
+        's,
+        (&'static mut Node, &'static mut BackgroundColor),
+        (
+            With<MenuRoot>,
+            Without<Button>,
+            Without<CreditsText>,
+            Without<LoadingText>,
+            Without<PauseStatsText>,
+        ),
+    >,
+    buttons: Query<
+        'w,
+        's,
+        (&'static Interaction, &'static MenuButton, &'static mut Node, &'static mut BackgroundColor),
+        (
+            With<Button>,
+            Without<MenuRoot>,
+            Without<CreditsText>,
+            Without<LoadingText>,
+            Without<PauseStatsText>,
+        ),
+    >,
+    blocks: Query<
+        'w,
+        's,
+        (&'static mut Node, Has<CreditsText>, Has<LoadingText>, Has<PauseStatsText>),
+        (
+            Or<(With<CreditsText>, With<LoadingText>, With<PauseStatsText>)>,
+            Without<MenuRoot>,
+            Without<Button>,
+        ),
+    >,
+    labels: Query<'w, 's, (&'static MenuButtonText, &'static mut Text, &'static mut TextColor)>,
+    loading_text: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (With<LoadingText>, Without<MenuButtonText>, Without<NoticeText>),
+    >,
+    notice_text: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (With<NoticeText>, Without<MenuButtonText>, Without<LoadingText>),
+    >,
+}
+
+/// Frontend rendering: root visibility/fade, per-screen row
+/// visibility + highlight pulse, dynamic labels, credits /
+/// loading / notice / pause-stats blocks.
+fn update_frontend_ui(mut p: FrontendUiParams) {
+    let visible = !p.started.0 || p.menu.0;
+    let screen = p.frontend.screen;
+    // Fade the backdrop in after each screen change.
+    p.frontend.fade = (p.frontend.fade + p.time.delta_secs() * 1.8).min(1.0);
+    let fade = p.frontend.fade;
+    let pulse = 0.5 + 0.5 * (p.time.elapsed_secs() * 4.0).sin();
+
+    if let Ok((mut node, mut bg)) = p.root.single_mut() {
+        node.display = if visible { Display::Flex } else { Display::None };
+        bg.0 = Color::srgba(0.008, 0.03, 0.055, 0.45 + 0.35 * fade);
+    }
+    if !visible {
+        return;
+    }
+
+    let slots = list_slots(&slot_dir());
+    let has_continue = latest_populated_slot(&slots).is_some();
+    let items = menu_items_for(screen, has_continue);
+    let selected_item = items.get(p.frontend.selected).copied();
+
+    for (interaction, btn, mut node, mut bg) in p.buttons.iter_mut() {
+        let shown = items.contains(&btn.0);
+        node.display = if shown { Display::Flex } else { Display::None };
+        if !shown {
+            continue;
+        }
+        let is_selected = Some(btn.0) == selected_item;
+        bg.0 = match interaction {
+            Interaction::Pressed => Color::srgba(0.25, 0.55, 0.75, 0.95),
+            _ if is_selected => Color::srgba(0.1 + 0.08 * pulse, 0.32 + 0.12 * pulse, 0.48 + 0.1 * pulse, 0.9),
+            Interaction::Hovered => Color::srgba(0.08, 0.2, 0.3, 0.8),
+            Interaction::None => Color::srgba(0.05, 0.1, 0.14, 0.55),
+        };
+    }
+    for (label, mut text, mut color) in p.labels.iter_mut() {
+        let item = label.0;
+        let slot_info = match item {
+            MenuItem::Slot(n) => slots.iter().find(|s| s.slot == n),
+            _ => None,
+        };
+        let new_label = menu_row_label(item, &p.settings, slot_info);
+        if text.0 != new_label {
+            text.0 = new_label;
+        }
+        let is_selected = Some(item) == selected_item;
+        color.0 = if is_selected {
+            Color::srgba(0.8, 0.96, 1.0, 1.0)
+        } else if matches!(item, MenuItem::Slot(n) if n == p.selected_slot.0) {
+            Color::srgba(0.95, 0.85, 0.5, 1.0)
+        } else {
+            Color::srgba(0.8, 0.85, 0.88, 1.0)
+        };
+    }
+    for (mut node, is_credits, is_loading, is_stats) in p.blocks.iter_mut() {
+        node.display = if (is_credits && screen == FrontendScreen::Credits)
+            || (is_loading && screen == FrontendScreen::Loading)
+            || (is_stats && screen == FrontendScreen::Pause)
+        {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if screen == FrontendScreen::Loading {
+        if let Ok(mut text) = p.loading_text.single_mut() {
+            let stage_names = ["brushes", "props & flow", "characters", "finishing"];
+            let stage = p.load.stage.min(p.load.total.saturating_sub(1));
+            let pct = if p.load.total > 0 {
+                (p.load.stage * 100 / p.load.total).min(100)
+            } else {
+                100
+            };
+            let name = stage_names.get(stage).copied().unwrap_or("finishing");
+            text.0 = format!("LOADING {name}…  {}%", pct);
+        }
+    }
+    if let Ok(mut text) = p.notice_text.single_mut() {
+        if text.0 != p.notice.0 {
+            text.0 = p.notice.0.clone();
+        }
+    }
+}
+
+#[allow(dead_code)]
 fn toggle_menu(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
@@ -5979,6 +6998,7 @@ fn next_cursor_state(clicked: bool, released: bool, currently_grabbed: bool) -> 
     }
 }
 
+#[allow(dead_code)]
 fn update_menu(
     menu: Res<MenuOpen>,
     started: Res<Started>,
@@ -6430,6 +7450,11 @@ fn main() {
     .insert_resource(WaterLevel(water_y))
     .insert_resource(CurrentScene(SceneKind::Island))
     .insert_resource(SceneTransitionRequest::default())
+    .insert_resource(SceneRestartRequest::default())
+    .insert_resource(Frontend::default())
+    .insert_resource(SuppressNextGrab::default())
+    .insert_resource(FrontendDebug(std::env::var_os("CRYOXIDE_FRONTEND_DEBUG").is_some_and(|v| v != "0")))
+    .insert_resource(FrontendScript::default())
     .insert_resource(PendingSlotLoad::default())
     .insert_resource(PreparedTransition::default())
     .insert_resource(VegStreamData::empty())
@@ -6468,11 +7493,10 @@ fn main() {
             step_mission_flow,
             animate_harry,
             animate_chicken,
-            toggle_menu,
+            (frontend_input, update_frontend_ui).chain(),
             frontend_gate,
             settings_input,
             apply_settings,
-            update_menu,
             update_audio_hooks,
             (console_input, console_execute, update_console_ui).chain(),
         ),
@@ -7698,13 +8722,13 @@ mod tests {
         }
         assert_eq!(s.volume, 1.0);
         // Settings appear in the pause text.
-        let t = menu_text(0, 100.0, 100.0, 0, None, &Settings { fov_deg: 90.0, sensitivity: 0.005, volume: 0.5, binds: Keybinds::default() }, "");
+        let t = menu_text(0, 100.0, 100.0, 0, None, &Settings { fov_deg: 90.0, sensitivity: 0.005, volume: 0.5, ..Settings::default() }, "");
         assert!(t.contains("FOV 90") && t.contains("Sensitivity 0.0050") && t.contains("Volume 0.5"), "{t}");
     }
 
     #[test]
     fn settings_round_trip_and_clamped_load() {
-        let s = Settings { fov_deg: 90.0, sensitivity: 0.005, volume: 0.5, binds: Keybinds::default() };
+        let s = Settings { fov_deg: 90.0, sensitivity: 0.005, volume: 0.5, ..Settings::default() };
         let text = settings_to_text(&s);
         assert_eq!(settings_from_text(&text), s);
         // Out-of-range values clamp; malformed/unknown lines are ignored.
@@ -7773,6 +8797,139 @@ mod tests {
         assert_eq!(l.text(), "");
         l.advance(); // idempotent past the end
         assert!(l.done && l.stage == LoadState::STAGES + 1);
+    }
+
+    #[test]
+    fn frontend_navigation_wraps_and_screens_are_ordered() {
+        // Wrap-around selection.
+        assert_eq!(menu_move(0, 5, true), 1);
+        assert_eq!(menu_move(4, 5, true), 0);
+        assert_eq!(menu_move(0, 5, false), 4);
+        assert_eq!(menu_move(0, 0, true), 0, "empty list");
+        // Main menu order with/without Continue.
+        assert_eq!(
+            menu_items_for(FrontendScreen::Main, false),
+            vec![MenuItem::NewGame, MenuItem::LoadGame, MenuItem::Settings, MenuItem::Credits, MenuItem::Quit]
+        );
+        assert_eq!(menu_items_for(FrontendScreen::Main, true)[1], MenuItem::ContinueGame);
+        // Load lists every slot 1..=9 then Back.
+        let load = menu_items_for(FrontendScreen::Load, true);
+        assert_eq!(load.len(), MAX_SLOT as usize + 1);
+        assert_eq!(load[0], MenuItem::Slot(1));
+        assert_eq!(load[MAX_SLOT as usize], MenuItem::Back);
+        // Settings rows include the shadows toggle; Pause has Resume first.
+        assert!(menu_items_for(FrontendScreen::Settings, true).contains(&MenuItem::SetShadows));
+        assert_eq!(menu_items_for(FrontendScreen::Pause, false)[0], MenuItem::Resume);
+        assert!(menu_items_for(FrontendScreen::Loading, true).is_empty());
+        // Show resets selection + fade on an actual change.
+        let mut f = Frontend::default();
+        f.selected = 3;
+        f.fade = 1.0;
+        f.show(FrontendScreen::Load);
+        assert_eq!((f.screen, f.selected, f.fade), (FrontendScreen::Load, 0, 0.0));
+        f.fade = 1.0;
+        f.show(FrontendScreen::Load);
+        assert_eq!(f.fade, 1.0, "same screen keeps state");
+    }
+
+    #[test]
+    fn frontend_script_parses_tokens_and_fires_in_order() {
+        let keys = parse_frontend_script(" Down,down , ENTER,escape,tab,bogus,space,right,left,up ");
+        assert_eq!(
+            keys,
+            vec![
+                KeyCode::ArrowDown,
+                KeyCode::ArrowDown,
+                KeyCode::Enter,
+                KeyCode::Escape,
+                KeyCode::Tab,
+                KeyCode::Space,
+                KeyCode::ArrowRight,
+                KeyCode::ArrowLeft,
+                KeyCode::ArrowUp,
+            ]
+        );
+        assert!(parse_frontend_script("").is_empty());
+        // Script clock: nothing before loading finishes; one token per
+        // interval afterwards, in order, then done.
+        let mut s = FrontendScript {
+            tokens: keys,
+            next: 0,
+            frame: 0,
+            interval: 2,
+            current: None,
+            done: false,
+        };
+        s.tick(false);
+        assert_eq!(s.current, None, "gated on load");
+        let mut fired = Vec::new();
+        for _ in 0..40 {
+            s.tick(true);
+            if let Some(k) = s.current {
+                fired.push(k);
+            }
+        }
+        assert_eq!(fired, s.tokens, "all tokens fired in order exactly once");
+        assert!(s.done);
+    }
+
+    #[test]
+    fn frontend_screen_sync_gating() {
+        use FrontendScreen as S;
+        // Loading gates until assets are in.
+        assert_eq!(synced_screen(S::Main, false, false, false), S::Loading);
+        assert_eq!(synced_screen(S::Settings, false, true, true), S::Loading);
+        // Pre-start: Loading/Pause collapse to Main; sub-screens stay.
+        assert_eq!(synced_screen(S::Loading, true, false, false), S::Main);
+        assert_eq!(synced_screen(S::Pause, true, false, false), S::Main);
+        assert_eq!(synced_screen(S::Settings, true, false, false), S::Settings);
+        assert_eq!(synced_screen(S::Load, true, false, false), S::Load);
+        // In game: opening pause pulls Main/Loading/Credits into Pause;
+        // dedicated sub-screens are preserved.
+        assert_eq!(synced_screen(S::Main, true, true, true), S::Pause);
+        assert_eq!(synced_screen(S::Credits, true, true, true), S::Pause);
+        assert_eq!(synced_screen(S::Settings, true, true, true), S::Settings);
+        assert_eq!(synced_screen(S::Load, true, true, true), S::Load);
+        // Closed pause menu keeps the current screen.
+        assert_eq!(synced_screen(S::Pause, true, true, false), S::Pause);
+        assert_eq!(synced_screen(S::Main, true, true, false), S::Main);
+    }
+
+    #[test]
+    fn frontend_labels_render_slot_and_settings_state() {
+        let s = Settings::default();
+        assert_eq!(menu_row_label(MenuItem::NewGame, &s, None), "NEW GAME");
+        assert_eq!(menu_row_label(MenuItem::Slot(3), &s, None), "SLOT 3   — empty");
+        let corrupt = SlotInfo { slot: 2, tick: None, scene_id: None };
+        assert!(menu_row_label(MenuItem::Slot(2), &s, Some(&corrupt)).contains("corrupt"));
+        let saved = SlotInfo { slot: 4, tick: Some(1234), scene_id: Some(0) };
+        let label = menu_row_label(MenuItem::Slot(4), &s, Some(&saved));
+        assert!(label.contains("tick 1234") && label.contains("[island]"), "{label}");
+        assert!(menu_row_label(MenuItem::SetShadows, &s, None).contains("ON"));
+        let mut off = s.clone();
+        off.shadows = false;
+        assert!(menu_row_label(MenuItem::SetShadows, &off, None).contains("OFF"));
+        // Continue targets the highest-tick populated slot.
+        let slots = vec![
+            SlotInfo { slot: 1, tick: Some(10), scene_id: Some(0) },
+            corrupt.clone(),
+            SlotInfo { slot: 5, tick: Some(999), scene_id: Some(1) },
+        ];
+        assert_eq!(latest_populated_slot(&slots), Some(5));
+        assert_eq!(latest_populated_slot(&[corrupt]), None);
+        // Shadows round-trips through the settings file text.
+        let mut custom = Settings::default();
+        custom.shadows = false;
+        custom.fov_deg = 90.0;
+        let text = settings_to_text(&custom);
+        assert!(text.contains("shadows = false"), "{text}");
+        let back = settings_from_text(&text);
+        assert!(!back.shadows);
+        assert_eq!(back.fov_deg, 90.0);
+        // Angle wrap helper keeps the menu camera on the short arc.
+        assert!((wrap_delta_angle(std::f32::consts::TAU + 0.1) - 0.1).abs() < 1e-5);
+        assert!((wrap_delta_angle(-std::f32::consts::TAU - 0.1) + 0.1).abs() < 1e-5);
+        assert!((wrap_delta_angle(3.0) - 3.0).abs() < 1e-5);
     }
 
     #[test]

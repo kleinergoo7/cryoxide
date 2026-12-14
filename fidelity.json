@@ -1181,7 +1181,7 @@
         {
           "name": "start menu gating + pause menu",
           "level": "tested",
-          "evidence": "Enter-starts/Tab-pauses text flow"
+          "evidence": "structured frontend shell (Main/Pause/Load/Settings/Credits, mouse+keyboard nav, live 3D backdrop); headless scripted-input walk verified from log (New Game->Pause->Save slot 1->Load screen->slot load->Main->Continue->Quit, exit 0)"
         },
         {
           "name": "staged-startup loading screen",
@@ -1191,7 +1191,7 @@
         {
           "name": "settings screen (FOV/sensitivity/volume)",
           "level": "tested",
-          "evidence": "pause-menu keys adjust clamped settings applied to the camera rig; persisted to config/settings.cfg with clamped load"
+          "evidence": "frontend Settings screen adjusts clamped FOV/sensitivity/volume/shadow-toggle applied to rig+light; persisted to config/settings.cfg with clamped load; screenshot-verified"
         },
         {
           "name": "equipment keys + HUD line",
@@ -4379,6 +4379,34 @@
       "date": "2026-12-14",
       "criteria_version": 2,
       "trigger": "batch 1: destruction propagation chains + LOS nav smoothing (AI oracle regenerated with smoothing, exact equality restored) + independent animation oracle (tools/anim_oracle.py, 401 records, cgf+anim Rust differentials) + audio audit D1/D2/D5 fixes + shadow-caster exclusion (71.9fps vsync-capped measured) + Helena skeletal enemies + collision-proxy brushes not rendered (103/103); 491 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 30.9,
+        "independent_pct": 35.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "criteria_version": 2,
+      "trigger": "frontend milestone: structured military sci-fi shell (Main/Pause/Load/Settings/Credits screens over the live 3D scene, mouse+keyboard navigation, header-probe slot listing, shadow toggle), headless scripted-input verification (CRYOXIDE_FRONTEND_SCRIPT + CRYOXIDE_FRONTEND_DEBUG; full New Game/save/load/continue/quit walk from the log, exit 0), settings screen writes verified; 504 tests green",
       "overall": {
         "weight_total": 116.0,
         "completeness_pct": 92.6,

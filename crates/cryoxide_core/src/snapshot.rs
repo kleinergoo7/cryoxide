@@ -80,6 +80,43 @@ const RECORDING_MAGIC: &[u8; 4] = b"FPSR";
 /// `cryoxide_tools scenario`).
 pub const RECORDING_VERSION: u32 = 16;
 
+/// Minimum prefix length needed to read the snapshot header fields
+/// returned by [`probe_header`], from the `to_bytes`/`from_bytes`
+/// layout: magic `FPS1` (4) + version u32 (4) + tick u64 (8) +
+/// tick_rate_hz u64 (8) + rng_state u64 (8) + scene_id u32 (4)
+/// (the v16 `scene_id` word added after `rng_state`).
+pub const HEADER_PROBE_LEN: usize = 4 + 4 + 8 + 8 + 8 + 4;
+
+/// Probe only the fixed-size snapshot header, without reading or
+/// parsing the (potentially ~67 MB) body, e.g. to list save slots.
+///
+/// Returns `Some((tick, scene_id))` when `bytes` holds at least
+/// [`HEADER_PROBE_LEN`] bytes with the `FPS1` magic and the current
+/// [`SNAPSHOT_VERSION`] (validated exactly as in
+/// `Snapshot::from_bytes`), and `None` on truncation, bad magic, or
+/// unsupported version. Never panics on arbitrary input.
+///
+/// Header-only: the trailing CRC, `tick_rate_hz` validity, config,
+/// and body are intentionally not validated, so a `Some` result does
+/// not guarantee `Snapshot::from_bytes` would succeed.
+pub fn probe_header(bytes: &[u8]) -> Option<(u64, u32)> {
+    if bytes.len() < HEADER_PROBE_LEN {
+        return None;
+    }
+    if &bytes[0..4] != SNAPSHOT_MAGIC {
+        return None;
+    }
+    let version = u32::from_le_bytes(bytes[4..8].try_into().ok()?);
+    if version != SNAPSHOT_VERSION {
+        return None;
+    }
+    let tick = u64::from_le_bytes(bytes[8..16].try_into().ok()?);
+    // Bytes 16..24 are tick_rate_hz and 24..32 are rng_state; both
+    // are skipped (not validated) by this header-only probe.
+    let scene_id = u32::from_le_bytes(bytes[32..36].try_into().ok()?);
+    Some((tick, scene_id))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnapshotError {
     BadMagic,
@@ -176,6 +213,12 @@ fn read_config(r: &mut Reader) -> Result<EngineConfig, SnapshotError> {
         jump_velocity,
         friction,
         step_height,
+        // Presentation fields are not serialized in snapshots
+        // (see write_config); restore them to their defaults.
+        window_width: 1280,
+        window_height: 720,
+        vsync: true,
+        shadows: true,
     })
 }
 
@@ -1602,5 +1645,110 @@ mod tests {
         let mut corrupted = bytes.clone();
         corrupted[30] ^= 0xFF;
         assert!(Recording::from_bytes(&corrupted).is_err());
+    }
+
+    fn probe_sample_bytes(tick: u64, scene_id: u32) -> Vec<u8> {
+        let mut snap = Snapshot::capture(&sample_sim());
+        snap.tick = tick;
+        snap.scene_id = scene_id;
+        snap.to_bytes()
+    }
+
+    #[test]
+    fn probe_header_len_matches_layout() {
+        // magic(4) + version(4) + tick(8) + tick_rate_hz(8) +
+        // rng_state(8) + scene_id(4, v16, after rng_state).
+        assert_eq!(HEADER_PROBE_LEN, 36);
+    }
+
+    #[test]
+    fn probe_header_agrees_with_from_bytes() {
+        for (tick, scene_id) in [
+            (0u64, 0u32),
+            (5, 7),
+            (0x1234_5678_9ABC_DEF0, 0xDEAD_BEEF),
+            (u64::MAX, u32::MAX),
+        ] {
+            let bytes = probe_sample_bytes(tick, scene_id);
+            let decoded = Snapshot::from_bytes(&bytes).unwrap();
+            assert_eq!((decoded.tick, decoded.scene_id), (tick, scene_id));
+            // Full bytes and an exact-length prefix both probe the
+            // same (tick, scene_id) as a full parse.
+            assert_eq!(probe_header(&bytes), Some((tick, scene_id)));
+            assert_eq!(
+                probe_header(&bytes[..HEADER_PROBE_LEN]),
+                Some((tick, scene_id))
+            );
+            if bytes.len() > HEADER_PROBE_LEN + 10 {
+                assert_eq!(
+                    probe_header(&bytes[..HEADER_PROBE_LEN + 10]),
+                    Some((tick, scene_id))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn probe_header_rejects_truncated_empty_bad_magic_bad_version() {
+        let bytes = probe_sample_bytes(42, 7);
+        // Empty and every truncated prefix below HEADER_PROBE_LEN.
+        assert_eq!(probe_header(&[]), None);
+        for len in 0..HEADER_PROBE_LEN {
+            assert_eq!(probe_header(&bytes[..len]), None, "len={len}");
+        }
+        assert_eq!(probe_header(&bytes[..HEADER_PROBE_LEN - 1]), None);
+        // Bad magic in any of the 4 magic bytes.
+        for i in 0..4 {
+            let mut bad = bytes.clone();
+            bad[i] ^= 0xFF;
+            assert_eq!(probe_header(&bad), None, "magic byte {i}");
+            assert_eq!(probe_header(&bad[..HEADER_PROBE_LEN]), None, "magic byte {i} prefix");
+        }
+        // Bad version (from_bytes rejects with UnsupportedVersion).
+        for version in [0u32, SNAPSHOT_VERSION - 1, SNAPSHOT_VERSION + 1, u32::MAX] {
+            let mut bad = bytes.clone();
+            bad[4..8].copy_from_slice(&version.to_le_bytes());
+            assert_eq!(probe_header(&bad), None, "version={version}");
+            assert_eq!(
+                probe_header(&bad[..HEADER_PROBE_LEN]),
+                None,
+                "version={version} prefix"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_header_random_garbage_never_panics() {
+        // Deterministic xorshift64 PRNG (no external crates).
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next_byte = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 32) as u8
+        };
+        for i in 0..512 {
+            let len = i % 96;
+            let buf: Vec<u8> = (0..len).map(|_| next_byte()).collect();
+            // Must not panic; if it somehow probes, the magic and
+            // version in the buffer really were valid.
+            if let Some(_) = probe_header(&buf) {
+                assert_eq!(&buf[0..4], SNAPSHOT_MAGIC);
+                assert_eq!(
+                    u32::from_le_bytes(buf[4..8].try_into().unwrap()),
+                    SNAPSHOT_VERSION
+                );
+            }
+        }
+        // Mutated/truncated valid headers: also never panic.
+        let good = probe_sample_bytes(99, 3);
+        for _ in 0..256 {
+            let mut buf = good.clone();
+            let pos = (next_byte() as usize) % buf.len();
+            buf[pos] ^= next_byte();
+            let cut = (next_byte() as usize) % (buf.len() + 1);
+            let _ = probe_header(&buf[..cut]);
+            let _ = probe_header(&buf);
+        }
     }
 }

@@ -196,9 +196,9 @@ SUBSYSTEMS = [
     ]),
     ("app-executable", 6, [
         ("windowed launch + input through authoritative sim", "tested", "timeout smoke runs"),
-        ("start menu gating + pause menu", "tested", "Enter-starts/Tab-pauses text flow"),
+        ("start menu gating + pause menu", "tested", "structured frontend shell (Main/Pause/Load/Settings/Credits, mouse+keyboard nav, live 3D backdrop); headless scripted-input walk verified from log (New Game->Pause->Save slot 1->Load screen->slot load->Main->Continue->Quit, exit 0)"),
         ("staged-startup loading screen", "tested", "LoadState stages (brushes/props/characters) run one per frame with a LOADING overlay; Enter gated until done"),
-        ("settings screen (FOV/sensitivity/volume)", "tested", "pause-menu keys adjust clamped settings applied to the camera rig; persisted to config/settings.cfg with clamped load"),
+        ("settings screen (FOV/sensitivity/volume)", "tested", "frontend Settings screen adjusts clamped FOV/sensitivity/volume/shadow-toggle applied to rig+light; persisted to config/settings.cfg with clamped load; screenshot-verified"),
         ("equipment keys + HUD line", "tested", "app tests"),
         ("legacy character spawns (Harry + chicken)", "tested", "app posed-character tests"),
         ("interactive feel verification (human)", "missing", "needs human playthrough"),

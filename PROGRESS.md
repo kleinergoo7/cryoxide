@@ -4,6 +4,40 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 
 ## Done and verified
 
+- **Frontend milestone (2026-12-14) 🔄** — replaced the developer-style
+  startup text with a structured military sci-fi shell built in Bevy UI
+  over the live 3D scene (real wgpu/Vulkan render, not a mockup):
+  - Screens: Main (New Game, Continue [only with saves], Load Game,
+    Settings, Credits, Quit), Pause (Resume, Save Checkpoint, Load Game,
+    Settings, Quit to Menu, Quit), Load (slots 1-9 with tick/scene or
+    empty/corrupt, Back), Settings (FOV, sensitivity, volume, shadows
+    toggle, Back), Credits, plus the staged Loading screen with a
+    progress percentage.
+  - Navigation: mouse hover/click and keyboard (arrows, Enter/Space,
+    Esc/Backspace, Tab); wrap-around selection; fade-in + highlight
+    pulse; selected row and slot markers colored. Clicking a row closes
+    the menu without grabbing the cursor (grab stays click-in-window).
+  - Live functionality: New Game (scene restart with default carry when
+    already in a world), Continue (latest-tick slot), slot save/load via
+    the shared `request_slot_load` path (cross-scene deferral kept),
+    settings applied to rig/light and persisted, Quit via AppExit.
+  - Slot listing now reads only the snapshot header
+    (`snapshot::probe_header`, core subagent) instead of parsing ~67 MB
+    files; the pause list no longer needs a stale cache.
+  - Cinematic backdrop: slow yaw/pitch drift of the camera while the
+    pre-start shell is up (sim paused behind it).
+  - Automation hooks: `CRYOXIDE_FRONTEND_SCRIPT` (comma-separated
+    up/down/left/right/enter/space/escape/tab tokens injected into the
+    frontend) + `CRYOXIDE_FRONTEND_DEBUG=1` (screen transitions,
+    selections, activations, slot probes, settings values, script
+    tokens). Verified headlessly: New Game → Pause → Save slot 1
+    (tick 209) → Load screen → Slot(1) load → Main → Continue → Pause
+    → Quit, exit 0, with no synthetic X11 input. Screenshots verified
+    Main/Settings/Credits/Load/Pause/in-game and a mouse click on a row.
+  - EngineConfig gained window_width/window_height/vsync/shadows
+    (strict parser, subagent); the app's settings file stores the
+    shadow toggle.
+
 - **Batch 1 (parallel subagents + primary integration) 🔄 (2026-12-14)** —
   1. *Destruction propagation chains* (`sim.rs`, subagent): a destroyed
      destructible splashes `overkill + 10` damage to destructible
@@ -832,11 +866,11 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 
 ```text
 cargo test --workspace
-  cryoxide_app:    57 passed  (… + collision-proxy detection/placements, world-geometry proxy update)
+  cryoxide_app:    61 passed  (… + collision-proxy detection/placements, frontend nav/screen-sync/labels/script tests)
   cryoxide_bevy:   3 passed  (FixedUpdate step + PostUpdate projection)
-  cryoxide_core:  423 passed  (… + destruction chains, nav smoothing, anim oracle ×2, audio D1/D2 regression)
+  cryoxide_core:  432 passed  (… + destruction chains, nav smoothing, anim oracle ×2, audio D1/D2 regression, snapshot header probe, window config)
   integration:     8 passed  (minigoal2: determinism, differential, replay, properties, fuzz)
-  total:          491 passed, 0 failed
+  total:          504 passed, 0 failed
 ```
 
 CLI evidence (in `analysis/fixtures/`):

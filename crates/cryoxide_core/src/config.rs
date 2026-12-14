@@ -31,6 +31,14 @@ pub struct EngineConfig {
     /// Maximum ledge height (m) the character controller steps up onto
     /// while grounded. Finite, >= 0.
     pub step_height: f32,
+    /// Window width in pixels. Range: 320..=7680.
+    pub window_width: u32,
+    /// Window height in pixels. Range: 240..=4320.
+    pub window_height: u32,
+    /// Whether vertical synchronization is enabled.
+    pub vsync: bool,
+    /// Whether shadows are enabled.
+    pub shadows: bool,
 }
 
 impl Default for EngineConfig {
@@ -45,6 +53,10 @@ impl Default for EngineConfig {
             jump_velocity: 5.0,
             friction: 0.98,
             step_height: 0.55,
+            window_width: 1280,
+            window_height: 720,
+            vsync: true,
+            shadows: true,
         }
     }
 }
@@ -84,6 +96,10 @@ const KEYS: &[&str] = &[
     "jump_velocity",
     "friction",
     "step_height",
+    "window_width",
+    "window_height",
+    "vsync",
+    "shadows",
 ];
 
 impl EngineConfig {
@@ -132,6 +148,10 @@ impl EngineConfig {
                 "player_accel" => "player_accel",
                 "jump_velocity" => "jump_velocity",
                 "step_height" => "step_height",
+                "window_width" => "window_width",
+                "window_height" => "window_height",
+                "vsync" => "vsync",
+                "shadows" => "shadows",
                 _ => "friction",
             });
 
@@ -187,6 +207,28 @@ impl EngineConfig {
                     if v < 0.0 { return Err(invalid("step_height must be >= 0")); }
                     cfg.step_height = v;
                 }
+                "window_width" => {
+                    let v: u32 = value_str.parse().map_err(|_| invalid("expected unsigned integer"))?;
+                    if !(320..=7680).contains(&v) {
+                        return Err(invalid("window_width must be in 320..=7680"));
+                    }
+                    cfg.window_width = v;
+                }
+                "window_height" => {
+                    let v: u32 = value_str.parse().map_err(|_| invalid("expected unsigned integer"))?;
+                    if !(240..=4320).contains(&v) {
+                        return Err(invalid("window_height must be in 240..=4320"));
+                    }
+                    cfg.window_height = v;
+                }
+                "vsync" => {
+                    cfg.vsync = parse_bool(value_str)
+                        .ok_or_else(|| invalid("expected boolean (true/false/1/0)"))?;
+                }
+                "shadows" => {
+                    cfg.shadows = parse_bool(value_str)
+                        .ok_or_else(|| invalid("expected boolean (true/false/1/0)"))?;
+                }
                 _ => unreachable!(),
             }
         }
@@ -195,7 +237,7 @@ impl EngineConfig {
 
     pub fn to_config_string(&self) -> String {
         format!(
-            "tick_rate_hz = {}\nseed = {}\ngravity = {}\nground_y = {}\nmax_entities = {}\nplayer_accel = {}\njump_velocity = {}\nfriction = {}\nstep_height = {}\n",
+            "tick_rate_hz = {}\nseed = {}\ngravity = {}\nground_y = {}\nmax_entities = {}\nplayer_accel = {}\njump_velocity = {}\nfriction = {}\nstep_height = {}\nwindow_width = {}\nwindow_height = {}\nvsync = {}\nshadows = {}\n",
             self.tick_rate_hz,
             self.seed,
             self.gravity,
@@ -205,7 +247,21 @@ impl EngineConfig {
             self.jump_velocity,
             self.friction,
             self.step_height,
+            self.window_width,
+            self.window_height,
+            self.vsync,
+            self.shadows,
         )
+    }
+}
+
+/// Parses a boolean value. Accepted spellings: `true`/`false`/`1`/`0`;
+/// anything else is invalid.
+fn parse_bool(s: &str) -> Option<bool> {
+    match s {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
     }
 }
 
@@ -228,7 +284,9 @@ mod tests {
     fn parses_all_keys_and_inline_comment() {
         let cfg = EngineConfig::parse(
             "tick_rate_hz = 120 # fast\nseed = 42\ngravity = 3.5\nground_y = -2\n\
-             max_entities = 7\nplayer_accel = 10\njump_velocity = 2.5\nfriction = 0.5\n",
+             max_entities = 7\nplayer_accel = 10\njump_velocity = 2.5\nfriction = 0.5\n\
+             step_height = 0.25\nwindow_width = 1600\nwindow_height = 900\n\
+             vsync = false\nshadows = 0\n",
         )
         .unwrap();
         assert_eq!(cfg.tick_rate_hz, 120);
@@ -239,6 +297,122 @@ mod tests {
         assert_eq!(cfg.player_accel, 10.0);
         assert_eq!(cfg.jump_velocity, 2.5);
         assert_eq!(cfg.friction, 0.5);
+        assert_eq!(cfg.step_height, 0.25);
+        assert_eq!(cfg.window_width, 1600);
+        assert_eq!(cfg.window_height, 900);
+        assert!(!cfg.vsync);
+        assert!(!cfg.shadows);
+    }
+
+    #[test]
+    fn window_presentation_defaults() {
+        let cfg = EngineConfig::default();
+        assert_eq!(cfg.window_width, 1280);
+        assert_eq!(cfg.window_height, 720);
+        assert!(cfg.vsync);
+        assert!(cfg.shadows);
+        assert_eq!(EngineConfig::parse("").unwrap().window_width, 1280);
+        assert_eq!(EngineConfig::parse("").unwrap().window_height, 720);
+        assert!(EngineConfig::parse("").unwrap().vsync);
+        assert!(EngineConfig::parse("").unwrap().shadows);
+    }
+
+    #[test]
+    fn window_size_boundaries() {
+        assert_eq!(EngineConfig::parse("window_width = 320").unwrap().window_width, 320);
+        assert_eq!(EngineConfig::parse("window_width = 7680").unwrap().window_width, 7680);
+        assert!(matches!(
+            EngineConfig::parse("window_width = 319"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            EngineConfig::parse("window_width = 7681"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert_eq!(EngineConfig::parse("window_height = 240").unwrap().window_height, 240);
+        assert_eq!(EngineConfig::parse("window_height = 4320").unwrap().window_height, 4320);
+        assert!(matches!(
+            EngineConfig::parse("window_height = 239"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            EngineConfig::parse("window_height = 4321"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        // Non-integer / negative / overflow values are InvalidValue, never silent.
+        assert!(matches!(
+            EngineConfig::parse("window_width = -1"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            EngineConfig::parse("window_width = 12.5"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            EngineConfig::parse("window_height = -1"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            EngineConfig::parse("window_height = 12.5"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn bool_parsing_variants_and_invalid() {
+        assert!(EngineConfig::parse("vsync = true").unwrap().vsync);
+        assert!(!EngineConfig::parse("vsync = false").unwrap().vsync);
+        assert!(EngineConfig::parse("vsync = 1").unwrap().vsync);
+        assert!(!EngineConfig::parse("vsync = 0").unwrap().vsync);
+        assert!(EngineConfig::parse("shadows = true").unwrap().shadows);
+        assert!(!EngineConfig::parse("shadows = false").unwrap().shadows);
+        assert!(EngineConfig::parse("shadows = 1").unwrap().shadows);
+        assert!(!EngineConfig::parse("shadows = 0").unwrap().shadows);
+        for bad in ["yes", "no", "on", "off", "TRUE", "True", "2", "-1", "tru", "enabled"] {
+            assert!(
+                matches!(
+                    EngineConfig::parse(&format!("vsync = {bad}")),
+                    Err(ConfigError::InvalidValue { .. })
+                ),
+                "vsync = {bad} must be InvalidValue"
+            );
+            assert!(
+                matches!(
+                    EngineConfig::parse(&format!("shadows = {bad}")),
+                    Err(ConfigError::InvalidValue { .. })
+                ),
+                "shadows = {bad} must be InvalidValue"
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_window_presentation_keys_are_rejected() {
+        for text in [
+            "window_width = 800\nwindow_width = 1024",
+            "window_height = 600\nwindow_height = 768",
+            "vsync = true\nvsync = false",
+            "shadows = true\nshadows = 0",
+        ] {
+            assert!(
+                matches!(
+                    EngineConfig::parse(text),
+                    Err(ConfigError::DuplicateKey { .. })
+                ),
+                "{text:?} must be DuplicateKey"
+            );
+        }
+    }
+
+    #[test]
+    fn serialization_emits_window_presentation_keys_in_canonical_order() {
+        assert_eq!(
+            EngineConfig::default().to_config_string(),
+            "tick_rate_hz = 60\nseed = 1592590337\ngravity = 9.81\nground_y = 0\n\
+             max_entities = 1024\nplayer_accel = 30\njump_velocity = 5\nfriction = 0.98\n\
+             step_height = 0.55\nwindow_width = 1280\nwindow_height = 720\nvsync = true\n\
+             shadows = true\n"
+        );
     }
 
     #[test]
@@ -247,8 +421,15 @@ mod tests {
         cfg.gravity = 1.0 / 3.0;
         cfg.friction = 0.1;
         cfg.seed = u64::MAX;
+        cfg.window_width = 1920;
+        cfg.window_height = 1080;
+        cfg.vsync = false;
+        cfg.shadows = false;
         let text = cfg.to_config_string();
         assert_eq!(EngineConfig::parse(&text).unwrap(), cfg);
+        // Defaults (window/presentation included) also round-trip.
+        let cfg = EngineConfig::default();
+        assert_eq!(EngineConfig::parse(&cfg.to_config_string()).unwrap(), cfg);
     }
 
     #[test]

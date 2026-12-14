@@ -3,6 +3,25 @@
 All notable changes to CryOxide. Format: brief entries with the
 verification evidence that backs them (see `VERIFICATION.md`).
 
+## Unreleased — frontend milestone (2026-12-14)
+
+- Structured military sci-fi frontend shell in Bevy UI over the live
+  3D scene: Main/Pause/Load/Settings/Credits screens, Loading progress
+  percentage, mouse+keyboard navigation (arrows/Enter/Esc/Tab, hover,
+  click), fade/pulse presentation, and cinematic camera drift.
+- Functional actions wired to real systems: New Game (scene restart
+  with default carry), Continue (latest slot), Save Checkpoint, slot
+  Load with cross-scene deferral, Settings (FOV/sens/volume/shadow
+  toggle applied + persisted), Quit to Menu, Quit (AppExit).
+- Slot listing uses the new header-only `snapshot::probe_header`
+  (never reads whole 67 MB snapshots); `EngineConfig` gained
+  window_width/window_height/vsync/shadows.
+- Automation for verification without desktop input:
+  `CRYOXIDE_FRONTEND_SCRIPT` (scripted menu tokens) and
+  `CRYOXIDE_FRONTEND_DEBUG=1` (state/action logging). Full
+  save/load/continue/quit walk verified from the log, exit 0.
+- Fixed: after loading a slot the remembered screen stayed on Load.
+
 ## Unreleased — batch 1 (2026-12-14)
 
 - Destruction propagation chains in `sim.rs` (BFS splash,

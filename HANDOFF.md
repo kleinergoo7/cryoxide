@@ -6,7 +6,12 @@ session start (see `AGENTS.md`).
 ## Where things stand
 
 - Workspace lives in `cryoxide/` (4 crates). Everything builds and
-  `cargo test --workspace` passes (491 tests). Batch 1 landed
+  `cargo test --workspace` passes (504 tests). Frontend milestone
+  landed 2026-12-14: structured military sci-fi shell (Main/Pause/
+  Load/Settings/Credits over the live 3D scene, mouse+keyboard nav,
+  header-probe slot listing) with headless scripted-input verification
+  (`CRYOXIDE_FRONTEND_SCRIPT` + `CRYOXIDE_FRONTEND_DEBUG`, no X11
+  injection). Batch 1 landed
   2026-12-14 (destruction chains, nav smoothing + regenerated AI
   oracle, independent animation oracle, audio D1/D2/D5 fixes,
   shadow-caster exclusion, Helena enemy skinning, collision-proxy

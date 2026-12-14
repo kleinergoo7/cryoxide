@@ -16,7 +16,35 @@ integration:     8 passed (tests/minigoal2.rs)
 total:          453 passed, 0 failed   (exit 0)
 ```
 
-## Batch 1 verification (2026-12-14, latest)
+## Frontend milestone verification (2026-12-14, latest)
+
+- **Full suite:** `cargo test --workspace` → app 61, bevy 3, core 432,
+  integration 8 = **504 passed, 0 failed**.
+- **Headless scripted walk (no synthetic input):** run with
+  `CRYOXIDE_FRONTEND_DEBUG=1 CRYOXIDE_FRONTEND_SCRIPT="enter,tab,down,
+  enter,down,enter,enter,tab,down,down,down,down,enter,down,enter,tab,
+  down,down,down,down,down,enter"`. Log evidence (exit 0):
+  `Loading -> Main`, `activate NewGame`, `Main -> Pause`, `activate
+  SaveCheckpoint` → `saved slot 1 (tick 209) [ok]`, `slots: 1 populated
+  ... continue=Some(1)`, `activate LoadGame` → `Pause -> Load`, `activate
+  Slot(1)` → `loaded slot 1 (tick 209)` → `Load -> Main`, `Main ->
+  Pause`, `activate QuitToMenu` → `Pause -> Main`, `activate
+  ContinueGame` → `loaded slot 1 (tick 209)`, `Main -> Pause`, `activate
+  Quit` → `quit from frontend`. No xdotool/keyboard injection is used;
+  the scripted tokens are merged with real input inside the app.
+- **Screenshot checks (focus-guarded automation):** Main menu (title
+  block, rows), Settings (FOV/sens/volume/shadows/Back rows with
+  values), Credits, Load, in-game after New Game, Pause menu; and a
+  **mouse click** on the SETTINGS row opened the Settings screen.
+- **Settings persistence:** adjusting FOV in the Settings screen wrote
+  `config/settings.cfg` (`fov_deg = 80`, `shadows = true`); restored
+  after the test.
+- **UX gap found and fixed by the walk:** after loading a slot the
+  remembered screen stayed `Load`, so the next Tab reopened the slot
+  list instead of Pause; successful loads now return the shell to
+  Main.
+
+## Batch 1 verification (2026-12-14)
 
 - **Full suite:** `cargo test --workspace` → app 57, bevy 3, core 423,
   integration 8 = **491 passed, 0 failed**. (One app test updated:
