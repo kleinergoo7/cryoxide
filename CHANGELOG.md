@@ -3,6 +3,28 @@
 All notable changes to CryOxide. Format: brief entries with the
 verification evidence that backs them (see `VERIFICATION.md`).
 
+## Unreleased — batch 1 (2026-12-14)
+
+- Destruction propagation chains in `sim.rs` (BFS splash,
+  overkill+10 within 4.0 m, 6 targeted tests).
+- A* path smoothing (LOS string pulling) + AI Python oracle
+  regenerated with smoothing; exact-equality differential restored.
+- Independent animation oracle (`tools/anim_oracle.py`, 401 records)
+  with Rust differentials in `cgf.rs`/`anim.rs`; animation-data
+  independent, fidelity snapshot #115 (independent 35.2%).
+- Audio audit fixes D1/D2/D5: single attenuation owner
+  (`SpatialScale` 0.1 + core `base_volume`), target-resolved
+  `ProjectileHit`, audio cursor resync on load/transition.
+- Performance: `NotShadowCaster` on vegetation/clouds/decals/strips,
+  reduced default vegetation caps, `CRYOXIDE_VSYNC` env; spawn FPS
+  ~33 → 71.9 (vsync-capped). FPS log adds eye/yaw/pitch.
+- Island patrol enemies skinned with the full-body Helena rig
+  (idle/walk/run blends); collision-proxy brush solids (103/103)
+  no longer rendered (colliders kept). Spawn-view occlusion by
+  spawn-local geometry diagnosed (eye/yaw/pitch correct) and
+  recorded in KNOWN_ISSUES — fix is batch 2's first item.
+- 491 workspace tests green (app 57, bevy 3, core 423, integration 8).
+
 ## Unreleased — foundation + playable prototype (2026-12-13)
 
 - Real assets in the app: island heightmap terrain (sampled

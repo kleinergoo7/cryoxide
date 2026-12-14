@@ -464,4 +464,110 @@ mod tests {
         };
         assert_eq!(run(), run());
     }
+
+    #[test]
+    fn anim_oracle_fixture_matches() {
+        // Independent differential: tools/anim_oracle.py
+        // reimplements these APIs in float64 from the spec.
+        // Regenerate with `python3 tools/anim_oracle.py`.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../analysis/fixtures/anim_oracle.txt");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("anim fixture {}: {e}", path.display()));
+        let fv = |t: &[&str]| -> Vec<f32> { t.iter().map(|x| x.parse().unwrap()).collect() };
+        let close = |got: f32, want: f32, tol: f32, ctx: &str| {
+            assert!((got - want).abs() <= tol, "{ctx}: {got} vs {want}");
+        };
+        let mut checked = 0usize;
+        let mut anim = ProceduralAnim::new(AnimConfig::default());
+        for line in text.lines() {
+            let t: Vec<&str> = line.split_whitespace().collect();
+            if t.is_empty() || t[0].starts_with('#') {
+                continue;
+            }
+            match t[0] {
+                "clipblend" => {
+                    let state = match t[2] {
+                        "idle" => AnimState::Idle,
+                        "walk" => AnimState::Walk,
+                        "run" => AnimState::Run,
+                        "airborne" => AnimState::Airborne,
+                        other => panic!("clipblend state {other}"),
+                    };
+                    let speed: f32 = t[3].parse().unwrap();
+                    let want = fv(&t[4..7]);
+                    let got = clip_blend_weights(state, speed);
+                    for k in 0..3 {
+                        close(got[k], want[k], 1e-6, t[1]);
+                    }
+                    close(got.iter().sum(), 1.0, 1e-6, "clipblend sum");
+                    checked += 1;
+                }
+                "animstate" => {
+                    let speed: f32 = t[2].parse().unwrap();
+                    let got = anim_state_for(speed, t[3] == "1");
+                    let want = match t[4] {
+                        "idle" => AnimState::Idle,
+                        "walk" => AnimState::Walk,
+                        "run" => AnimState::Run,
+                        "airborne" => AnimState::Airborne,
+                        other => panic!("animstate want {other}"),
+                    };
+                    assert_eq!(got, want, "animstate {}", t[1]);
+                    checked += 1;
+                }
+                "blendpose" => {
+                    // blendpose <name> <w> <na> <a:3*na> <nb> <b:3*nb> <exp:3*min>
+                    let w: f32 = t[2].parse().unwrap();
+                    let na: usize = t[3].parse().unwrap();
+                    let a_flat = fv(&t[4..4 + 3 * na]);
+                    let nb_idx = 4 + 3 * na;
+                    let nb: usize = t[nb_idx].parse().unwrap();
+                    let b_flat = fv(&t[nb_idx + 1..nb_idx + 1 + 3 * nb]);
+                    let exp_flat = fv(&t[nb_idx + 1 + 3 * nb..]);
+                    let pts = |f: &[f32]| -> Vec<[f32; 3]> {
+                        f.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()
+                    };
+                    let got = blend_pose_positions(&pts(&a_flat), &pts(&b_flat), w);
+                    let want = pts(&exp_flat);
+                    assert_eq!(got.len(), want.len(), "blendpose {} len", t[1]);
+                    for (g, wp) in got.iter().zip(want.iter()) {
+                        for k in 0..3 {
+                            close(g[k], wp[k], 2e-6, t[1]);
+                        }
+                    }
+                    checked += 1;
+                }
+                "procconfig" => {
+                    let want = fv(&t[1..6]);
+                    let d = AnimConfig::default();
+                    close(d.stride_length, want[0], 0.0, "procconfig stride");
+                    close(d.blend_rate, want[1], 0.0, "procconfig blend_rate");
+                    close(d.reference_speed, want[2], 0.0, "procconfig ref_speed");
+                    close(d.bob_amplitude, want[3], 0.0, "procconfig bob");
+                    close(d.lean_max, want[4], 0.0, "procconfig lean");
+                    checked += 1;
+                }
+                "procin" => {
+                    let v = fv(&t[2..]);
+                    anim.step(v[0], v[1], t[4] == "1");
+                }
+                "procout" => {
+                    // procout <i> <phase> <blend> <swing> <bob> <lean>
+                    // Tolerances per oracle header (f32 phase error,
+                    // incl. the dt=10 step).
+                    let v = fv(&t[2..7]);
+                    close(anim.phase, v[0], 1e-4, "procout phase");
+                    close(anim.blend, v[1], 1e-5, "procout blend");
+                    let s = anim.sample();
+                    close(s.swing, v[2], 1e-4, "procout swing");
+                    close(s.bob, v[3], 5e-5, "procout bob");
+                    close(s.lean, v[4], 1e-5, "procout lean");
+                    checked += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(checked > 120, "oracle records checked: {checked}");
+    }
 }

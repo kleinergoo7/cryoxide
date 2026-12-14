@@ -61,6 +61,8 @@ CLASS_OVERRIDES = {
     ("environment", "destructible colliders + debris"): "INDEPENDENT_RUNTIME",
     ("environment", "water buoyancy"): "INDEPENDENT_RUNTIME",
     ("environment", "vegetation trampling"): "INDEPENDENT_RUNTIME",
+    ("animation-data", "CAF rotation/translation sampling"): "INDEPENDENT_RUNTIME",
+    ("animation-data", "CHR skeleton + rest matrices + FK locals"): "INDEPENDENT_RUNTIME",
     ("terrain-heightmap", "afterB quadtree nodes + height_at (island/core)"): "INDEPENDENT_RUNTIME",
     ("terrain-heightmap", "fleet afterB node walk"): "INDEPENDENT_RUNTIME",
 }
@@ -127,7 +129,7 @@ SUBSYSTEMS = [
         ("destructible colliders + debris", "tested", "independent Python oracle (tools/environment_oracle.py): damage sequence + index-derived debris spawn + 400-tick debris trajectories match"),
         ("water buoyancy", "tested", "same Python oracle: sink/drag/clamp/swim-up trajectory matches over 600 ticks"),
         ("vegetation trampling", "tested", "same Python oracle: entity trample rates/boundaries/destruction match over 300 ticks (vehicle trample unit-tested)"),
-        ("destruction propagation chains", "missing", "not implemented"),
+        ("destruction propagation chains", "tested", "BFS splash chains in sim.rs (overkill+10 damage, 4.0 m centre radius, indestructible immune, pre-removal indices); 6 targeted tests incl. simultaneous-impact remapping"),
     ]),
     ("terrain-heightmap", 8, [
         ("text heightfield format + bilinear sampling", "tested", "terrain tests"),
@@ -153,8 +155,8 @@ SUBSYSTEMS = [
     ]),
     ("animation-data", 8, [
         ("new-gen CAF tracks (35,061-track length equation)", "verified", "Animations.pak census"),
-        ("CAF rotation/translation sampling", "tested", "synthetic slerp/lerp values + inter-key continuity (no external oracle for interpolation itself)"),
-        ("CHR skeleton + rest matrices + FK locals", "verified", "573-file stride identities"),
+        ("CAF rotation/translation sampling", "verified", "independent float64 Python oracle (tools/anim_oracle.py, 401 records: slerp/lerp/multi-key/clamps/None cases matched to 2e-6 in Rust test)"),
+        ("CHR skeleton + rest matrices + FK locals", "verified", "573-file stride identities; rest locals + FK globals + end-effector quats matched vs independent anim oracle (expectlocal/expectglobal, 5e-6)"),
         ("old-gen CAF container (71 files, 1552 tracks)", "verified", "fleet walk exact, 1546 CRC-joined"),
         ("old-CAF translation semantics (cm, absolute-local)", "verified", "chicken Spine1 to 0.4mm vs rest locals"),
         ("old-CAF euler rotation convention", "inferred", "72-variant probe, thin jerkiness margin"),
@@ -169,7 +171,7 @@ SUBSYSTEMS = [
         ("MP2 synthesis filterbank", "verified", "bit-exact vs natively executed FMOD synth (RMS 0.03 LSB); formula from disassembly"),
         ("Ogg container + Vorbis ID/setup headers", "verified", "CRC-validated pages + full setup parse (44 codebooks Kraft-complete, 2 floors/residues/mappings/modes) vs independent Python oracle; MDCT/residue decode covered by the Vorbis item"),
         ("Vorbis audio decode", "verified", "PCM matches the GStreamer reference decoder at lag 0 (stream-start priming discarded; cos=1.00000, gain=1.0000, max_diff 1.4e-7 across short/long/hybrid blocks); silence matches by granule length + RMS"),
-        ("app spatial cue playback", "tested", "spawns per cue; audibility unverified headlessly"),
+        ("app spatial cue playback", "tested", "spawns per cue; single attenuation owner (core base_volume + rodio SpatialScale 0.1, no double falloff), ProjectileHit resolved via target entity, audio cursor resynced on load/transition (audit D1/D2/D5 regression tests); audibility unverified headlessly"),
         ("Vorbis playback integration", "tested", "Music.pak Ogg -> verified core decoder -> custom Bevy Decodable source; 5,568 frames @ 44.1 kHz spawned; audibility unverified"),
     ]),
     ("legacy-assets", 12, [

@@ -32,8 +32,13 @@ pub enum CueKind {
 pub struct AudioCue {
     pub kind: CueKind,
     pub position: Vec3,
-    /// Post-attenuation volume in [0, 1].
+    /// Post-attenuation volume in [0, 1] (core linear curve;
+    /// used for culling/debug — spatial backends must NOT stack
+    /// their own distance attenuation on top of this).
     pub volume: f32,
+    /// Pre-attenuation base volume in [0, 1]: the level a spatial
+    /// backend should start from (it owns distance falloff).
+    pub base_volume: f32,
     /// Stereo pan in [-1, 1] (negative = left of listener facing).
     pub pan: f32,
 }
@@ -83,6 +88,7 @@ fn make_cue(
         kind,
         position,
         volume: base_volume * attenuation(dist, max_dist),
+        base_volume,
         pan: pan_for(listener_pos, listener_forward, position),
     }
 }
@@ -99,6 +105,22 @@ pub fn cue_for_event(
     listener_forward: Vec3,
     max_dist: f32,
 ) -> Option<AudioCue> {
+    // ProjectileHit: resolve via the TARGET entity. The sim
+    // removes the hitting body before emitting this event, and
+    // body ids share a counter range with entity ids — going
+    // through event.entity (the body id) either finds nothing or
+    // the wrong entity at full volume (audit D2).
+    if let EventKind::ProjectileHit { target } = event.kind {
+        let position = entity_eye(entities, target)?;
+        return Some(make_cue(
+            CueKind::Explosion,
+            1.0,
+            position,
+            listener_pos,
+            listener_forward,
+            max_dist,
+        ));
+    }
     let (kind, base, entity_id) = match &event.kind {
         EventKind::Damaged { .. } => (CueKind::Thud, 0.7, event.entity),
         EventKind::Died => (CueKind::Died, 1.0, event.entity),
@@ -109,7 +131,6 @@ pub fn cue_for_event(
         EventKind::AbilityUsed { .. } => (CueKind::Ability, 0.8, event.entity),
         EventKind::VehicleEntered { .. } => (CueKind::VehicleEnter, 0.7, event.entity),
         EventKind::VehicleExited { .. } => (CueKind::VehicleExit, 0.7, event.entity),
-        EventKind::ProjectileHit { .. } => (CueKind::Explosion, 1.0, event.entity),
         _ => return None,
     };
     let position = entity_eye(entities, entity_id).or_else(|| {
@@ -176,10 +197,15 @@ mod tests {
         let cue = cue_for_event(&died, &ents, &[], listener, fwd, 20.0).unwrap();
         assert_eq!(cue.kind, CueKind::Died);
         assert!((cue.volume - 0.8).abs() < 1e-5);
-        // Explosion resolves via the target entity of ProjectileHit.
+        // Explosion resolves via the TARGET entity eye (the
+        // hitting body is already removed when the event fires,
+        // and body/entity ids collide — regression for audit D2).
         let hit = Event { tick: 3, entity: 99, kind: EventKind::ProjectileHit { target: 2 } };
-        let cue = cue_for_event(&hit, &ents, &[], listener, fwd, 20.0);
-        assert!(cue.is_none(), "body id 99 unresolved without bodies");
+        let cue = cue_for_event(&hit, &ents, &[], listener, fwd, 20.0).unwrap();
+        assert_eq!(cue.kind, CueKind::Explosion);
+        assert_eq!(cue.position.x, 4.0, "target entity eye, not body 99");
+        assert!((cue.volume - 0.8).abs() < 1e-5, "vol={}", cue.volume);
+        assert_eq!(cue.base_volume, 1.0);
         let _ = listener_e;
     }
 

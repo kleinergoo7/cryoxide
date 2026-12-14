@@ -8,9 +8,9 @@
 
 Percentages derive from per-item evidence levels (missing<inferred<implemented<tested<verified); fidelity = verified/total per subsystem, weighted overall. Unknown/untested behavior is never counted as matched. Approved Linux/x86-64/Vulkan divergences are listed separately and do not reduce scores. criteria_version 2 adds evidence classes: independent_pct counts only items whose evidence class is INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and RECONSTRUCTED_PARITY are reported separately and never counted as independent.
 
-- **Overall completeness (implemented+): 91.6%**
-- **Overall fidelity (verified level, any evidence): 30.1%**
-- **Overall independent verification: 33.5%**
+- **Overall completeness (implemented+): 92.6%**
+- **Overall fidelity (verified level, any evidence): 30.9%**
+- **Overall independent verification: 35.2%**
 - **Test coverage (measured):** core 91.57% lines, workspace 87.85% (`cargo llvm-cov --workspace --summary-only`)
 - **Mutation score:** not yet measured (null — never counted as matched)
 - **Verified quirks documented:** 16 (Q-BAI-1, Q-BAI-2, Q-CAF-1, Q-CGF-1, Q-CGF-2, Q-CGF-3, Q-CGF-4, Q-CPU-1, Q-CPU-2, Q-CPU-3, Q-CPU-4, Q-DDS-1, Q-DDS-2, Q-HM-1, Q-SWAP-1, Q-SWAP-2)
@@ -26,10 +26,10 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 | combat-interaction | 8 | 4 | 100.0% | 100.0% | 0.0% | 25.0% | none major |
 | ai-navigation | 8 | 6 | 83.3% | 83.3% | 33.3% | 33.3% | .bai hide/net/verts |
 | vehicles | 5 | 4 | 75.0% | 75.0% | 0.0% | 50.0% | full 3D orientation |
-| environment | 5 | 4 | 75.0% | 75.0% | 0.0% | 75.0% | destruction propagation |
+| environment | 5 | 4 | 100.0% | 100.0% | 0.0% | 75.0% | destruction propagation |
 | terrain-heightmap | 8 | 8 | 75.0% | 75.0% | 37.5% | 25.0% | tail semantics, footer floats |
 | rendering-presentation | 10 | 10 | 100.0% | 100.0% | 10.0% | 10.0% | CGF material params |
-| animation-data | 8 | 8 | 75.0% | 75.0% | 50.0% | 0.0% | euler convention, morph chunks |
+| animation-data | 8 | 8 | 75.0% | 75.0% | 62.5% | 25.0% | euler convention, morph chunks |
 | audio | 8 | 9 | 100.0% | 100.0% | 77.8% | 44.4% | Vorbis decode, audibility |
 | legacy-assets | 12 | 11 | 100.0% | 100.0% | 72.7% | 18.2% | 0x18 other-class internals |
 | decompilation-targets | 6 | 5 | 80.0% | 80.0% | 40.0% | 20.0% | generic pseudo-C equivalence |
@@ -133,6 +133,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 - 2026-12-14: completeness 90.7%, fidelity 30.1%
 - 2026-12-14: completeness 90.7%, fidelity 30.1%
 - 2026-12-14: completeness 90.7%, fidelity 30.1%
+- 2026-12-14: completeness 91.6%, fidelity 30.1%
 - 2026-12-14: completeness 91.6%, fidelity 30.1%
 - 2026-12-14: completeness 91.6%, fidelity 30.1%
 - 2026-12-14: completeness 91.6%, fidelity 30.1%

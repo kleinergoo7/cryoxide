@@ -16,7 +16,56 @@ integration:     8 passed (tests/minigoal2.rs)
 total:          453 passed, 0 failed   (exit 0)
 ```
 
-## Heightmap vegetation-tail probe + audio/interactive verification (2026-12-14, latest)
+## Batch 1 verification (2026-12-14, latest)
+
+- **Full suite:** `cargo test --workspace` → app 57, bevy 3, core 423,
+  integration 8 = **491 passed, 0 failed**. (One app test updated:
+  all 103 island solids are collision proxies, so the brush mesh is
+  empty by design — see below.)
+- **Animation oracle differential (new):** `tools/anim_oracle.py`
+  (float64, first-principles) vs `cgf.rs CafTrack::rotation_at/
+  translation_at`, `rest_local_matrices`, `evaluate_pose`,
+  `OldCafTrack::sample_at`, `evaluate_pose_old_caf`, and `anim.rs`
+  stateless/procedural APIs — 401 fixture records, tolerances per
+  oracle header (quats 2e-6, FK 5e-6, proc phase 1e-4). Two failures
+  during integration were test-parser bugs (tracksample flags,
+  otrack grouping), fixed in the Rust test, engine untouched.
+- **AI oracle regenerated:** Python oracle now implements LOS
+  string-pulling; exact waypoint equality restored (52 queries).
+  Smoothing unit tests: straight 9→1, detour 27→3, no wall cutting.
+- **Destruction chains:** 6 targeted sim tests (A→B→C→D chain, exact
+  splash amount/radius boundary, indestructible immunity/no
+  conduction, BFS event order, multi-neighbour stacking,
+  simultaneous-impact remapping after chain removals).
+- **Audio audit D1/D2/D5:** regression tests in `audio.rs`
+  (ProjectileHit → target eye at correct volume; base_volume field).
+  Runtime (debug log): `audio cue Land vol 0.58 pan 0.00 tick 21`
+  (player) + enemy Land cues pan ±0.96 — spatial cues fire with the
+  new single-owner attenuation. Human audibility still unverified.
+- **Performance (release, RX 580, spawn):** shadows-on defaults
+  (caps 300/type, 2000 cover, NotShadowCaster on veg/clouds/decals/
+  strips) → 71.9 fps lines (144 frames/2.00 s exact-repeat = vsync
+  cap suspected; `CRYOXIDE_VSYNC=0` available). Earlier baselines:
+  ~33 fps full caps shadows-on, ~45 capped, ~181 shadows-off+vsync-off.
+  Retail same-scene baseline: 109.7 fps (DEBUG save, 1080p HighSpec).
+- **Spawn-view diagnostic:** FPS log now prints eye/yaw/pitch.
+  Measured at spawn: eye=(1451.7, 105.0, −2104.6), yaw=−0.04 rad
+  (downhill +Y CE verified against the heightfield: +Y CE drops
+  102.9→100.7 within 8 m; −Y CE rises to 118.7), pitch=0. The spawn
+  screenshot is nevertheless dominated by grey geometry metres
+  ahead. Brushes were exonerated by experiment: all 103 solids are
+  `collision_proxy_nomaterialset` and are now skipped visually
+  (`skipped 103 collision-proxy brushes` logged; colliders kept) —
+  the grey fill is unchanged, so the occluder is other spawn-local
+  geometry (typed vegetation ~6 m from spawn is the prime suspect).
+  Recorded in KNOWN_ISSUES; not a regression (pixel-identical view
+  before/after this batch's changes).
+- **Enemy skinning:** Helena full-body (4516 verts) skinned per
+  patrol agent with idle/walk/run blends; spawned at
+  (1459.7, 104.0, −2102.6) / (1443.7, 103.2, −2102.6). Visual
+  confirmation blocked by the spawn-occlusion issue above.
+
+## Heightmap vegetation-tail probe + audio/interactive verification (2026-12-14)
 
 **Vegetation tail (measured, decode NOT completed):** after the
 21,845-node height walk ends at offset 8043446 (0 resyncs), a

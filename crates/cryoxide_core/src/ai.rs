@@ -12,8 +12,10 @@
 //!   (path to last seen position).
 //! - Navigation: uniform grid built from static colliders
 //!   (`NavGrid::build`), 4-neighbour A* with deterministic
-//!   tie-breaking. Provisional: grid is against the ground plane
-//!   (ramp footprints block; terrain height is not baked in).
+//!   tie-breaking, then greedy line-of-sight waypoint smoothing
+//!   (string pulling) that only removes waypoints. Provisional:
+//!   grid is against the ground plane (ramp footprints block;
+//!   terrain height is not baked in).
 
 use crate::combat::raycast;
 use crate::math::Vec3;
@@ -284,11 +286,75 @@ impl NavGrid {
         self.blocked[(iz * self.width + ix) as usize]
     }
 
-    /// 4-neighbour A* from `start` to `goal` (world XZ; y ignored).
-    /// Returns waypoints after the start cell, with the final point
-    /// replaced by the exact goal position. `None` when start/goal
-    /// is out of bounds, in a blocked cell, or unreachable.
-    /// Tie-breaking is deterministic: `(f, h, cell_index)`.
+    /// Straight XZ segment visibility: sample every
+    /// `cell_size * 0.25` along `from -> to` (both endpoints
+    /// included); clear iff every sampled point lies in an
+    /// in-bounds, unblocked cell. Conservative: any doubt
+    /// (non-finite geometry, out-of-bounds or blocked sample)
+    /// returns `false`.
+    fn has_clear_line_of_sight(&self, from: Vec3, to: Vec3) -> bool {
+        let dx = to.x - from.x;
+        let dz = to.z - from.z;
+        let dist = (dx * dx + dz * dz).sqrt();
+        if !dist.is_finite() || !(self.cell_size > 0.0 && self.cell_size.is_finite()) {
+            return false;
+        }
+        if dist == 0.0 {
+            return self
+                .world_to_cell(from.x, from.z)
+                .is_some_and(|(cx, cz)| !self.is_blocked(cx, cz));
+        }
+        let step = self.cell_size * 0.25;
+        let steps = (dist / step).ceil();
+        if !steps.is_finite() || steps > u32::MAX as f32 {
+            return false;
+        }
+        let steps = steps as u32;
+        for i in 0..=steps {
+            let d = (i as f32 * step).min(dist);
+            let frac = d / dist;
+            let (x, z) = (from.x + dx * frac, from.z + dz * frac);
+            match self.world_to_cell(x, z) {
+                Some((cx, cz)) if !self.is_blocked(cx, cz) => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// Greedy string pulling over A* waypoints: from the current
+    /// point (`start`, then each kept waypoint) keep the farthest
+    /// subsequent waypoint with clear line of sight, then repeat
+    /// from it. Only removes waypoints, never adds any; if no
+    /// subsequent waypoint is visible, keep the next one.
+    fn smooth_path(&self, start: Vec3, points: Vec<Vec3>) -> Vec<Vec3> {
+        if points.len() <= 1 {
+            return points;
+        }
+        let mut smoothed = Vec::with_capacity(points.len());
+        let mut anchor = start;
+        let mut i = 0;
+        while i < points.len() {
+            let mut farthest = i;
+            for j in (i..points.len()).rev() {
+                if self.has_clear_line_of_sight(anchor, points[j]) {
+                    farthest = j;
+                    break;
+                }
+            }
+            smoothed.push(points[farthest]);
+            anchor = points[farthest];
+            i = farthest + 1;
+        }
+        smoothed
+    }
+
+    /// 4-neighbour A* from `start` to `goal` (world XZ; y ignored),
+    /// followed by greedy line-of-sight smoothing (see
+    /// `smooth_path`). Returns waypoints after the start cell, with
+    /// the final point replaced by the exact goal position. `None`
+    /// when start/goal is out of bounds, in a blocked cell, or
+    /// unreachable. Tie-breaking is deterministic: `(f, h, cell_index)`.
     pub fn find_path(&self, start: Vec3, goal: Vec3) -> Option<Vec<Vec3>> {
         let (sx, sz) = self.world_to_cell(start.x, start.z)?;
         let (gx, gz) = self.world_to_cell(goal.x, goal.z)?;
@@ -362,7 +428,7 @@ impl NavGrid {
         } else {
             points.push(Vec3::new(goal.x, 0.0, goal.z));
         }
-        Some(points)
+        Some(self.smooth_path(start, points))
     }
 }
 
@@ -375,11 +441,39 @@ mod tests {
         NavGrid::build(0.0, 0.0, 1.0, 10, 10, &[], 0.4, 0.0, 1.8).unwrap()
     }
 
+    /// Independent segment check (mirrors the documented sampling):
+    /// every sample at `cell_size * 0.25` steps must lie in a free cell.
+    fn assert_segment_stays_in_free_cells(grid: &NavGrid, from: Vec3, to: Vec3) {
+        let dx = to.x - from.x;
+        let dz = to.z - from.z;
+        let dist = (dx * dx + dz * dz).sqrt();
+        let step = grid.cell_size * 0.25;
+        let steps = if dist == 0.0 { 0 } else { (dist / step).ceil() as u32 };
+        for i in 0..=steps {
+            let d = (i as f32 * step).min(dist);
+            let frac = if dist == 0.0 { 0.0 } else { d / dist };
+            let (x, z) = (from.x + dx * frac, from.z + dz * frac);
+            let (cx, cz) = grid
+                .world_to_cell(x, z)
+                .unwrap_or_else(|| panic!("sample ({x}, {z}) on {from:?}->{to:?} out of bounds"));
+            assert!(!grid.is_blocked(cx, cz), "sample ({x}, {z}) on {from:?}->{to:?} in blocked cell ({cx}, {cz})");
+        }
+    }
+
+    fn assert_path_stays_in_free_cells(grid: &NavGrid, start: Vec3, path: &[Vec3]) {
+        let mut prev = start;
+        for p in path {
+            assert_segment_stays_in_free_cells(grid, prev, *p);
+            prev = *p;
+        }
+    }
+
     #[test]
     fn ai_matches_python_oracle() {
         // Independent differential: tools/ai_oracle.py
         // reimplements NavGrid::build, 4-neighbour A* with
-        // (f,h,idx) tie-breaking, and perceive() from spec.
+        // (f,h,idx) tie-breaking, LOS string-pulling, and
+        // perceive() from spec; paths match exactly.
         // Regenerate with `python3 tools/ai_oracle.py`.
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../analysis/fixtures/ai_oracle.txt");
@@ -450,6 +544,11 @@ mod tests {
                             })
                             .collect();
                         let got = got.unwrap_or_else(|| panic!("query {queries}: oracle path, rust none"));
+                        // Exact equality: the Python oracle now
+                        // reimplements the LOS string-pulling too
+                        // (tools/ai_oracle.py smooth_path), so the
+                        // smoothed paths must match waypoint-for-
+                        // waypoint.
                         assert_eq!(got.len(), want.len(), "query {queries} path len");
                         for (g, w) in got.iter().zip(&want) {
                             assert!(
@@ -541,15 +640,26 @@ mod tests {
     fn astar_straight_and_detour_paths() {
         let grid = flat_grid();
         let path = grid.find_path(Vec3::new(0.5, 0.0, 0.5), Vec3::new(9.5, 0.0, 0.5)).unwrap();
-        assert_eq!(path.len(), 9);
-        assert_eq!(path[0], Vec3::new(1.5, 0.0, 0.5));
-        assert_eq!(*path.last().unwrap(), Vec3::new(9.5, 0.0, 0.5));
+        // Pre-smoothing A* returned the 9 cell centres along the row.
+        // Greedy farthest-visible smoothing keeps only the exact goal:
+        // the whole straight run is visible from the start.
+        assert_eq!(path, vec![Vec3::new(9.5, 0.0, 0.5)]);
         // Wall with a gap at iz=9 (z 9..10 cell row is open between zones):
         // full-height wall at ix=5, z 0..9, leaving the top row open.
         let wall = [StaticCollider::Box(Aabb::new(Vec3::new(5.0, 0.0, 0.0), Vec3::new(6.0, 2.0, 9.0)))];
         let grid = NavGrid::build(0.0, 0.0, 1.0, 10, 10, &wall, 0.0, 0.0, 1.8).unwrap();
         let path = grid.find_path(Vec3::new(0.5, 0.0, 0.5), Vec3::new(9.5, 0.0, 0.5)).unwrap();
         // Must route through the gap row iz=9 and reach the goal.
+        // Pre-smoothing A* path: 27 waypoints (up to row 9, across,
+        // back down). Smoothing collapses it to the 3 waypoints below.
+        assert_eq!(
+            path,
+            vec![
+                Vec3::new(4.5, 0.0, 9.5),
+                Vec3::new(6.5, 0.0, 9.5),
+                Vec3::new(9.5, 0.0, 0.5),
+            ]
+        );
         assert!(path.iter().any(|p| p.z > 8.5), "path must detour: {path:?}");
         assert_eq!(*path.last().unwrap(), Vec3::new(9.5, 0.0, 0.5));
         // Every waypoint sits in a free cell.
@@ -557,6 +667,54 @@ mod tests {
             let (cx, cz) = grid.world_to_cell(p.x, p.z).unwrap();
             assert!(!grid.is_blocked(cx, cz));
         }
+    }
+
+    #[test]
+    fn astar_diagonal_shortcut_on_flat_grid() {
+        let grid = flat_grid();
+        let start = Vec3::new(0.5, 0.0, 0.5);
+        let goal = Vec3::new(9.5, 0.0, 9.5);
+        let path = grid.find_path(start, goal).unwrap();
+        // Unsmoothed Manhattan path has 18 waypoints; the diagonal
+        // is clear on a flat grid, so it collapses to the goal alone.
+        assert_eq!(path, vec![goal]);
+        assert_path_stays_in_free_cells(&grid, start, &path);
+    }
+
+    #[test]
+    fn astar_smoothing_does_not_cut_through_wall() {
+        // Blocked column ix=5 for iz=0..=8; gap only at iz=9.
+        let mut blocked = vec![false; 100];
+        for iz in 0..=8 {
+            blocked[iz * 10 + 5] = true;
+        }
+        let grid = NavGrid { origin_x: 0.0, origin_z: 0.0, cell_size: 1.0, width: 10, depth: 10, blocked };
+        let start = Vec3::new(0.5, 0.0, 0.5);
+        let goal = Vec3::new(9.5, 0.0, 0.5);
+        let path = grid.find_path(start, goal).unwrap();
+        // Still detours through the gap row and reaches the exact goal;
+        // no kept segment may cross the blocked column. Pre-smoothing
+        // shortest path here has 27 waypoints; smoothed path has 3.
+        assert_eq!(path.len(), 3, "smoothed path through gap: {path:?}");
+        assert!(path.iter().any(|p| p.z > 8.5), "path must detour through gap: {path:?}");
+        assert_eq!(*path.last().unwrap(), goal);
+        assert_path_stays_in_free_cells(&grid, start, &path);
+        for p in &path {
+            let (cx, cz) = grid.world_to_cell(p.x, p.z).unwrap();
+            assert!(!grid.is_blocked(cx, cz));
+        }
+    }
+
+    #[test]
+    fn astar_start_equals_goal_cell() {
+        let grid = flat_grid();
+        // Same cell (0,0), different exact positions: single goal point.
+        let path = grid.find_path(Vec3::new(0.5, 0.0, 0.5), Vec3::new(0.75, 0.0, 0.9)).unwrap();
+        assert_eq!(path, vec![Vec3::new(0.75, 0.0, 0.9)]);
+        // Identical start and goal position.
+        let here = Vec3::new(2.5, 0.0, 3.5);
+        let path = grid.find_path(here, here).unwrap();
+        assert_eq!(path, vec![here]);
     }
 
     #[test]

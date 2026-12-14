@@ -4322,6 +4322,476 @@ mod tests {
     }
 
     #[test]
+    fn anim_oracle_fixture_matches() {
+        // Independent differential: tools/anim_oracle.py
+        // reimplements slerp/lerp/FK/old-CAF sampling in float64
+        // from first principles. Regenerate with
+        // `python3 tools/anim_oracle.py`.
+        use crate::hash::crc32;
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../analysis/fixtures/anim_oracle.txt");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("anim fixture {}: {e}", path.display()));
+        let fv = |t: &[&str]| -> Vec<f32> { t.iter().map(|x| x.parse().unwrap()).collect() };
+        let close4 = |a: &[f32; 4], b: &[f32; 4], tol: f32, ctx: &str| {
+            for i in 0..4 {
+                assert!((a[i] - b[i]).abs() <= tol, "{ctx} component {i}: {} vs {}", a[i], b[i]);
+            }
+        };
+        let close3 = |a: &[f32; 3], b: &[f32; 3], tol: f32, ctx: &str| {
+            for i in 0..3 {
+                assert!((a[i] - b[i]).abs() <= tol, "{ctx} component {i}: {} vs {}", a[i], b[i]);
+            }
+        };
+        let close12 = |a: &[f32; 12], b: &[f32; 12], ctx: &str| {
+            for i in 0..12 {
+                assert!((a[i] - b[i]).abs() <= 5e-6, "{ctx} component {i}: {} vs {}", a[i], b[i]);
+            }
+        };
+        let mk_track = |rots: Vec<[f32; 4]>, rtimes: Vec<u32>, trans: Vec<[f32; 3]>, ttimes: Vec<u32>| CafTrack {
+            name_crc32: 0,
+            rotations: rots.into_iter().map(CafRotationKey::SmallestThree).collect(),
+            rotation_times: rtimes,
+            translations: trans,
+            translation_times: ttimes,
+        };
+        // FK block state.
+        struct Fk {
+            name: String,
+            old: bool,
+            tick: u32,
+            names: Vec<String>,
+            parents: Vec<i32>,
+            rests: Vec<[f32; 12]>,
+            has_rest: Vec<bool>,
+            tracks: Vec<CafTrack>,
+            otracks: Vec<OldCafTrack>,
+            samples: Vec<(usize, Option<[f32; 4]>, Option<[f32; 3]>)>,
+            exp_local: Vec<Option<[f32; 12]>>,
+            exp_global: Vec<Option<[f32; 12]>>,
+            ee: Option<(usize, [f32; 4])>,
+        }
+        let mut fk: Option<Fk> = None;
+        let mut checked = 0usize;
+        for line in text.lines() {
+            let t: Vec<&str> = line.split_whitespace().collect();
+            if t.is_empty() || t[0].starts_with('#') {
+                continue;
+            }
+            match t[0] {
+                "slerp" => {
+                    let tick: u32 = t[2].parse().unwrap();
+                    let qa = fv(&t[3..7]);
+                    let qb = fv(&t[7..11]);
+                    let want = fv(&t[11..15]);
+                    let tr = mk_track(
+                        vec![[qa[0], qa[1], qa[2], qa[3]], [qb[0], qb[1], qb[2], qb[3]]],
+                        vec![16, 32],
+                        vec![],
+                        vec![],
+                    );
+                    let got = tr.rotation_at(tick).unwrap();
+                    close4(&got, &[want[0], want[1], want[2], want[3]], 2e-6, t[1]);
+                    checked += 1;
+                }
+                "rot3" => {
+                    let tick: u32 = t[2].parse().unwrap();
+                    let mut qs = Vec::new();
+                    for s in 0..3 {
+                        let v = fv(&t[3 + s * 4..7 + s * 4]);
+                        qs.push([v[0], v[1], v[2], v[3]]);
+                    }
+                    let want = fv(&t[15..19]);
+                    let tr = mk_track(qs, vec![16, 32, 48], vec![], vec![]);
+                    close4(&tr.rotation_at(tick).unwrap(), &[want[0], want[1], want[2], want[3]], 2e-6, t[1]);
+                    checked += 1;
+                }
+                "trans" => {
+                    let tick: u32 = t[2].parse().unwrap();
+                    let a = fv(&t[3..6]);
+                    let b = fv(&t[6..9]);
+                    let want = fv(&t[9..12]);
+                    let tr = mk_track(vec![], vec![], vec![[a[0], a[1], a[2]], [b[0], b[1], b[2]]], vec![16, 32]);
+                    close3(&tr.translation_at(tick).unwrap(), &[want[0], want[1], want[2]], 2e-6, t[1]);
+                    checked += 1;
+                }
+                "trans3" => {
+                    let tick: u32 = t[2].parse().unwrap();
+                    let mut vs = Vec::new();
+                    for s in 0..3 {
+                        let v = fv(&t[3 + s * 3..6 + s * 3]);
+                        vs.push([v[0], v[1], v[2]]);
+                    }
+                    let want = fv(&t[12..15]);
+                    let tr = mk_track(vec![], vec![], vs, vec![16, 32, 48]);
+                    close3(&tr.translation_at(tick).unwrap(), &[want[0], want[1], want[2]], 2e-6, t[1]);
+                    checked += 1;
+                }
+                "rotnone" => {
+                    let tr = match t[2] {
+                        "raw8" => CafTrack {
+                            name_crc32: 0,
+                            rotations: vec![CafRotationKey::Raw8([0; 8])],
+                            rotation_times: vec![16],
+                            translations: vec![],
+                            translation_times: vec![],
+                        },
+                        "empty" => mk_track(vec![], vec![], vec![], vec![]),
+                        "mismatch" => CafTrack {
+                            name_crc32: 0,
+                            rotations: vec![CafRotationKey::SmallestThree([0.0, 0.0, 0.0, 1.0])],
+                            rotation_times: vec![16, 32],
+                            translations: vec![],
+                            translation_times: vec![],
+                        },
+                        other => panic!("rotnone kind {other}"),
+                    };
+                    assert!(tr.rotation_at(24).is_none(), "rotnone {}", t[2]);
+                    checked += 1;
+                }
+                "transnone" => {
+                    let tr = match t[2] {
+                        "empty" => mk_track(vec![], vec![], vec![], vec![]),
+                        "mismatch" => mk_track(vec![], vec![], vec![[0.0; 3]], vec![16, 32]),
+                        other => panic!("transnone kind {other}"),
+                    };
+                    assert!(tr.translation_at(24).is_none(), "transnone {}", t[2]);
+                    checked += 1;
+                }
+                "oldcaf" => {
+                    let tick: u32 = t[2].parse().unwrap();
+                    let v = fv(&t[3..]);
+                    let key = |i: usize| OldCafKey {
+                        time_ticks: [160, 320][i],
+                        position: [v[i * 6], v[i * 6 + 1], v[i * 6 + 2]],
+                        rotation_euler: [v[i * 6 + 3], v[i * 6 + 4], v[i * 6 + 5]],
+                    };
+                    let track = OldCafTrack {
+                        bone_name_crc32: 0,
+                        bone_index: None,
+                        bone_name: Some("B".to_string()),
+                        keys: vec![key(0), key(1)],
+                    };
+                    let (p, e) = track.sample_at(tick).unwrap();
+                    close3(&p, &[v[12], v[13], v[14]], 1e-3, t[1]);
+                    close3(&e, &[v[15], v[16], v[17]], 2e-6, t[1]);
+                    checked += 1;
+                }
+                "fkbegin" => {
+                    fk = Some(Fk {
+                        name: t[1].to_string(),
+                        old: t[2] == "old",
+                        tick: t[3].parse().unwrap(),
+                        names: Vec::new(),
+                        parents: Vec::new(),
+                        rests: Vec::new(),
+                        has_rest: Vec::new(),
+                        tracks: Vec::new(),
+                        otracks: Vec::new(),
+                        samples: Vec::new(),
+                        exp_local: Vec::new(),
+                        exp_global: Vec::new(),
+                        ee: None,
+                    });
+                }
+                "bonename" => {
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    if f.names.len() <= idx {
+                        f.names.resize(idx + 1, String::new());
+                        f.parents.resize(idx + 1, 0);
+                        f.rests.resize(idx + 1, [0.0; 12]);
+                        f.has_rest.resize(idx + 1, false);
+                    }
+                    f.names[idx] = t[2].to_string();
+                }
+                "parent" => {
+                    fk.as_mut().unwrap().parents[t[1].parse::<usize>().unwrap()] =
+                        t[2].parse().unwrap();
+                }
+                "rest" => {
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    if t[2] == "none" {
+                        f.has_rest[idx] = false;
+                    } else {
+                        let v = fv(&t[2..14]);
+                        f.rests[idx] = v.try_into().unwrap();
+                        f.has_rest[idx] = true;
+                    }
+                }
+                "trackrot" => {
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    let n: usize = t[2].parse().unwrap();
+                    let times: Vec<u32> = t[3..3 + n].iter().map(|x| x.parse().unwrap()).collect();
+                    let mut qs = Vec::new();
+                    for s in 0..n {
+                        let v = fv(&t[3 + n + s * 4..7 + n + s * 4]);
+                        qs.push(CafRotationKey::SmallestThree([v[0], v[1], v[2], v[3]]));
+                    }
+                    if f.tracks.len() <= idx {
+                        f.tracks.resize_with(idx + 1, || CafTrack {
+                            name_crc32: 0,
+                            rotations: Vec::new(),
+                            rotation_times: Vec::new(),
+                            translations: Vec::new(),
+                            translation_times: Vec::new(),
+                        });
+                    }
+                    f.tracks[idx].rotations = qs;
+                    f.tracks[idx].rotation_times = times;
+                    f.tracks[idx].name_crc32 = crc32(f.names[idx].as_bytes());
+                }
+                "tracktrans" => {
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    let n: usize = t[2].parse().unwrap();
+                    let times: Vec<u32> = t[3..3 + n].iter().map(|x| x.parse().unwrap()).collect();
+                    let mut vs = Vec::new();
+                    for s in 0..n {
+                        let v = fv(&t[3 + n + s * 3..6 + n + s * 3]);
+                        vs.push([v[0], v[1], v[2]]);
+                    }
+                    if f.tracks.len() <= idx {
+                        f.tracks.resize_with(idx + 1, || CafTrack {
+                            name_crc32: 0,
+                            rotations: Vec::new(),
+                            rotation_times: Vec::new(),
+                            translations: Vec::new(),
+                            translation_times: Vec::new(),
+                        });
+                    }
+                    f.tracks[idx].translations = vs;
+                    f.tracks[idx].translation_times = times;
+                    f.tracks[idx].name_crc32 = crc32(f.names[idx].as_bytes());
+                }
+                "tracksample" => {
+                    // tracksample <i> <hasrot> <q:4> <hastrans> <t:3>
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    let hasrot = t[2] == "1";
+                    let qv = fv(&t[3..7]);
+                    let hastrans = t[7] == "1";
+                    let tv = fv(&t[8..11]);
+                    f.samples.push((
+                        idx,
+                        hasrot.then_some([qv[0], qv[1], qv[2], qv[3]]),
+                        hastrans.then_some([tv[0], tv[1], tv[2]]),
+                    ));
+                }
+                "otrack" => {
+                    // otrack <i> <nk> <times:nk> <pos:3*nk> <eul:3*nk>
+                    // (positions grouped, then eulers grouped).
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    let nk: usize = t[2].parse().unwrap();
+                    let v = fv(&t[3..]);
+                    let key = |k: usize| OldCafKey {
+                        time_ticks: v[k] as u32,
+                        position: [v[nk + k * 3], v[nk + k * 3 + 1], v[nk + k * 3 + 2]],
+                        rotation_euler: [
+                            v[nk + 3 * nk + k * 3],
+                            v[nk + 3 * nk + k * 3 + 1],
+                            v[nk + 3 * nk + k * 3 + 2],
+                        ],
+                    };
+                    if f.otracks.len() <= idx {
+                        f.otracks.resize_with(idx + 1, || OldCafTrack {
+                            bone_name_crc32: 0,
+                            bone_index: None,
+                            bone_name: None,
+                            keys: Vec::new(),
+                        });
+                    }
+                    f.otracks[idx].keys = (0..nk).map(key).collect();
+                    f.otracks[idx].bone_name = Some(f.names[idx].clone());
+                }
+                "expectlocal" | "expectglobal" => {
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    let want = if t[2] == "none" {
+                        None
+                    } else {
+                        let v = fv(&t[2..14]);
+                        Some(v.try_into().unwrap())
+                    };
+                    let slot = if t[0] == "expectlocal" {
+                        &mut f.exp_local
+                    } else {
+                        &mut f.exp_global
+                    };
+                    if slot.len() <= idx {
+                        slot.resize(idx + 1, None);
+                    }
+                    slot[idx] = want;
+                }
+                "eequat" => {
+                    let f = fk.as_mut().unwrap();
+                    let idx: usize = t[1].parse().unwrap();
+                    let v = fv(&t[2..6]);
+                    f.ee = Some((idx, [v[0], v[1], v[2], v[3]]));
+                }
+                "fkend" => {
+                    let f = fk.take().unwrap();
+                    let skel: Vec<SkeletonBone> = f
+                        .names
+                        .iter()
+                        .enumerate()
+                        .map(|(i, name)| SkeletonBone {
+                            name: Some(name.clone()),
+                            record: BoneRecord {
+                                index: i as u32,
+                                parent: f.parents[i],
+                                child_count: 0,
+                                name_crc32: crc32(name.as_bytes()),
+                                name_field: [0; 32],
+                                sequential_id: -1,
+                                tag: -1,
+                                limits: [0.0; 6],
+                                reserved_words: [0; 3],
+                                scale: [1.0; 3],
+                                fractions: [0.0; 3],
+                                matrix_or_marker: [0.0; 9],
+                            },
+                        })
+                        .collect();
+                    let rest: Vec<ChrRestBone> = f
+                        .rests
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| f.has_rest[*i])
+                        .map(|(i, m)| ChrRestBone { name_crc32: crc32(f.names[i].as_bytes()), matrix: *m })
+                        .collect();
+                    let rest_locals = rest_local_matrices(&skel, &rest);
+                    // For old blocks the fixture `rest` lines are
+                    // already locals; expectlocal is the effective
+                    // local AFTER track replacement, which only
+                    // evaluate_pose_old_caf computes internally.
+                    // Verify it by recomputing globals from the
+                    // expected locals through the same FK chain
+                    // (parent composition is affine_mul, exercised
+                    // end-to-end via expectglobal too).
+                    let locals = if f.old {
+                        f.rests
+                            .iter()
+                            .enumerate()
+                            .map(|(i, m)| f.has_rest[i].then_some(*m))
+                            .collect::<Vec<_>>()
+                    } else {
+                        rest_locals
+                    };
+                    let globals = if f.old {
+                        evaluate_pose_old_caf(&skel, &locals, &f.otracks, f.tick, &OldCafPoseParams::DEFAULT)
+                    } else {
+                        evaluate_pose(&skel, &locals, &f.tracks, f.tick)
+                    };
+                    // tracksample checks (new-kind only).
+                    for (idx, eq, et) in &f.samples {
+                        let tr = &f.tracks[*idx];
+                        if let Some(eq) = eq {
+                            close4(&tr.rotation_at(f.tick).unwrap(), eq, 2e-6, "tracksample rot");
+                        }
+                        if let Some(et) = et {
+                            close3(&tr.translation_at(f.tick).unwrap(), et, 2e-6, "tracksample trans");
+                        }
+                        checked += 1;
+                    }
+                    // expectlocal: new-kind compares against
+                    // rest_local_matrices output directly.
+                    if !f.old {
+                        for (i, want) in f.exp_local.iter().enumerate() {
+                            match (want, locals.get(i).copied().flatten()) {
+                                (None, None) => {}
+                                (Some(w), Some(g)) => close12(&g, w, "expectlocal"),
+                                (w, g) => panic!("expectlocal[{i}] want {w:?} got {g:?}"),
+                            }
+                            checked += 1;
+                        }
+                    }
+                    if f.old {
+                        // Old-kind expectlocal = effective local
+                        // after track replacement (internal to
+                        // evaluate_pose_old_caf). Globals compose
+                        // locals rigidly, so composing the EXPECTED
+                        // locals through the parent chain must
+                        // reproduce expectglobal; combined with the
+                        // actual-globals check below this pins the
+                        // effective locals (root local == global).
+                        let mut composed: Vec<Option<[f32; 12]>> = vec![None; f.parents.len()];
+                        for i in 0..f.parents.len() {
+                            let Some(local) = f.exp_local.get(i).copied().flatten() else {
+                                continue;
+                            };
+                            let p = f.parents[i];
+                            composed[i] = if p < 0 {
+                                Some(local)
+                            } else {
+                                composed[p as usize].map(|pg| affine_mul(pg, local))
+                            };
+                        }
+                        for (i, want) in f.exp_global.iter().enumerate() {
+                            match (want, composed.get(i).copied().flatten()) {
+                                (None, None) => {}
+                                (Some(w), Some(g)) => close12(&g, w, "expectlocal-composed"),
+                                (w, g) => panic!("expectlocal-composed[{i}] want {w:?} got {g:?}"),
+                            }
+                            checked += 1;
+                        }
+                    }
+                    for (i, want) in f.exp_global.iter().enumerate() {
+                        match (want, globals.get(i).copied().flatten()) {
+                            (None, None) => {}
+                            (Some(w), Some(g)) => {
+                                let ctx = format!("expectglobal {}#{i}", f.name);
+                                close12(&g, w, &ctx);
+                            }
+                            (w, g) => panic!("expectglobal[{}#{i}] want {w:?} got {g:?}", f.name),
+                        }
+                        checked += 1;
+                    }
+                    // eequat: matrix->quat of the expected global
+                    // rotation (standard largest-diagonal branch,
+                    // w>=0 canonicalisation as in the oracle).
+                    if let Some((idx, want)) = f.ee {
+                        let m = globals[idx].unwrap();
+                        let m00 = m[0];
+                        let m11 = m[5];
+                        let m22 = m[10];
+                        let tr = m00 + m11 + m22;
+                        let mut q = if tr > 0.0 {
+                            let s = (tr + 1.0).sqrt() * 2.0;
+                            [(m[9] - m[6]) / s, (m[2] - m[8]) / s, (m[4] - m[1]) / s, 0.25 * s]
+                        } else if m00 > m11 && m00 > m22 {
+                            let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
+                            [0.25 * s, (m[1] + m[4]) / s, (m[2] + m[8]) / s, (m[9] - m[6]) / s]
+                        } else if m11 > m22 {
+                            let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
+                            [(m[1] + m[4]) / s, 0.25 * s, (m[6] + m[9]) / s, (m[2] - m[8]) / s]
+                        } else {
+                            let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
+                            [(m[2] + m[8]) / s, (m[6] + m[9]) / s, 0.25 * s, (m[4] - m[1]) / s]
+                        };
+                        let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+                        for c in q.iter_mut() {
+                            *c /= n;
+                        }
+                        if q[3] < 0.0 {
+                            for c in q.iter_mut() {
+                                *c = -*c;
+                            }
+                        }
+                        close4(&q, &want, 2e-6, "eequat");
+                        checked += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(checked > 50, "oracle records checked: {checked}");
+    }
+
+    #[test]
     fn real_pose_evaluates_at_first_tick() {
         use crate::pak::PakArchive;
         let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

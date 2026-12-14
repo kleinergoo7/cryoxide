@@ -5,7 +5,10 @@ Reimplements from spec (float64, no shared code):
 - NavGrid::build blocked-cell rasterisation (footprint expanded
   by agent radius, vertical-span overlap test),
 - 4-neighbour A* with Manhattan heuristic and deterministic
-  (f, h, cell_index) tie-breaking, no closed-set skip,
+  (f, h, cell_index) tie-breaking, no closed-set skip, followed
+  by greedy LOS string-pulling (sample every cell*0.25 along a
+  segment; keep the farthest subsequent waypoint visible from
+  the current anchor, repeat),
 - perceive(): range + FOV-cone (close-range omnidirectional)
   + line-of-sight slab raycast against statics.
 
@@ -125,7 +128,45 @@ def find_path(ox, oz, cell, w, d, blocked, start, goal):
         points[-1] = (goal[0], 0.0, goal[2])
     else:
         points.append((goal[0], 0.0, goal[2]))
-    return points
+    return smooth_path(ox, oz, cell, w, d, blocked, start, points)
+
+
+def has_los(ox, oz, cell, w, d, blocked, a, b):
+    dx = b[0] - a[0]
+    dz = b[2] - a[2]
+    dist = math.hypot(dx, dz)
+    if dist == 0.0:
+        c = world_to_cell(ox, oz, cell, w, d, a[0], a[2])
+        return c is not None and not blocked[c[1] * w + c[0]]
+    step = cell * 0.25
+    steps = math.ceil(dist / step)
+    for i in range(steps + 1):
+        dd = min(i * step, dist)
+        frac = dd / dist
+        x = a[0] + dx * frac
+        z = a[2] + dz * frac
+        c = world_to_cell(ox, oz, cell, w, d, x, z)
+        if c is None or blocked[c[1] * w + c[0]]:
+            return False
+    return True
+
+
+def smooth_path(ox, oz, cell, w, d, blocked, start, points):
+    if len(points) <= 1:
+        return points
+    out = []
+    anchor = (start[0], 0.0, start[2])
+    i = 0
+    while i < len(points):
+        farthest = i
+        for j in range(len(points) - 1, i - 1, -1):
+            if has_los(ox, oz, cell, w, d, blocked, anchor, points[j]):
+                farthest = j
+                break
+        out.append(points[farthest])
+        anchor = points[farthest]
+        i = farthest + 1
+    return out
 
 
 def ray_aabb(o, d, mn, mx):

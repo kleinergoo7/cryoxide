@@ -430,6 +430,15 @@ pub const EYE_HEIGHT: f32 = 1.6;
 /// Provisional primary-weapon hitscan range (metres) and damage.
 pub const WEAPON_RANGE: f32 = 100.0;
 pub const WEAPON_DAMAGE: f32 = 25.0;
+/// Centre-to-centre radius (metres, inclusive) for destruction splash:
+/// a destroyed collider splashes every other destructible collider whose
+/// AABB centre is within this distance of its own centre.
+pub const DESTRUCTION_SPLASH_RADIUS: f32 = 4.0;
+/// Flat component of destruction splash damage. Splash from a destroyed
+/// collider is `overkill + DESTRUCTION_SPLASH_FLAT_DAMAGE`, where
+/// `overkill = max(incoming_damage - health_before, 0)` for the killing
+/// blow (see `damage_collider`).
+pub const DESTRUCTION_SPLASH_FLAT_DAMAGE: f32 = 10.0;
 
 /// Distance constraint between two rigid bodies, solved
 /// positionally (plus radial velocity projection) each tick.
@@ -623,7 +632,39 @@ impl Simulation {
     }
 
     /// Damage a collider. At zero health it is removed and spawns
-    /// deterministic debris bodies. Returns true if destroyed.
+    /// deterministic debris bodies. Returns true if the *target*
+    /// collider was destroyed (chain victims do not affect the result).
+    ///
+    /// Destruction propagation (deterministic): when a collider is
+    /// destroyed, it emits splash damage
+    /// `overkill + DESTRUCTION_SPLASH_FLAT_DAMAGE`, where
+    /// `overkill = max(incoming_damage - health_before, 0)` is the
+    /// excess of the killing blow over the health it had just before
+    /// that blow. Splash applies to every *other* destructible
+    /// collider whose AABB centre is within
+    /// `DESTRUCTION_SPLASH_RADIUS` metres (Euclidean, centre-to-centre,
+    /// inclusive) of the destroyed collider's centre. A survivor takes
+    /// the splash damage (stacking once per destroyed neighbour) but
+    /// does not propagate further; a victim destroyed by splash
+    /// propagates onward with splash recomputed from its own overkill
+    /// (its incoming splash minus its health before that splash).
+    /// Indestructible colliders (`INFINITY` health) are immune: they
+    /// take no splash and never propagate. Propagation is purely
+    /// centre-distance based, so an indestructible collider neither
+    /// blocks splash to a collider behind it (no occlusion) nor
+    /// conducts it (a collider only in range of the indestructible
+    /// one is unaffected).
+    ///
+    /// Index stability: the whole chain is first resolved by BFS over
+    /// the pre-call collider array (neighbours visited in
+    /// collider-index order, queue FIFO), mutating only a working copy
+    /// of the healths. Events (one `ColliderDestroyed` per victim, in
+    /// BFS order) and debris index-derived offsets therefore use each
+    /// victim's index in that pre-removal array — the same index the
+    /// single-destruction path always used. Only after the BFS does
+    /// this method rebuild `colliders`/`collider_health` without the
+    /// destroyed entries (survivors keep their BFS-reduced health and
+    /// relative order).
     pub fn damage_collider(&mut self, index: usize, amount: f32) -> Result<bool, SimError> {
         if !amount.is_finite() || amount < 0.0 {
             return Err(SimError::NonFiniteInput);
@@ -634,35 +675,103 @@ impl Simulation {
         if !self.collider_health[index].is_finite() {
             return Ok(false);
         }
-        self.collider_health[index] = (self.collider_health[index] - amount).max(0.0);
-        if self.collider_health[index] > 0.0 {
+        let health_before = self.collider_health[index];
+        let remaining = (health_before - amount).max(0.0);
+        if remaining > 0.0 {
+            self.collider_health[index] = remaining;
             return Ok(false);
         }
-        let tick = self.tick;
-        let destroyed = self.colliders.remove(index);
-        self.collider_health.remove(index);
-        self.events.push(Event {
-            tick,
-            entity: index as u64,
-            kind: EventKind::ColliderDestroyed { collider_index: index },
-        });
-        // Deterministic debris: 3 chunks with index-derived velocities.
-        let center = destroyed.aabb().center();
-        for k in 0..3u64 {
-            let offset = Vec3::new(
-                ((index as u64 + k) % 3) as f32 - 1.0,
-                0.0,
-                ((index as u64 + 2 * k) % 3) as f32 - 1.0,
-            );
-            let _ = self.spawn_body(
-                center + Vec3::new(offset.x * 0.5, 0.4, offset.z * 0.5),
-                Vec3::new(offset.x * 1.5, 2.5 + k as f32 * 0.5, offset.z * 1.5),
-                0.2,
-                1.0,
-                0.3,
-                0.8,
-            );
+
+        // --- Resolve the propagation chain (BFS, pre-removal indices). ---
+        let n = self.colliders.len();
+        let centers: Vec<Vec3> = self.colliders.iter().map(|c| c.aabb().center()).collect();
+        let radius_sq = DESTRUCTION_SPLASH_RADIUS * DESTRUCTION_SPLASH_RADIUS;
+        // Working healths: survivors end with their splash-reduced
+        // health; destroyed entries are marked in `destroyed`.
+        let mut working_health = self.collider_health.clone();
+        let mut destroyed = vec![false; n];
+        let mut destroyed_order: Vec<usize> = Vec::new();
+        // FIFO queue of (destroyed collider, splash it emits); a head
+        // cursor avoids needing a deque import. Neighbours are scanned
+        // in collider-index order, so discovery (and thus event/debris)
+        // order is index-ordered BFS.
+        let mut queue: Vec<(usize, f32)> = Vec::new();
+        working_health[index] = 0.0;
+        destroyed[index] = true;
+        destroyed_order.push(index);
+        let overkill = (amount - health_before).max(0.0);
+        queue.push((index, overkill + DESTRUCTION_SPLASH_FLAT_DAMAGE));
+        let mut head = 0;
+        while head < queue.len() {
+            let (src, splash) = queue[head];
+            head += 1;
+            for nb in 0..n {
+                if nb == src || destroyed[nb] {
+                    continue;
+                }
+                // Indestructible: immune, never propagates (and, the
+                // distance test being centre-to-centre with the source,
+                // it also does not occlude splash to farther colliders).
+                if !working_health[nb].is_finite() {
+                    continue;
+                }
+                if (centers[nb] - centers[src]).length_squared() > radius_sq {
+                    continue;
+                }
+                let before = working_health[nb];
+                let after = (before - splash).max(0.0);
+                working_health[nb] = after;
+                if after <= 0.0 {
+                    // Destroyed by this splash: enqueue its own splash,
+                    // recomputed from its own overkill. Already-destroyed
+                    // colliders are skipped above, so each collider is
+                    // enqueued (and emits events/debris) exactly once.
+                    destroyed[nb] = true;
+                    destroyed_order.push(nb);
+                    let nb_overkill = (splash - before).max(0.0);
+                    queue.push((nb, nb_overkill + DESTRUCTION_SPLASH_FLAT_DAMAGE));
+                }
+            }
         }
+
+        // --- Emit events + debris in BFS order (pre-removal indices). ---
+        let tick = self.tick;
+        for &victim in &destroyed_order {
+            self.events.push(Event {
+                tick,
+                entity: victim as u64,
+                kind: EventKind::ColliderDestroyed { collider_index: victim },
+            });
+            // Deterministic debris: 3 chunks with index-derived velocities.
+            let center = centers[victim];
+            for k in 0..3u64 {
+                let offset = Vec3::new(
+                    ((victim as u64 + k) % 3) as f32 - 1.0,
+                    0.0,
+                    ((victim as u64 + 2 * k) % 3) as f32 - 1.0,
+                );
+                let _ = self.spawn_body(
+                    center + Vec3::new(offset.x * 0.5, 0.4, offset.z * 0.5),
+                    Vec3::new(offset.x * 1.5, 2.5 + k as f32 * 0.5, offset.z * 1.5),
+                    0.2,
+                    1.0,
+                    0.3,
+                    0.8,
+                );
+            }
+        }
+
+        // --- Apply removals once, preserving survivor order/health. ---
+        let mut kept_colliders: Vec<StaticCollider> = Vec::with_capacity(n - destroyed_order.len());
+        let mut kept_health: Vec<f32> = Vec::with_capacity(n - destroyed_order.len());
+        for i in 0..n {
+            if !destroyed[i] {
+                kept_colliders.push(self.colliders[i]);
+                kept_health.push(working_health[i]);
+            }
+        }
+        self.colliders = kept_colliders;
+        self.collider_health = kept_health;
         Ok(true)
     }
 
@@ -2431,14 +2540,55 @@ impl Simulation {
                     }
                 }
             }
-            // Descending collider index so destruction removals do
-            // not invalidate pending indices this tick.
+            // Descending collider index for a deterministic processing
+            // order. Destruction chains can remove colliders other than
+            // the impact target (and several at once), so descending
+            // order alone no longer keeps pending indices valid: track
+            // a mapping from each pre-impact collider index to its
+            // current index, refreshed from the `ColliderDestroyed`
+            // events each `damage_collider` call emits (those indices
+            // are in the call's pre-removal array). A pending impact
+            // whose collider a chain already destroyed is skipped —
+            // its body has been consumed (removed above), so it deals
+            // no further damage.
             static_impacts.sort_by(|a, b| b.1.cmp(&a.1));
             if !static_impacts.is_empty() {
                 let hit_bodies: Vec<u64> = static_impacts.iter().map(|(bid, _, _)| *bid).collect();
                 self.bodies.retain(|b| !hit_bodies.contains(&b.id));
-                for (_, idx, damage) in &static_impacts {
-                    let _ = self.damage_collider(*idx, *damage);
+                let mut current_index: Vec<Option<usize>> =
+                    (0..self.colliders.len()).map(Some).collect();
+                for (_, orig_idx, damage) in &static_impacts {
+                    let Some(cur_idx) = current_index[*orig_idx] else {
+                        continue;
+                    };
+                    let events_before = self.events.len();
+                    let _ = self.damage_collider(cur_idx, *damage);
+                    let destroyed_now: Vec<usize> = self.events[events_before..]
+                        .iter()
+                        .filter_map(|e| match e.kind {
+                            EventKind::ColliderDestroyed { collider_index } => {
+                                Some(collider_index as usize)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    if !destroyed_now.is_empty() {
+                        for slot in current_index.iter_mut() {
+                            if let Some(c) = *slot {
+                                if destroyed_now.contains(&c) {
+                                    *slot = None;
+                                }
+                            }
+                        }
+                        // Compact survivors in original order.
+                        let mut next = 0usize;
+                        for slot in current_index.iter_mut() {
+                            if slot.is_some() {
+                                *slot = Some(next);
+                                next += 1;
+                            }
+                        }
+                    }
                 }
             }
             if !impacts.is_empty() {
@@ -3716,6 +3866,204 @@ mod tests {
         assert_eq!(sim.bodies().len(), 3, "3 debris chunks spawned");
         assert!(sim.damage_collider(9, 1.0).is_err());
         assert!(sim.set_collider_health(0, 10.0).is_err());
+    }
+
+    /// Collected `ColliderDestroyed` indices (pre-removal indices, in
+    /// event order) for assertions in the chain tests below.
+    fn destroyed_collider_events(sim: &Simulation) -> Vec<usize> {
+        let mut out = Vec::new();
+        for e in sim.events() {
+            if let EventKind::ColliderDestroyed { collider_index } = e.kind {
+                out.push(collider_index);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn destruction_splash_chains_a_to_b_to_c_to_d() {
+        // Centres along +X, 3 m apart: A(0) - B(3) - C(6) - D(9).
+        // A-C are 6 m apart (> splash radius), so C can only be
+        // reached through B, and D only through C.
+        let box_at = |cx: f32| Aabb::new(Vec3::new(cx - 0.5, 0.0, -0.5), Vec3::new(cx + 0.5, 1.0, 0.5));
+        let mut sim = Simulation::new(cfg());
+        sim.spawn(Vec3::new(0.0, 10.0, 0.0), 100.0).unwrap();
+        let a = sim.add_collider(box_at(0.0)).unwrap();
+        let b = sim.add_collider(box_at(3.0)).unwrap();
+        let c = sim.add_collider(box_at(6.0)).unwrap();
+        let d = sim.add_collider(box_at(9.0)).unwrap();
+        assert_eq!((a, b, c, d), (0, 1, 2, 3));
+        sim.set_collider_health(a, 10.0).unwrap();
+        sim.set_collider_health(b, 20.0).unwrap();
+        sim.set_collider_health(c, 15.0).unwrap();
+        sim.set_collider_health(d, 10.0).unwrap();
+
+        // Killing blow on A: overkill 25-10=15, splash 15+10=25.
+        // B: 25 vs 20 -> overkill 5, splash 15.
+        // C: 15 vs 15 -> overkill 0, splash 10.
+        // D: 10 vs 10 -> destroyed (exact kill still splashes 10).
+        assert!(sim.damage_collider(a, 25.0).unwrap(), "target destroyed");
+        assert!(sim.colliders().is_empty(), "whole chain destroyed");
+        assert_eq!(destroyed_collider_events(&sim), vec![a, b, c, d], "BFS event order");
+        assert_eq!(sim.bodies().len(), 12, "3 debris chunks per destroyed collider");
+        // Debris offsets/velocities use pre-removal indices, in BFS order:
+        // A(k=0): offset (-1,0,-1); B(k=0): offset (0,0,0); C(k=0): offset (1,0,1).
+        assert_eq!(sim.bodies()[0].velocity, Vec3::new(-1.5, 2.5, -1.5));
+        assert_eq!(sim.bodies()[3].velocity, Vec3::new(0.0, 2.5, 0.0));
+        assert_eq!(sim.bodies()[3].position.x, 3.0);
+        assert_eq!(sim.bodies()[6].velocity, Vec3::new(1.5, 2.5, 1.5));
+    }
+
+    #[test]
+    fn destruction_splash_exact_amount_boundary_and_out_of_range() {
+        let box_at = |cx: f32| Aabb::new(Vec3::new(cx - 0.5, 0.0, -0.5), Vec3::new(cx + 0.5, 1.0, 0.5));
+        let mut sim = Simulation::new(cfg());
+        sim.spawn(Vec3::new(0.0, 10.0, 0.0), 100.0).unwrap();
+        let a = sim.add_collider(box_at(0.0)).unwrap(); // centre x=0, hp 10
+        let b = sim.add_collider(box_at(-3.0)).unwrap(); // 3 m from A
+        let edge = sim.add_collider(box_at(4.0)).unwrap(); // exactly 4 m from A (inclusive)
+        let out = sim.add_collider(box_at(5.0)).unwrap(); // 5 m from A (out of range)
+        sim.set_collider_health(a, 10.0).unwrap();
+        sim.set_collider_health(b, 100.0).unwrap();
+        sim.set_collider_health(edge, 100.0).unwrap();
+        sim.set_collider_health(out, 100.0).unwrap();
+
+        // Non-lethal hit: no destruction, hence no splash at all.
+        assert!(!sim.damage_collider(a, 5.0).unwrap());
+        assert_eq!(sim.collider_health(b), Some(100.0));
+        assert_eq!(sim.bodies().len(), 0);
+
+        // Killing blow: health_before is now 5, so overkill = 25-5 = 20
+        // and splash = 20 + 10 = 30 exactly.
+        assert!(sim.damage_collider(a, 25.0).unwrap());
+        assert_eq!(destroyed_collider_events(&sim), vec![a]);
+        assert_eq!(sim.bodies().len(), 3);
+        // A removed; survivors shift down, keeping order and health.
+        assert_eq!(sim.colliders().len(), 3);
+        assert_eq!(sim.collider_health(0), Some(70.0), "B took exactly 30 splash");
+        assert_eq!(sim.collider_health(1), Some(70.0), "boundary collider (4.0 m) splashed");
+        assert_eq!(sim.collider_health(2), Some(100.0), "out-of-range neighbour unaffected");
+    }
+
+    #[test]
+    fn destruction_splash_indestructible_immune_no_block_no_conduction() {
+        // A(0) destructible, I(2) indestructible, C(3.5) destructible,
+        // D(6) destructible. Propagation is centre-distance based with
+        // no occlusion: I does not block A's splash reaching C behind
+        // it, and I does not conduct splash to D (only in range of I,
+        // out of range of A; C survives so it does not propagate either).
+        let box_at = |cx: f32| Aabb::new(Vec3::new(cx - 0.5, 0.0, -0.5), Vec3::new(cx + 0.5, 1.0, 0.5));
+        let mut sim = Simulation::new(cfg());
+        sim.spawn(Vec3::new(0.0, 10.0, 0.0), 100.0).unwrap();
+        let a = sim.add_collider(box_at(0.0)).unwrap();
+        let ind = sim.add_collider(box_at(2.0)).unwrap(); // INFINITY health by default
+        let c = sim.add_collider(box_at(3.5)).unwrap();
+        let d = sim.add_collider(box_at(6.0)).unwrap();
+        sim.set_collider_health(a, 10.0).unwrap();
+        sim.set_collider_health(c, 100.0).unwrap();
+        sim.set_collider_health(d, 100.0).unwrap();
+
+        // Direct damage to the indestructible collider is a no-op.
+        assert!(!sim.damage_collider(ind, 999.0).unwrap());
+
+        // Kill A: overkill 15, splash 25.
+        assert!(sim.damage_collider(a, 25.0).unwrap());
+        assert_eq!(destroyed_collider_events(&sim), vec![a]);
+        assert_eq!(sim.bodies().len(), 3);
+        assert_eq!(sim.colliders().len(), 3);
+        assert_eq!(sim.collider_health(0), Some(f32::INFINITY), "indestructible immune");
+        assert_eq!(sim.collider_health(1), Some(75.0), "C splashed through indestructible");
+        assert_eq!(sim.collider_health(2), Some(100.0), "D unaffected: no conduction via I");
+    }
+
+    #[test]
+    fn destruction_chain_events_are_bfs_order() {
+        // A(0,0) hp10; B(3,0) hp20; C(0,3) hp20; D(3,3) hp15.
+        // A splashes B and C (both destroyed, splash 25 -> overkill 5,
+        // own splash 15). D is 3 m from B and C but ~4.24 m from A.
+        // BFS discovers C while processing A, before B is processed,
+        // so events are [A,B,C,D]; a depth-first chain would emit
+        // [A,B,D,C]. B's splash (15) exactly kills D.
+        let box_at = |cx: f32, cz: f32| {
+            Aabb::new(Vec3::new(cx - 0.5, 0.0, cz - 0.5), Vec3::new(cx + 0.5, 1.0, cz + 0.5))
+        };
+        let mut sim = Simulation::new(cfg());
+        sim.spawn(Vec3::new(0.0, 10.0, 0.0), 100.0).unwrap();
+        let a = sim.add_collider(box_at(0.0, 0.0)).unwrap();
+        let b = sim.add_collider(box_at(3.0, 0.0)).unwrap();
+        let c = sim.add_collider(box_at(0.0, 3.0)).unwrap();
+        let d = sim.add_collider(box_at(3.0, 3.0)).unwrap();
+        sim.set_collider_health(a, 10.0).unwrap();
+        sim.set_collider_health(b, 20.0).unwrap();
+        sim.set_collider_health(c, 20.0).unwrap();
+        sim.set_collider_health(d, 15.0).unwrap();
+
+        assert!(sim.damage_collider(a, 25.0).unwrap());
+        assert!(sim.colliders().is_empty());
+        assert_eq!(destroyed_collider_events(&sim), vec![a, b, c, d], "BFS, not DFS");
+        assert_eq!(sim.bodies().len(), 12);
+    }
+
+    #[test]
+    fn destruction_splash_stacks_from_multiple_destroyed_neighbours() {
+        // Same diamond as the BFS test, but D has 100 hp: B's splash
+        // (15) and C's splash (15) each apply to the surviving D,
+        // leaving exactly 70 hp. A destroyed collider emits splash
+        // exactly once even though D is also reached from C.
+        let box_at = |cx: f32, cz: f32| {
+            Aabb::new(Vec3::new(cx - 0.5, 0.0, cz - 0.5), Vec3::new(cx + 0.5, 1.0, cz + 0.5))
+        };
+        let mut sim = Simulation::new(cfg());
+        sim.spawn(Vec3::new(0.0, 10.0, 0.0), 100.0).unwrap();
+        let a = sim.add_collider(box_at(0.0, 0.0)).unwrap();
+        let b = sim.add_collider(box_at(3.0, 0.0)).unwrap();
+        let c = sim.add_collider(box_at(0.0, 3.0)).unwrap();
+        let d = sim.add_collider(box_at(3.0, 3.0)).unwrap();
+        sim.set_collider_health(a, 10.0).unwrap();
+        sim.set_collider_health(b, 20.0).unwrap();
+        sim.set_collider_health(c, 20.0).unwrap();
+        sim.set_collider_health(d, 100.0).unwrap();
+
+        assert!(sim.damage_collider(a, 25.0).unwrap());
+        assert_eq!(destroyed_collider_events(&sim), vec![a, b, c]);
+        assert_eq!(sim.bodies().len(), 9);
+        assert_eq!(sim.colliders().len(), 1);
+        assert_eq!(sim.collider_health(0), Some(70.0), "D took 15 (from B) + 15 (from C)");
+    }
+
+    #[test]
+    fn simultaneous_impacts_remap_after_destruction_chain() {
+        // Three damaging bodies touch three destructible colliders in
+        // the same tick. Impacts are processed in descending original
+        // index order: T(2) is destroyed by its body (25 dmg, splash
+        // 25), the chain destroys V(0) and splashes S(1) for 25. S's
+        // own pending body (5 dmg) must then be applied at S's *new*
+        // index 0 (not its original index 1, now out of range), and
+        // V's pending body is skipped because the chain already
+        // destroyed V. Centres: S x=0, V x=3, T x=6.
+        let box_at = |cx: f32| Aabb::new(Vec3::new(cx - 0.5, 0.0, -0.5), Vec3::new(cx + 0.5, 1.0, 0.5));
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        sim.spawn(Vec3::new(0.0, 10.0, 0.0), 100.0).unwrap();
+        let v = sim.add_collider(box_at(3.0)).unwrap();
+        let s = sim.add_collider(box_at(0.0)).unwrap();
+        let t = sim.add_collider(box_at(6.0)).unwrap();
+        sim.set_collider_health(v, 10.0).unwrap();
+        sim.set_collider_health(s, 100.0).unwrap();
+        sim.set_collider_health(t, 10.0).unwrap();
+        let touch = |sim: &mut Simulation, cx: f32, damage: f32| {
+            let id = sim.spawn_body(Vec3::new(cx + 0.7, 0.5, 0.0), Vec3::ZERO, 0.2, 1.0, 0.3, 0.8).unwrap();
+            sim.bodies.iter_mut().find(|b| b.id == id).unwrap().damage_on_impact = damage;
+        };
+        touch(&mut sim, 3.0, 5.0); // V's body (chain-destroyed first)
+        touch(&mut sim, 0.0, 5.0); // S's body
+        touch(&mut sim, 6.0, 25.0); // T's body, processed first
+
+        sim.step(&InputFrame::default()).unwrap();
+
+        assert_eq!(destroyed_collider_events(&sim), vec![t, v]);
+        assert_eq!(sim.colliders().len(), 1, "only S survives");
+        assert_eq!(sim.collider_health(0), Some(70.0), "S: 100 - 25 chain splash - 5 own impact");
+        assert_eq!(sim.bodies().len(), 6, "impact bodies consumed; 3+3 chain debris remain");
     }
 
     #[test]

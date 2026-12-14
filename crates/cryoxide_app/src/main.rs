@@ -12,7 +12,7 @@ mod level;
 mod prop_materials;
 mod world_mesh;
 
-use bevy::audio::{AddAudioSource, AudioPlayer, AudioSource, Decodable, PlaybackMode, PlaybackSettings, Source, SpatialListener, Volume};
+use bevy::audio::{AddAudioSource, AudioPlayer, AudioSource, Decodable, PlaybackMode, PlaybackSettings, Source, SpatialListener, SpatialScale, Volume};
 use bevy::reflect::TypePath;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::MouseMotion;
@@ -531,9 +531,15 @@ fn take_ready(rx: &mut Option<std::sync::mpsc::Receiver<VorbisPcmAudio>>) -> Opt
 #[derive(Resource, Default)]
 struct Started(bool);
 
-/// Index into sim telemetry events already consumed by audio hooks.
-#[derive(Resource)]
-struct AudioCursor(usize);
+/// Index into sim telemetry events already consumed by audio
+/// hooks, plus the sim tick it was synced at (a tick regression
+/// from snapshot load / scene transition resets the index —
+/// audit D5: stale cursors dropped fresh events).
+#[derive(Resource, Default)]
+struct AudioCursor {
+    index: usize,
+    tick: u64,
+}
 
 #[derive(Resource)]
 struct AudioDebug(bool);
@@ -1300,6 +1306,18 @@ struct PlacedBrush {
     name: String,
     pos: [f32; 3],
     rot: [f32; 4],
+    /// Layer `Material="..."` (e.g.
+    /// `Materials/special/collision_proxy_nomaterialset` for
+    /// collision-only solids, which retail never renders).
+    material: String,
+}
+
+/// Collision-proxy brushes are invisible in the reference
+/// engine (collision only); rendering them fills the camera
+/// with grey when the player stands inside one (the spawn
+/// solid is such a proxy).
+fn brush_is_collision_proxy(material: &str) -> bool {
+    material.to_ascii_lowercase().contains("collision_proxy")
 }
 
 /// Solid placements from all layer files
@@ -1341,6 +1359,7 @@ fn load_solid_placements(game_dir: &std::path::Path) -> Vec<PlacedBrush> {
                 name: attr("Name").unwrap_or_default(),
                 pos: [nums[0], nums[1], nums[2]],
                 rot: if rot.len() == 4 { [rot[0], rot[1], rot[2], rot[3]] } else { [0.0, 0.0, 0.0, 1.0] },
+                material: attr("Material").unwrap_or_default(),
             });
         }
     }
@@ -2153,6 +2172,7 @@ fn build_world_meshes(
     // Brushes: all GUID-matched layer placements, transformed.
     let mut brushes = world_mesh::MeshData::default();
     let mut brush_materials: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut proxy_skipped = 0usize;
     let pak_path = game_dir.join("Levels/island/level.pak");
     if let Ok(pak) = cryoxide_core::pak::PakArchive::open_file(&pak_path) {
         let placements = load_solid_placements(game_dir);
@@ -2175,6 +2195,14 @@ fn build_world_meshes(
                 continue;
             };
             let Some(placed) = by_guid.get(guid.as_str()) else { continue };
+            // Collision-proxy solids: colliders only (registered
+            // separately from the same placements), never drawn —
+            // the spawn point sits inside one, and its mesh filled
+            // the whole view grey.
+            if brush_is_collision_proxy(&placed.material) {
+                proxy_skipped += 1;
+                continue;
+            }
             let Ok(data) = pak.extract(name) else { continue };
             let Ok(cgf) = cryoxide_core::cgf::parse_cgf(&data) else { continue };
             for m in cgf.material_names(&data).unwrap_or_default() {
@@ -2216,6 +2244,7 @@ fn build_world_meshes(
     }
     eprintln!("cryoxide: brush materials: {} distinct {}", brush_materials.len(),
         brush_materials.iter().take(6).cloned().collect::<Vec<_>>().join(", "));
+    eprintln!("cryoxide: skipped {} collision-proxy brushes (collision only, not rendered)", proxy_skipped);
 
     // Mission props (static archetype-resolved models, bounded).
     // Props are split per CGF MeshSubset: each subset's MatID
@@ -3204,15 +3233,43 @@ fn build_dynamic_mesh(
     for agent in sim.agents() {
         if let Some(e) = sim.entity(agent.entity_id) {
             if e.alive {
-                // Locomotion bob from the sim-driven anim state.
                 let speed = (e.velocity.x * e.velocity.x + e.velocity.z * e.velocity.z).sqrt();
-                let tick = sim.tick() as f32;
-                let bob = match cryoxide_core::anim::anim_state_for(speed, e.grounded) {
-                    cryoxide_core::anim::AnimState::Walk => 0.05 * (tick * 0.35).sin().abs(),
-                    cryoxide_core::anim::AnimState::Run => 0.08 * (tick * 0.5).sin().abs(),
-                    _ => 0.0,
-                };
-                data.push_box([e.position.x, e.position.y + 0.9 + bob, e.position.z], [0.4, 0.9, 0.4], [0.8, 0.2, 0.2], 1.0);
+                let state = cryoxide_core::anim::anim_state_for(speed, e.grounded);
+                // Integrated skeletal animation: skin the Helena
+                // full-body skeleton per agent with speed-blended
+                // clips (idle/walk/run) when the posed character
+                // loaded; falls back to the tinted capsule box
+                // otherwise. (The Harry model is head-only —
+                // 0.33 m, test-pinned — so it is not used here.)
+                // Tint is provisional (dynamic mesh has no texture
+                // binding yet); geometry/animation are real.
+                let skinned = helena.map(|h| {
+                    let weights = cryoxide_core::anim::clip_blend_weights(state, speed);
+                    let tick = (sim.tick() as u32).wrapping_add(agent.entity_id as u32 * 37);
+                    let posed = h.blended_locomotion_positions(tick, weights);
+                    let f = agent.facing;
+                    let yaw = if f.x * f.x + f.z * f.z > 1e-9 { f.x.atan2(-f.z) } else { 0.0 };
+                    data.extend_transformed(
+                        &posed,
+                        &h.normals,
+                        &h.uvs,
+                        &h.indices,
+                        Quat::from_rotation_y(yaw),
+                        Vec3::new(e.position.x, e.position.y, e.position.z),
+                        Vec3::ONE,
+                        [0.92, 0.87, 0.8, 1.0],
+                    );
+                });
+                if skinned.is_none() {
+                    // Locomotion bob from the sim-driven anim state.
+                    let tick = sim.tick() as f32;
+                    let bob = match state {
+                        cryoxide_core::anim::AnimState::Walk => 0.05 * (tick * 0.35).sin().abs(),
+                        cryoxide_core::anim::AnimState::Run => 0.08 * (tick * 0.5).sin().abs(),
+                        _ => 0.0,
+                    };
+                    data.push_box([e.position.x, e.position.y + 0.9 + bob, e.position.z], [0.4, 0.9, 0.4], [0.8, 0.2, 0.2], 1.0);
+                }
             }
         }
     }
@@ -4687,6 +4744,9 @@ fn spawn_static_scene(
         commands.spawn((
             SceneMesh,
             VegCoverMesh,
+            // Grass cover does not cast (alpha-cutout shadow cost
+            // measured dominant; retail uses impostor shadows).
+            bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(world.veg_cover.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
@@ -4717,6 +4777,7 @@ fn spawn_static_scene(
         commands.spawn((
             SceneMesh,
             VegObjectMesh(*type_idx),
+            bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
@@ -4746,6 +4807,7 @@ fn spawn_static_scene(
         };
         commands.spawn((
             SceneMesh,
+            bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
@@ -4775,6 +4837,7 @@ fn spawn_static_scene(
         commands.spawn((
             SceneMesh,
             StaticDecalMesh(*mat_byte),
+            bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
@@ -4835,6 +4898,7 @@ fn spawn_static_scene(
         commands.spawn((
             SceneMesh,
             StripMesh(*mat_b),
+            bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
@@ -5059,6 +5123,7 @@ fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
+    mut view: ResMut<PlayerView>,
 ) {
     // Authoritative terrain surface.
     sim.0.set_terrain(terrain.0.clone());
@@ -5066,6 +5131,29 @@ fn setup(
     // Player spawn up front: the terrain patch is centred on it.
     let early_game_dir = find_game_dir().unwrap_or_else(|| std::path::Path::new("../extracted/game/Game"));
     let spawn = island_spawn_point(&terrain.0, early_game_dir, level.spawn);
+
+    // Face downhill from spawn (toward the water/vista side):
+    // the authored spawn previously faced the rising slope
+    // head-on, clipping the camera into the hillside (every
+    // spawn screenshot). Gradient from the heightfield in the
+    // Bevy XZ plane; yaw convention forward=(sin,0,-cos).
+    {
+        let e = 8.0f32;
+        let hx = terrain.0.height_at(spawn.x + e, spawn.z).unwrap_or(spawn.y)
+            - terrain.0.height_at(spawn.x - e, spawn.z).unwrap_or(spawn.y);
+        let hz = terrain.0.height_at(spawn.x, spawn.z + e).unwrap_or(spawn.y)
+            - terrain.0.height_at(spawn.x, spawn.z - e).unwrap_or(spawn.y);
+        let (dx, dz) = (-hx, -hz);
+        if dx * dx + dz * dz > 1e-6 {
+            let want_yaw = dx.atan2(-dz);
+            let delta = want_yaw - view.rig.target_yaw();
+            let sens = view.rig.config().sensitivity;
+            if sens > 0.0 && delta.is_finite() {
+                view.rig.add_mouse(delta / sens, 0.0);
+                view.rig.update(10.0, 0.0, true);
+            }
+        }
+    }
 
     // Sky clear color (screenshot showed a black void without it).
     commands.insert_resource(ClearColor(Color::srgb(0.45, 0.65, 0.9)));
@@ -5390,7 +5478,8 @@ fn setup(
             falloff: bevy::pbr::FogFalloff::Exponential { density: 0.0006 },
             ..Default::default()
         },
-        SpatialListener::default(),
+        // Realistic ear gap (default 4 m pans/distorts wildly).
+        SpatialListener::new(0.2),
         Transform::from_xyz(spawn.x, spawn.y + 1.6, spawn.z),
     ));
 
@@ -5972,8 +6061,14 @@ fn update_audio_hooks(
     let Some(entity) = sim.0.entity(pid.0) else { return };
     let listener = view.rig.eye_position(entity.position);
     let forward = view.rig.forward();
+    // Snapshot load / scene transition replaces the sim (tick
+    // goes backwards, events vec resets): resync the cursor.
+    if sim.0.tick() < cursor.tick {
+        cursor.index = 0;
+    }
+    cursor.tick = sim.0.tick();
     let events = sim.0.events();
-    let start = cursor.0.min(events.len());
+    let start = cursor.index.min(events.len());
     for ev in &events[start..] {
         let Some(cue) = cryoxide_core::audio::cue_for_event(
             ev,
@@ -5998,9 +6093,16 @@ fn update_audio_hooks(
             let mut settings = PlaybackSettings {
                 mode: PlaybackMode::Despawn,
                 spatial: true,
+                // Rodio owns distance falloff (1/d^2 per ear);
+                // scale world distances 0.1x so a 25 m source is
+                // still audible. Feed BASE volume — stacking the
+                // core linear attenuation on top made distant
+                // cues inaudible (audit D1). Core `volume` still
+                // gates culling above.
+                spatial_scale: Some(SpatialScale::new(0.1)),
                 ..Default::default()
             };
-            settings.volume = Volume::Linear(cue.volume);
+            settings.volume = Volume::Linear(cue.base_volume);
             settings.speed = cue_speed(cue.kind);
             commands.spawn((
                 AudioPlayer::new(handles.for_kind(cue.kind).clone()),
@@ -6013,7 +6115,7 @@ fn update_audio_hooks(
             ));
         }
     }
-    cursor.0 = events.len();
+    cursor.index = events.len();
 }
 
 /// Env-gated FPS logger state (`CRYOXIDE_FPS_LOG=1` prints
@@ -6091,10 +6193,15 @@ fn follow_camera_and_player(
         if fps_log.acc >= 2.0 {
             let fps = fps_log.frames as f32 / fps_log.acc;
             eprintln!(
-                "cryoxide: fps {fps:.1} (frame {:.2} ms, {} frames/{:.2}s)",
+                "cryoxide: fps {fps:.1} (frame {:.2} ms, {} frames/{:.2}s) eye=({:.1},{:.1},{:.1}) yaw={:.2} pitch={:.2}",
                 1000.0 / fps,
                 fps_log.frames,
-                fps_log.acc
+                fps_log.acc,
+                eye.x,
+                eye.y,
+                eye.z,
+                view.rig.view_yaw(),
+                view.rig.view_pitch()
             );
             fps_log.frames = 0;
             fps_log.acc = 0.0;
@@ -6341,7 +6448,7 @@ fn main() {
     .insert_resource(MusicHandle::default())
     .insert_resource(FaceSync::default())
     .insert_resource(MusicDecode::default())
-    .insert_resource(AudioCursor(0))
+    .insert_resource(AudioCursor::default())
     .insert_resource(AudioDebug(std::env::var_os("CRYOXIDE_AUDIO_DEBUG").is_some()))
     .add_systems(Startup, setup)
     .add_systems(FixedUpdate, (player_input, spawn_decals_on_fire).chain())
@@ -6616,6 +6723,16 @@ mod tests {
     }
 
     #[test]
+    fn collision_proxy_material_detection() {
+        assert!(brush_is_collision_proxy(
+            "Materials/special/collision_proxy_nomaterialset"
+        ));
+        assert!(brush_is_collision_proxy("COLLISION_PROXY"));
+        assert!(!brush_is_collision_proxy("Materials/terrain/rock"));
+        assert!(!brush_is_collision_proxy(""));
+    }
+
+    #[test]
     fn layer_solid_placements_match_brushes() {
         let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../extracted/game/Game");
@@ -6633,6 +6750,19 @@ mod tests {
         }
         // The known Crouch_solid GUID is placed.
         assert!(placements.iter().any(|p| p.guid == "a3bbd61d-e70e-4e2a-aa39-29bf0295190d"));
+        // Layer materials are parsed; the spawn solid (Solid78) is a
+        // collision proxy (not rendered), pinned by name + material.
+        let proxies = placements
+            .iter()
+            .filter(|p| brush_is_collision_proxy(&p.material))
+            .count();
+        assert!(proxies > 0, "collision-proxy solids present: {proxies}");
+        assert!(
+            placements
+                .iter()
+                .any(|p| p.name == "Solid78" && brush_is_collision_proxy(&p.material)),
+            "spawn Solid78 is a parsed collision proxy"
+        );
     }
 
     #[test]
@@ -7235,20 +7365,27 @@ mod tests {
             assert!(real.normal_texture.is_none(), "grid.mtl has no normal/bump map");
             let world2 = build_world_meshes(&tf, &LevelData::default(), &base, 0.0, &real, [1024.0, -1024.0], f32::NEG_INFINITY);
             assert!(world2.ocean.is_empty(), "no ocean without a finite water level");
-            assert!(world2.brushes.positions.len() > 0, "brush vertices expected");
-            assert!(world2.brushes.indices.iter().all(|&i| (i as usize) < world2.brushes.positions.len()));
-            assert!(world2.ranges.iter().any(|r| r.material == real.brush), "brush range present");
-            assert!(world2.ranges.len() > 103, "one range per brush plus groups: {}", world2.ranges.len());
+            // Every GUID-matched island solid (103/103, runtime-logged)
+            // carries Material=collision_proxy_nomaterialset: the
+            // level solids are collision-only geometry (retail does not
+            // draw them), so the brush mesh is empty and no brush
+            // material range exists. Colliders are registered
+            // separately from the same placements.
+            assert!(world2.brushes.positions.is_empty(), "collision-proxy brushes not rendered");
+            assert!(!world2.ranges.iter().any(|r| r.material == real.brush), "no brush range");
+            assert!(!world2.ranges.is_empty(), "terrain/prop ranges present");
             assert!(
                 world2.lod_props.iter().all(|p| p.levels.len() >= 2),
                 "every LOD prop has at least 2 baked levels ({} props)",
                 world2.lod_props.len()
             );
-            let brush_mesh = world2.brushes.to_mesh();
-            assert_eq!(
-                brush_mesh.attribute(Mesh::ATTRIBUTE_UV_0).unwrap().len(),
-                world2.brushes.uvs.len()
-            );
+            if !world2.brushes.is_empty() {
+                let brush_mesh = world2.brushes.to_mesh();
+                assert_eq!(
+                    brush_mesh.attribute(Mesh::ATTRIBUTE_UV_0).unwrap().len(),
+                    world2.brushes.uvs.len()
+                );
+            }
             // Per-prop materials: every bucket/LOD material index
             // must be valid, bucket indices must stay inside their
             // vertex streams, and at least some real props resolve

@@ -1,8 +1,58 @@
 # PROGRESS.md — actual implementation status
 
-Last updated: 2026-12-14 (screenshot-driven presentation cycle: uncompressed DDS, mip/repeat upload, sky dome, ambient physical units, vehicle/viewmodel presentation).
+Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independent animation oracle, audio D1/D2/D5 fixes, shadow-caster exclusion, Helena enemy skinning, collision-proxy brush skip; 491 tests green; fidelity snapshot #115: independent 35.2%).
 
 ## Done and verified
+
+- **Batch 1 (parallel subagents + primary integration) 🔄 (2026-12-14)** —
+  1. *Destruction propagation chains* (`sim.rs`, subagent): a destroyed
+     destructible splashes `overkill + 10` damage to destructible
+     neighbours within 4.0 m (centre-to-centre), BFS-chained, computed
+     on pre-removal indices; indestructibles immune and non-conducting;
+     simultaneous projectile impacts remap through chain removals.
+     6 targeted tests. Structural collapse still absent.
+  2. *Nav path smoothing* (`ai.rs`, subagent): greedy LOS string
+     pulling (0.25·cell sampling, farthest-visible) after A* —
+     straight 9→1 and detour 27→3 waypoints; the Python AI oracle was
+     regenerated with the same smoothing spec and exact-equality
+     differential restored (no weakened subsequence check).
+  3. *Independent animation oracle* (`tools/anim_oracle.py` +
+     `analysis/fixtures/anim_oracle.txt`, 401 records, float64):
+     slerp/lerp/multi-key/None cases, old-CAF sampling, FK
+     locals/globals/ee-quats, and the full `anim.rs` procedural
+     sequence. Rust differentials in `cgf.rs` + `anim.rs` (2 tests).
+     Animation-data fidelity 50% → 62.5%, independent 33.5% → 35.2%.
+     (Two test-harness bugs found by the differential and fixed in the
+     test parsers, not the engine: `tracksample` hasrot/hastrans
+     flags, `otrack` grouped pos/eul layout.)
+  4. *Audio audit fixes D1/D2/D5* (`audio.rs` + app, read-only audit
+     subagent then primary implementation): single attenuation owner
+     — core emits `base_volume`, rodio spatial scale 0.1 owns falloff
+     (was core-linear × 1/d², inaudible beyond ~10 m); `ProjectileHit`
+     resolves via the target entity (body already removed; ids collide);
+     `AudioCursor` resyncs tick+index on snapshot load/scene transition;
+     ear gap 4 m → 0.2 m `SpatialListener::new(0.2)`. Regression tests.
+  5. *Performance* (primary): vegetation/clouds/decals/strips marked
+     `bevy::light::NotShadowCaster` (Bevy 0.17.3 path; `bevy_light`
+     crate name does not resolve from the app crate). Release FPS at
+     spawn: ~33 (full caps, shadows) → 71.9 measured (reduced default
+     caps 300/type + 2000 cover, shadows on; vsync-capped values —
+     `CRYOXIDE_VSYNC=0` env added, `CRYOXIDE_SHADOWS=0` retained).
+     FPS log now includes eye/yaw/pitch.
+  6. *Helena skeletal enemies* (primary): island patrol agents are
+     skinned with the full-body Helena rig (idle/walk/run speed blend
+     from sim velocity) instead of red capsule boxes; box fallback
+     when the rig is absent. (Harry is a head-only model — test-pinned
+     0.33 m — so he is not used for enemies.) Tint provisional:
+     the dynamic mesh has no texture binding yet.
+  7. *Collision-proxy brushes not rendered* (primary): all 103
+     GUID-matched island solids carry
+     `Material=collision_proxy_nomaterialset` and are collision-only
+     in the reference engine; they are now skipped visually (colliders
+     unchanged, registered from the same placements). Runtime log:
+     `skipped 103 collision-proxy brushes`. Spawn-view consequence
+     recorded in KNOWN_ISSUES (grey occlusion at spawn persists —
+     brushes exonerated; eye/yaw/pitch objectively correct).
 
 - **Mini-goal 1 — Foundation ✅**
   Cargo workspace (4 crates), `cryoxide_core` (math/RNG/config/sim),
@@ -782,11 +832,11 @@ Last updated: 2026-12-14 (screenshot-driven presentation cycle: uncompressed DDS
 
 ```text
 cargo test --workspace
-  cryoxide_app:    55 passed  (level parser + input-frame mapping + console + materials + viewmodel + HUD line + world_mesh mip/sky/yaw/box + prop_materials resolver + scene transition + terrain patch + static-object bbox differential + stream-layer builders + strip ribbon differential + field32 model-diag differential)
+  cryoxide_app:    57 passed  (… + collision-proxy detection/placements, world-geometry proxy update)
   cryoxide_bevy:   3 passed  (FixedUpdate step + PostUpdate projection)
-  cryoxide_core:  411 passed  (unit: math/rng/hash/config/sim/snapshot/analysis/scenario/telemetry/cpu/cvar/device/swapchain/inventory/render_state + dds uncompressed + cgf subsets + mtl submaterials + vegetation tail)
+  cryoxide_core:  423 passed  (… + destruction chains, nav smoothing, anim oracle ×2, audio D1/D2 regression)
   integration:     8 passed  (minigoal2: determinism, differential, replay, properties, fuzz)
-  total:          477 passed, 0 failed
+  total:          491 passed, 0 failed
 ```
 
 CLI evidence (in `analysis/fixtures/`):

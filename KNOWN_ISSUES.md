@@ -23,8 +23,9 @@
    lines; weakest are `telemetry.rs` (58.5%) and snapshot error
    paths (73.5%). App windowed loop / CLI mains are exercised by
    smoke/manual runs, not unit tests. See `TESTING.md`.
-4. **Snapshot format is pre-1.0 (v15).** Fields may still change;
-   version bumps must regenerate fixtures and update `VERIFICATION.md`.
+4. **Snapshot format is pre-1.0 (v16: scene_id word).** Fields may
+   still change; version bumps must regenerate fixtures and update
+   `VERIFICATION.md`.
 5. **Debug binary is large** (~1.1 GB in `target/debug/cryoxide`
    including debug symbols) — expected for Bevy debug builds; use
    `--release` for distribution.
@@ -43,10 +44,10 @@
 
 - AI navigation is provisional: the grid is built against the
   ground plane (ramp footprints block; terrain height not baked
-  in, no vertical layers), paths are unsmoothed cell centres,
-  steering is velocity-set per tick, and there is no hearing,
-  squad, flee, or ranged behaviour. The app spawns two fixed
-  patrolling enemies (no wave/spawn-point system yet).
+  in, no vertical layers), steering is velocity-set per tick, and
+  there is no hearing, squad, flee, or ranged behaviour. The app
+  spawns two fixed patrolling enemies (no wave/spawn-point system
+  yet). A* paths are LOS-smoothed (string pulling, oracle-verified).
 
 - Vehicles are planar kinematic models only: no wheels,
   suspension, slope dynamics, airborne behaviour, or damage;
@@ -54,11 +55,24 @@
   per-axis cancellation against boxes, and only the player can
   drive via `InputFrame` (AI drivers do not exist yet).
 
-- Destruction is per-collider only: no structural collapse or
-  damage propagation, debris is 3 fixed chunks, and the AI nav
-  grid is not rebuilt automatically after destruction (callers
-  must rebuild). Trees have no trunk collision; water has no
-  currents/diving/floating bodies beyond entity buoyancy.
+- Destruction has propagation chains (destroyed destructible
+  splashes overkill+10 within 4.0 m, BFS) but no structural
+  collapse, debris is 3 fixed chunks, and the AI nav grid is not
+  rebuilt automatically after destruction (callers must rebuild).
+  Trees have no trunk collision; water has no currents/diving/
+  floating bodies beyond entity buoyancy.
+- **Spawn view occluded (2026-12-14, diagnosed, unfixed):** the
+  island spawn screenshot is dominated by grey geometry metres
+  ahead. Eye/yaw/pitch are objectively correct (eye 1451.7/105.0/
+  −2104.6, yaw −0.04 downhill verified vs heightfield, pitch 0;
+  FPS-log diagnostics added). All 103 brush solids are
+  collision proxies and are no longer rendered (colliders kept) —
+  the occlusion persists, so the occluder is spawn-local geometry
+  (typed vegetation nearest instance ~6 m from spawn is the prime
+  suspect; a tree canopy at eye height fits the pixels). Next:
+  bisect by disabling typed-veg spawning at spawn / relocating
+  spawn to the retail beach viewpoint (CE 1542/2655 from the DEBUG
+  save baseline).
 - Scene transitions cover exactly two scenes (island + the
   level1/procedural demo). Transition rebuilds the target scene
   from scratch (fresh sim; only player health/inventory carry
@@ -105,8 +119,12 @@
   fixed; 0 "Path not found"), devices exist (`/dev/snd`,
   PipeWire), cues spawn with measured vol/pan and no cpal
   errors — but perceived quality/loudness/panning correctness
-  needs a human session. Bundled cue samples are generated
-  placeholders, not extracted game audio.
+  needs a human session. The 2026-12-14 audit fixes (single
+  attenuation owner via SpatialScale 0.1 + core base_volume,
+  target-resolved ProjectileHit, cursor resync on load) remove
+  the measured −20 dB-at-5 m double-falloff defect; distant-cue
+  loudness still needs human confirmation. Bundled cue samples
+  are generated placeholders, not extracted game audio.
 - Human movement/camera *feel* verification is blocked (no
   human): scripted synthetic input corroborates integration
   (W+Space → Jump/Land cues, visible translation) but synthetic

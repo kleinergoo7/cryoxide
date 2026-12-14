@@ -6,7 +6,13 @@ session start (see `AGENTS.md`).
 ## Where things stand
 
 - Workspace lives in `cryoxide/` (4 crates). Everything builds and
-  `cargo test --workspace` passes (477 tests). The windowed
+  `cargo test --workspace` passes (491 tests). Batch 1 landed
+  2026-12-14 (destruction chains, nav smoothing + regenerated AI
+  oracle, independent animation oracle, audio D1/D2/D5 fixes,
+  shadow-caster exclusion, Helena enemy skinning, collision-proxy
+  brushes not rendered; fidelity snapshot #115, independent 35.2%).
+  Git: baseline `7eff44c` + this batch checkpoint pushed to
+  `origin` (github.com/kleinergoo7/cryoxide). The windowed
   `cryoxide` binary launches, loads `assets/level1.txt`, renders the
   level, and accepts WASD/Space + mouse-look through the
   authoritative sim (smoke-verified by timeout run; interactive
@@ -21,6 +27,18 @@ session start (see `AGENTS.md`).
 ## Next steps (priority order, per AGENTS.md strategy)
 
 **Current pivot (runtime-first, see `ROADMAP.md` M1–M11):**
+0a. **Next (batch 2 first item): spawn-view occlusion** — spawn
+    eye/yaw/pitch are objectively correct (FPS log: eye
+    1451.7/105.0/−2104.6, yaw −0.04 downhill, pitch 0) but grey
+    geometry metres ahead fills the view. Brushes exonerated
+    (all 103 solids are collision proxies, now not rendered;
+    occlusion unchanged). Bisect spawn-local typed vegetation
+    (nearest instance ~6 m) or relocate spawn to the retail beach
+    viewpoint (CE 1542/2655). See KNOWN_ISSUES + VERIFICATION
+    batch-1 section. Then: Batch 2 (5–10 dependency-compatible
+    items via subagents: e.g. textured enemy presentation,
+    streaming hitch, matched retail viewpoint recapture, human
+    feel/audio session when available).
 0. Screenshot cycle done (2026-12-14): uncompressed DDS decode,
    repeat+mip texture upload, sky dome, physical-unit ambient,
    per-face box normals, vehicle/viewmodel presentation,
@@ -121,10 +139,13 @@ Older phase notes (retained as history):
 
 ## Cautions for the next agent
 
-- Do not claim external-title compatibility/behavioral equivalence:
-  no oracle fixtures exist yet (`COMPATIBILITY.md`).
-- Snapshot format is v15 and pre-1.0; bump version + regenerate
+- Do not claim external-title compatibility/behavioral equivalence
+  beyond the measured differentials recorded in `VERIFICATION.md`
+  (`COMPATIBILITY.md`).
+- Snapshot format is v16 and pre-1.0; bump version + regenerate
   fixtures if fields change. Preserve `FPS1`/`FPSR` magics.
+- `CRYOXIDE_FPS_LOG=1` prints eye/yaw/pitch with fps — use it for
+  camera/spawn diagnostics before guessing from screenshots.
 - `cargo llvm-cov` v0.9.4 is installed; coverage numbers in
   `TESTING.md` are measured — regenerate, don't hand-edit.
 - Keep the tree building and the executable launchable at all times.
