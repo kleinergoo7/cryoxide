@@ -57,7 +57,7 @@ Evidence: `docs/legacy-assets.md` (heightmap section), `KNOWN_ISSUES.md`.
 
 | ID | Quirk | Status |
 |---|---|---|
-| Q-HM-1 | Fleet-wide anomaly: **max-height word is 0** while the following reserved word holds **1000** (all 11 shipped levels). | Documented-only (exposed raw; cause unresolved) |
+| Q-HM-1 | Fleet anomaly: **max-height word is 0** while the following reserved word holds **1000** (fleet only; the other 10 levels have 1024/0). Measured 2026-12-15: header word7 = `WaterLevel` matches `leveldata.xml` on 11/11; word8 is 1024 on ten levels, but the XML disagrees on core (XML 256) and fleet (XML 1024) as well, so the word cannot be trusted as MaxHeight for every level and `1000` stays unexplained. | Documented-only (exposed raw; cause unresolved - use `leveldata.xml` MaxHeight) |
 
 ## CGF container and chunks
 
