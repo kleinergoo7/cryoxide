@@ -255,7 +255,7 @@ impl Snapshot {
             config: sim.config,
             entities: sim.entities.clone(),
             colliders: sim.colliders.clone(),
-            terrain: sim.terrain.clone(),
+            terrain: sim.terrain.as_deref().cloned(),
             bodies: sim.bodies.clone(),
             pickups: sim.pickups.clone(),
             nav_grid: sim.nav_grid.clone(),
@@ -278,7 +278,7 @@ impl Snapshot {
         sim.rng = crate::rng::Rng::from_state(self.rng_state);
         sim.entities = self.entities.clone();
         sim.colliders = self.colliders.clone();
-        sim.terrain = self.terrain.clone();
+        sim.terrain = self.terrain.clone().map(std::sync::Arc::new);
         sim.bodies = self.bodies.clone();
         sim.pickups = self.pickups.clone();
         sim.next_pickup_id = self.pickups.iter().map(|p| p.id).max().map(|m| m + 1).unwrap_or(1);

@@ -64,12 +64,28 @@ fn step_sim(
     mut world: ResMut<SimWorld>,
     mut queue: ResMut<InputQueue>,
     paused: Res<SimPaused>,
+    mut profile: Local<Option<(f64, u64)>>,
 ) {
     let input = queue.0.pop_front().unwrap_or_default();
     if paused.0 {
         return; // drain input without advancing the tick
     }
+    let started = std::time::Instant::now();
     let _ = world.0.step(&input);
+    // CRYOXIDE_SIM_PROFILE=1: per-tick cost of the authoritative step
+    // (attributes low gameplay FPS to sim vs presentation).
+    if std::env::var_os("CRYOXIDE_SIM_PROFILE").is_some() {
+        let acc = profile.get_or_insert((0.0, 0));
+        acc.0 += started.elapsed().as_secs_f64();
+        acc.1 += 1;
+        if acc.1 % 60 == 0 {
+            eprintln!(
+                "cryoxide: sim profile {:.2} ms/tick avg over {} ticks",
+                1000.0 * acc.0 / acc.1 as f64,
+                acc.1
+            );
+        }
+    }
 }
 
 fn project_transforms(

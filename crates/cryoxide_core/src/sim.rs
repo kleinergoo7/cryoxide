@@ -377,7 +377,10 @@ pub struct Simulation {
     pub(crate) tick: u64,
     pub(crate) entities: Vec<Entity>,
     pub(crate) colliders: Vec<StaticCollider>,
-    pub(crate) terrain: Option<Heightfield>,
+    /// Shared so the per-tick borrow workaround clone is O(1)
+    /// (a 4096² island heightfield is 67 MB; cloning it every tick
+    /// cost ~38 ms/tick = 4 fps gameplay).
+    pub(crate) terrain: Option<std::sync::Arc<Heightfield>>,
     pub(crate) bodies: Vec<RigidBody>,
     pub(crate) pickups: Vec<Pickup>,
     pub(crate) next_pickup_id: u64,
@@ -574,11 +577,11 @@ impl Simulation {
     }
 
     pub fn terrain(&self) -> Option<&Heightfield> {
-        self.terrain.as_ref()
+        self.terrain.as_deref()
     }
 
     pub fn set_terrain(&mut self, terrain: Heightfield) {
-        self.terrain = Some(terrain);
+        self.terrain = Some(std::sync::Arc::new(terrain));
     }
 
     /// Register a static box collider. Returns its index.
@@ -1028,7 +1031,7 @@ impl Simulation {
             direction,
             max_dist,
             &self.colliders,
-            self.terrain.as_ref(),
+            self.terrain.as_deref(),
             self.config.ground_y,
             &self.bodies,
             &targets,
@@ -1970,7 +1973,7 @@ impl Simulation {
                     continue;
                 }
                 let cfg = agent.config.clone();
-                let seen = perceive(&ent, agent.facing, &self.entities, &self.colliders, self.terrain.as_ref(), &cfg);
+                let seen = perceive(&ent, agent.facing, &self.entities, &self.colliders, self.terrain.as_deref(), &cfg);
                 let old_state = agent.state;
                 let mut desired: Option<Vec3> = None;
                 let mut goal: Option<Vec3> = None;
@@ -2145,7 +2148,7 @@ impl Simulation {
                     VehicleInput::default()
                 };
                 let old_pos = self.vehicles[vi].position;
-                let surface_y = match self.terrain.as_ref().and_then(|tf| {
+                let surface_y = match self.terrain.as_deref().and_then(|tf| {
                     tf.height_at(old_pos.x, old_pos.z)
                 }) {
                     Some(h) => h.max(ground_y),
@@ -2463,7 +2466,7 @@ impl Simulation {
                 angular_damping: 1.0,
             };
             let mut bodies = std::mem::take(&mut self.bodies);
-            backend.step_world(&mut bodies, &self.colliders, self.terrain.as_ref(), &pcfg, dt, tick, &mut new_events);
+            backend.step_world(&mut bodies, &self.colliders, self.terrain.as_deref(), &pcfg, dt, tick, &mut new_events);
             // Projectile lifetimes: decrement TTL, expire at zero.
             let mut expired: Vec<u64> = Vec::new();
             for b in bodies.iter_mut() {

@@ -1,0 +1,131 @@
+{
+  "criteria_version": 3,
+  "sessions": [
+    {
+      "timestamp": "2026-12-15T02:15:11",
+      "session": "frontend-start+in-game",
+      "artifacts": {
+        "shot": "/tmp/opencode/audit_ingame.png",
+        "log": "/tmp/opencode/audit_run.log"
+      },
+      "checks": {
+        "sky_is_blue": {
+          "value": [
+            86.7,
+            108.2,
+            143.5
+          ],
+          "threshold": "b >= 120 and b - r >= 60",
+          "pass": false
+        },
+        "horizon_position": {
+          "value": 0.932,
+          "threshold": "[0.30, 0.70] of height",
+          "pass": false
+        },
+        "ground_below": {
+          "value": 32.2,
+          "threshold": ">= 10 channel difference",
+          "pass": true
+        },
+        "not_flat": {
+          "value": 18.4,
+          "threshold": ">= 8",
+          "pass": true
+        },
+        "no_grey_placeholder": {
+          "value": 0.824,
+          "threshold": "<= 0.15",
+          "pass": false
+        },
+        "fps_samples": {
+          "value": 7,
+          "threshold": ">= 3",
+          "pass": true
+        },
+        "fps_playable": {
+          "value": 4.0,
+          "threshold": "median >= 30 fps",
+          "pass": false
+        },
+        "no_panics": {
+          "value": 0,
+          "threshold": "0",
+          "pass": true
+        },
+        "clean_lifecycle": {
+          "value": 124,
+          "threshold": "exit 0 or timeout kill (124)",
+          "pass": true
+        }
+      },
+      "visual_pct": 40.0,
+      "performance_pct": 6.7,
+      "stability_pct": 100.0,
+      "overall_pass": false
+    },
+    {
+      "timestamp": "2026-12-15T02:30:12",
+      "session": "frontend-start+in-game (after Arc terrain fix)",
+      "artifacts": {
+        "shot": "/tmp/opencode/audit_ingame.png",
+        "log": "/tmp/opencode/audit_run.log"
+      },
+      "checks": {
+        "sky_is_blue": {
+          "value": [
+            86.7,
+            108.2,
+            143.5
+          ],
+          "threshold": "b >= 120 and b - r >= 60",
+          "pass": false
+        },
+        "horizon_position": {
+          "value": 0.932,
+          "threshold": "[0.30, 0.70] of height",
+          "pass": false
+        },
+        "ground_below": {
+          "value": 32.2,
+          "threshold": ">= 10 channel difference",
+          "pass": true
+        },
+        "not_flat": {
+          "value": 18.4,
+          "threshold": ">= 8",
+          "pass": true
+        },
+        "no_grey_placeholder": {
+          "value": 0.824,
+          "threshold": "<= 0.15",
+          "pass": false
+        },
+        "fps_samples": {
+          "value": 14,
+          "threshold": ">= 3",
+          "pass": true
+        },
+        "fps_playable": {
+          "value": 71.9,
+          "threshold": "median >= 30 fps",
+          "pass": true
+        },
+        "no_panics": {
+          "value": 0,
+          "threshold": "0",
+          "pass": true
+        },
+        "clean_lifecycle": {
+          "value": 124,
+          "threshold": "exit 0 or timeout kill (124)",
+          "pass": true
+        }
+      },
+      "visual_pct": 40.0,
+      "performance_pct": 100.0,
+      "stability_pct": 100.0,
+      "overall_pass": false
+    }
+  ]
+}

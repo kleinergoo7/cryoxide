@@ -37,6 +37,20 @@ percentage claims are historical records only. Current authoritative state in
   the view unchanged. Those toggles plus the spawn-view probe stay as
   documented, env-gated diagnostics.
 
+- **Gameplay performance fix (2026-12-15) 🔄** — measured with a new
+  runtime audit (`tools/runtime_audit.py`, criteria defined in its
+  docstring, results in `analysis/runtime_audit.json`): unpaused
+  gameplay ran at ≤4 fps because `Simulation::step_inner` cloned the
+  entire 4096² island heightfield (67 MB) every tick to satisfy the
+  borrow checker. Root cause proved with a `CRYOXIDE_SIM_PROFILE=1`
+  per-tick timer (38 ms/tick), fixed by storing the terrain as
+  `Arc<Heightfield>` (the borrow-workaround clone is now O(1);
+  snapshot capture/restore adapted). Measured after: **0.02 ms/tick
+  and 71.9 fps** (vsync cap) in the same session; full suite green.
+  The audit also records performance_pct=100 and stability_pct=100;
+  its visual heuristics (sky/horizon) are still being calibrated
+  against direct pixel samples.
+
 - **Asset-loading batch (2026-12-15) 🔄** (3 parallel subagents,
   exclusive files, primary review):
   - *`.pak` entry index* (`pak.rs`): normalized-name HashMap built at
