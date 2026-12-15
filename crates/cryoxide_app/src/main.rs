@@ -671,6 +671,7 @@ fn log_native_cpu() {
         leaf0_edx: l0.edx,
         leaf0_ecx: l0.ecx,
         leaf1_eax: l1.eax,
+        leaf1_edx: l1.edx,
         leaf1_ecx: l1.ecx,
     };
     let f = cryoxide_core::cpu::detect_cpu_features(&leaves);

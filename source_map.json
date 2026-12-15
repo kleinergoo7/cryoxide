@@ -13,91 +13,211 @@
   "components": [
     {
       "id": "cgf-chunks",
-      "sdk": ["CryEngine/CryCommon/CryHeaders.h", "CryEngine/Cry3DEngine/CGF/CGFLoader.cpp"],
-      "rust": ["crates/cryoxide_core/src/cgf.rs"],
-      "tests": ["cgf differentials over Objects.pak/GameData.pak fleets (54 tests)"],
+      "sdk": [
+        "CryEngine/CryCommon/CryHeaders.h",
+        "CryEngine/Cry3DEngine/CGF/CGFLoader.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/cgf.rs"
+      ],
+      "tests": [
+        "cgf differentials over Objects.pak/GameData.pak fleets (54 tests)"
+      ],
       "status": "done",
-      "gaps": ["MeshPhysicsData payload internals (serialized phys geom)", "BoneMesh/Controller chunks raw"]
+      "gaps": [
+        "MeshPhysicsData payload internals (serialized phys geom)",
+        "BoneMesh/Controller chunks raw"
+      ]
     },
     {
       "id": "heightmap-terrain",
-      "sdk": ["CryEngine/Cry3DEngine/terrain_load.cpp", "CryEngine/Cry3DEngine/terrain_compile.cpp", "CryEngine/CryCommon/I3DEngine.h"],
-      "rust": ["crates/cryoxide_core/src/heightmap.rs", "crates/cryoxide_core/src/terrain.rs"],
-      "tests": ["tools/heightmap_oracle.py (exact walks, 4800 samples)"],
+      "sdk": [
+        "CryEngine/Cry3DEngine/terrain_load.cpp",
+        "CryEngine/Cry3DEngine/terrain_compile.cpp",
+        "CryEngine/CryCommon/I3DEngine.h"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/heightmap.rs",
+        "crates/cryoxide_core/src/terrain.rs"
+      ],
+      "tests": [
+        "tools/heightmap_oracle.py (exact walks, 4800 samples)"
+      ],
       "status": "matches (Q-HM-1 resolved: scale = fHeightmapZRatio)",
-      "gaps": ["vegetation octree reader semantics vs engine loader"]
+      "gaps": [
+        "vegetation type-2 pos@+43/angle@+61 fix in flight",
+        "triangular GetZApr vs bilinear",
+        "surface-type bits unmasked in heights",
+        "StatInstGroupChunk typed fields"
+      ]
     },
     {
       "id": "physics",
-      "sdk": ["CryEngine/CryPhysics/pe_*.cpp", "CryEngine/CryPhysics/CryPhysics.h"],
-      "rust": ["crates/cryoxide_core/src/physics.rs"],
-      "tests": ["tools/physics_oracle.py (3320 states)"],
+      "sdk": [
+        "CryEngine/CryPhysics/pe_*.cpp",
+        "CryEngine/CryPhysics/CryPhysics.h"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/physics.rs"
+      ],
+      "tests": [
+        "tools/physics_oracle.py (3320 states)"
+      ],
       "status": "provisional (own integrator)",
-      "gaps": ["integrator/contact/joint constants re-derived from source (pending audit)"]
+      "gaps": [
+        "gravity 9.81 vs world -9.8",
+        "maxVelPlayers clamp missing",
+        "surface tables (dynFriction=f/1.5)",
+        "energy sleep",
+        "heightfield triangle contacts"
+      ]
     },
     {
       "id": "controller",
-      "sdk": ["Crysis/GameDll/Actor.cpp", "CryEngine/CryPhysics/pe_player.cpp"],
-      "rust": ["crates/cryoxide_core/src/sim.rs"],
-      "tests": ["tools/controller_oracle.py (1020 ticks)"],
+      "sdk": [
+        "Crysis/GameDll/Actor.cpp",
+        "CryEngine/CryPhysics/pe_player.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/sim.rs"
+      ],
+      "tests": [
+        "tools/controller_oracle.py (1020 ticks)"
+      ],
       "status": "provisional constants",
-      "gaps": ["movement constants/integrator from source (pending audit)"]
+      "gaps": [
+        "desired-velocity integrator (inertia 7/11) replaces accel+friction",
+        "derived jump sqrt(2*g*h)",
+        "stance speeds from Lua",
+        "air control 0.1"
+      ]
     },
     {
       "id": "flowgraph",
-      "sdk": ["CryEngine/CryAction/FlowSystem/Nodes/*.cpp (328 registered)", "Crysis/GameDll/Nodes/*.cpp"],
-      "rust": ["crates/cryoxide_core/src/flow.rs"],
-      "tests": ["synthetic graph tests + real island mission edges", "sdk_logic_and_math_nodes"],
+      "sdk": [
+        "CryEngine/CryAction/FlowSystem/Nodes/*.cpp (328 registered)",
+        "Crysis/GameDll/Nodes/*.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/flow.rs"
+      ],
+      "tests": [
+        "synthetic graph tests + real island mission edges",
+        "sdk_logic_and_math_nodes"
+      ],
       "status": "partial (~22 of 328 classes)",
-      "gaps": ["remaining pure-logic/math/entity/game nodes per audit"]
+      "gaps": [
+        "remaining pure-logic/math/entity/game nodes per audit"
+      ]
     },
     {
       "id": "vehicles",
-      "sdk": ["Crysis/GameDll/Vehicle.cpp", "CryEngine/CryAction/FlowSystem/Nodes/Vehicle/*.cpp"],
-      "rust": ["crates/cryoxide_core/src/vehicle.rs"],
-      "tests": ["tools/vehicle_oracle.py"],
+      "sdk": [
+        "Crysis/GameDll/Vehicle.cpp",
+        "CryEngine/CryAction/FlowSystem/Nodes/Vehicle/*.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/vehicle.rs"
+      ],
+      "tests": [
+        "tools/vehicle_oracle.py"
+      ],
       "status": "provisional planar model",
-      "gaps": ["wheeled vehicle suspension/drive model from source"]
+      "gaps": [
+        "wheeled vehicle suspension/drive model from source"
+      ]
     },
     {
       "id": "animation",
-      "sdk": ["CryEngine/CryAnimation/*.cpp"],
-      "rust": ["crates/cryoxide_core/src/cgf.rs", "crates/cryoxide_core/src/anim.rs"],
-      "tests": ["tools/anim_oracle.py (401 records)"],
+      "sdk": [
+        "CryEngine/CryAnimation/*.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/cgf.rs",
+        "crates/cryoxide_core/src/anim.rs"
+      ],
+      "tests": [
+        "tools/anim_oracle.py (401 records)"
+      ],
       "status": "matches sampling/FK",
-      "gaps": ["blending rules from CryCharInstance source"]
+      "gaps": [
+        "SmallTree48 divisor 23170 exact",
+        "type-8 rotation keys dead",
+        "joint-space blending pre-FK",
+        "normalized-time sampling"
+      ]
     },
     {
       "id": "ai",
-      "sdk": ["CryEngine/CryAISystem/*.cpp"],
-      "rust": ["crates/cryoxide_core/src/ai.rs"],
-      "tests": ["tools/ai_oracle.py (52 queries)"],
+      "sdk": [
+        "CryEngine/CryAISystem/*.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/ai.rs"
+      ],
+      "tests": [
+        "tools/ai_oracle.py (52 queries)"
+      ],
       "status": "partial",
-      "gaps": ["perception radii/FOV/memory from source"]
+      "gaps": [
+        "threat model Puppet.cpp (env 0.2/0.5, LUT (1-r)^2)",
+        ".bai modifiers unwired",
+        "SOM rates 1.5/4.5"
+      ]
     },
     {
       "id": "audio",
-      "sdk": ["CryEngine/CrySoundSystem/*.cpp", "SDKs (FSB)"],
-      "rust": ["crates/cryoxide_core/src/fsb.rs", "crates/cryoxide_core/src/ogg.rs", "crates/cryoxide_app/src/audio.rs"],
-      "tests": ["bank differentials; Vorbis lag-0 vs GStreamer"],
+      "sdk": [
+        "CryEngine/CrySoundSystem/*.cpp",
+        "SDKs (FSB)"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/fsb.rs",
+        "crates/cryoxide_core/src/ogg.rs",
+        "crates/cryoxide_app/src/audio.rs"
+      ],
+      "tests": [
+        "bank differentials; Vorbis lag-0 vs GStreamer"
+      ],
       "status": "partial",
-      "gaps": ["FSB IMA/MP2 exactness", "human audibility unverified"]
+      "gaps": [
+        "FSB decode facade not wired to app",
+        "MP2/IMA reference differentials"
+      ]
     },
     {
       "id": "system-config",
-      "sdk": ["CryEngine/CrySystem/*.cpp"],
-      "rust": ["crates/cryoxide_core/src/config.rs", "crates/cryoxide_core/src/cvar.rs", "crates/cryoxide_core/src/cpu.rs"],
-      "tests": ["Game.log CPU differential"],
+      "sdk": [
+        "CryEngine/CrySystem/*.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_core/src/config.rs",
+        "crates/cryoxide_core/src/cvar.rs",
+        "crates/cryoxide_core/src/cpu.rs"
+      ],
+      "tests": [
+        "Game.log CPU differential"
+      ],
       "status": "matches",
       "gaps": []
     },
     {
       "id": "render-materials",
-      "sdk": ["CryEngine/RenderDll/*.cpp", "CryEngine/Cry3DEngine/MaterialManager.cpp"],
-      "rust": ["crates/cryoxide_app/src/materials.rs", "crates/cryoxide_app/src/world.rs"],
-      "tests": ["texture censuses; screenshot probes"],
+      "sdk": [
+        "CryEngine/RenderDll/*.cpp",
+        "CryEngine/Cry3DEngine/MaterialManager.cpp"
+      ],
+      "rust": [
+        "crates/cryoxide_app/src/materials.rs",
+        "crates/cryoxide_app/src/world.rs"
+      ],
+      "tests": [
+        "texture censuses; screenshot probes"
+      ],
       "status": "provisional mapping",
-      "gaps": ["CryEngine shader parameter semantics"]
+      "gaps": [
+        "CryEngine shader parameter semantics"
+      ]
     }
   ]
 }

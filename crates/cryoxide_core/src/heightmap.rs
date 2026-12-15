@@ -484,11 +484,18 @@ pub fn vegetation_instances(tail: &[u8], extent: f32) -> Vec<VegInstance> {
 /// flags word at +0x24).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VegOctreeInstance {
-    /// World position (record triple at +4 is ABSOLUTE, not
-    /// node-local — verified island-wide: 33,321/38,387 inside
-    /// their node bbox as world coords, 0 local-only; an earlier
-    /// node_min+pos decode misplaced every instance).
+    /// World position `SVegetationChunk::m_vPos` at record +43
+    /// (SDK ObjectsTree_Serialize.cpp). NOTE: the triple at +4 is
+    /// `SRenderNodeChunk::m_WSBBox` min corner, NOT the position —
+    /// an earlier decode used it (misplaced every instance by up
+    /// to half the model bbox; fixed 2026-12-15 from SDK source).
     pub position: [f32; 3],
+    /// BBox min corner (`m_WSBBox` at +4), kept for diagnostics.
+    pub bbox_min: [f32; 3],
+    /// Per-instance yaw byte `m_ucAngle` at +61.
+    pub angle: u8,
+    /// Yaw in radians: DEG2RAD(360/255 * angle) (Vegetation.cpp).
+    pub yaw: f32,
     pub scale: f32,
     pub type_idx: u8,
     pub flags24: u32,
@@ -681,8 +688,17 @@ fn walk_octree_payload(
                     f32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]),
                     f32::from_le_bytes([rec[12], rec[13], rec[14], rec[15]]),
                 ];
+                let pos43 = [
+                    f32::from_le_bytes([rec[43], rec[44], rec[45], rec[46]]),
+                    f32::from_le_bytes([rec[47], rec[48], rec[49], rec[50]]),
+                    f32::from_le_bytes([rec[51], rec[52], rec[53], rec[54]]),
+                ];
+                let angle = rec[61];
                 out.push(VegOctreeInstance {
-                    position: lp,
+                    position: pos43,
+                    bbox_min: lp,
+                    angle,
+                    yaw: (angle as f32 * (360.0f32 / 255.0)).to_radians(),
                     scale: f32::from_le_bytes([rec[0x37], rec[0x38], rec[0x39], rec[0x3a]]),
                     type_idx: rec[0x3b],
                     flags24: u32::from_le_bytes([rec[0x24], rec[0x25], rec[0x26], rec[0x27]]),
@@ -1774,9 +1790,15 @@ mod tests {
         let rec = |pos: [f32; 3], scale: f32, ty: u8, flags: u32| -> Vec<u8> {
             let mut r = vec![0u8; 62];
             r[0..4].copy_from_slice(&2u32.to_le_bytes());
+            // +4 = bbox min (distinct from m_vPos to pin the field).
             for (i, v) in pos.iter().enumerate() {
-                r[4 + i * 4..8 + i * 4].copy_from_slice(&v.to_le_bytes());
+                r[4 + i * 4..8 + i * 4].copy_from_slice(&(v + 100.0).to_le_bytes());
             }
+            // +43 = m_vPos (SDK SVegetationChunk).
+            for (i, v) in pos.iter().enumerate() {
+                r[43 + i * 4..47 + i * 4].copy_from_slice(&v.to_le_bytes());
+            }
+            r[61] = 128;
             r[0x24..0x28].copy_from_slice(&flags.to_le_bytes());
             r[32..36].copy_from_slice(&56.32f32.to_le_bytes());
             r[40] = 100;
@@ -1800,6 +1822,9 @@ mod tests {
         let inst = vegetation_octree_instances(&buf).expect("walk reaches EOF");
         assert_eq!(inst.len(), 2);
         assert_eq!(inst[0].position, [1.0, 2.0, 3.0]);
+        assert_eq!(inst[0].bbox_min, [101.0, 102.0, 103.0]);
+        assert_eq!(inst[0].angle, 128);
+        assert!((inst[0].yaw - (128.0f32 * (360.0 / 255.0)).to_radians()).abs() < 1e-6);
         assert_eq!(inst[0].scale, 1.5);
         assert_eq!(inst[0].type_idx, 9);
         assert_eq!(inst[0].flags24, 2052);
@@ -1826,12 +1851,14 @@ mod tests {
             eprintln!("{level} octree instances: {}", inst.len());
             assert!(inst.len() >= min_count, "{level}: {} instances", inst.len());
             if level == "island" {
-                // First leaf's first instance: record triple is
-                // world-absolute (27.144, 45.925, 78.863).
+                // First leaf's first instance: m_vPos at +43 is
+                // (30.406, 49.188, 79.114); its bboxMin (+4) is
+                // (27.144, 45.925, 78.863) — SDK field fix pinned.
                 let known = inst.iter().any(|i| {
-                    (i.position[0] - 27.144).abs() < 0.5
-                        && (i.position[1] - 45.925).abs() < 0.5
-                        && (i.position[2] - 78.863).abs() < 0.5
+                    (i.position[0] - 30.406).abs() < 0.5
+                        && (i.position[1] - 49.188).abs() < 0.5
+                        && (i.position[2] - 79.114).abs() < 0.5
+                        && (i.bbox_min[0] - 27.144).abs() < 0.5
                 });
                 assert!(known, "known octree instance present");
                 // World semantics: ~19.4k instances fall in the

@@ -1052,8 +1052,7 @@ pub(crate) fn build_world_meshes(
                                 // filtering happens in the mesh builders.
                                 veg_typed_instances = oct_insts
                                     .iter()
-                                    .enumerate()
-                                    .map(|(i, inst)| {
+                                    .map(|inst| {
                                         (
                                             inst.type_idx,
                                             [
@@ -1061,7 +1060,7 @@ pub(crate) fn build_world_meshes(
                                                 inst.position[2] - terrain_shift,
                                                 -inst.position[1],
                                             ],
-                                            veg_hash_yaw(i),
+                                            inst.yaw,
                                             inst.scale.clamp(0.15, 5.0),
                                         )
                                     })

@@ -36,6 +36,7 @@ pub struct CpuidLeaves {
     pub leaf0_edx: u32,
     pub leaf0_ecx: u32,
     pub leaf1_eax: u32,
+    pub leaf1_edx: u32,
     pub leaf1_ecx: u32,
 }
 
@@ -94,7 +95,9 @@ pub fn detect_cpu_features(leaves: &CpuidLeaves) -> CpuFeatures {
         mmx: flags & 0x2 != 0,
         sse: flags & 0x8 != 0,
         three_d_now: flags & 0x4 != 0,
-        fpu_on_chip: vendor != CpuVendor::Unknown && leaves.leaf1_ecx & 1 != 0,
+        // SDK HasFPUOnChip reads leaf-1 EDX bit 0 (CPUDetect.cpp),
+        // not ECX (ECX bit0 is SSE3) — latent bug fixed 2026-12-15.
+        fpu_on_chip: vendor != CpuVendor::Unknown && leaves.leaf1_edx & 1 != 0,
         serial_present: false,
     }
 }
@@ -109,6 +112,7 @@ mod tests {
             leaf0_edx: u32::from_le_bytes(vendor[4..8].try_into().unwrap()),
             leaf0_ecx: u32::from_le_bytes(vendor[8..12].try_into().unwrap()),
             leaf1_eax: eax,
+            leaf1_edx: ecx,
             leaf1_ecx: ecx,
         }
     }
@@ -140,7 +144,7 @@ mod tests {
         assert!(!f.mmx, "recovered quirk: Intel path never sets the MMX bit");
         assert!(f.sse);
         assert!(!f.three_d_now);
-        assert!(!f.fpu_on_chip); // leaf1 ECX bit0 clear in this dump
+        assert!(!f.fpu_on_chip); // leaf1 EDX bit0 clear in this dump
     }
 
     #[test]
@@ -162,6 +166,18 @@ mod tests {
         assert_eq!(a.family, b.family);
         assert_eq!(a.model, b.model);
         assert_eq!(a.stepping, b.stepping);
+    }
+
+    #[test]
+    fn fpu_bit_comes_from_edx_not_ecx() {
+        // SDK HasFPUOnChip: leaf1 EDX bit0. ECX bit0 set but EDX clear
+        // must report no FPU; EDX set with ECX clear reports FPU.
+        let mut l = leaves_for(b"AuthenticAMD", 0x0000_0F10, 1);
+        l.leaf1_edx = 0;
+        assert!(!detect_cpu_features(&l).fpu_on_chip);
+        let mut l = leaves_for(b"AuthenticAMD", 0x0000_0F10, 0);
+        l.leaf1_edx = 1;
+        assert!(detect_cpu_features(&l).fpu_on_chip);
     }
 
     #[test]
