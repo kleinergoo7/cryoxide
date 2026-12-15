@@ -438,6 +438,11 @@ pub const VEHICLE_HEIGHT: f32 = 1.6;
 pub const EYE_HEIGHT: f32 = 1.6;
 /// Provisional primary-weapon hitscan range (metres) and damage.
 pub const WEAPON_RANGE: f32 = 100.0;
+/// AI ranged engagement distance (m) and projectile speed (m/s):
+/// an agent whose target is beyond melee range but inside this
+/// distance fires a damaging projectile every attack cooldown.
+pub const AI_RANGED_RANGE: f32 = 25.0;
+pub const AI_RANGED_SPEED: f32 = 40.0;
 pub const WEAPON_DAMAGE: f32 = 25.0;
 /// Centre-to-centre radius (metres, inclusive) for destruction splash:
 /// a destroyed collider splashes every other destructible collider whose
@@ -2129,6 +2134,43 @@ impl Simulation {
                         }
                     }
                 }
+                // Ranged engagement: a remembered target further than
+                // melee range but within AI_RANGED_RANGE is shot at
+                // every cooldown. Reuses the serialized attack fields
+                // and the existing projectile body system (damage on
+                // impact, owner excluded from hits).
+                if let Some(tid) = self.agents[ai_idx].target {
+                    if tick >= self.agents[ai_idx].next_attack_tick {
+                        let from = self.entities[ent_idx].position;
+                        let to = self
+                            .entities
+                            .iter()
+                            .find(|e| e.id == tid && e.alive)
+                            .map(|e| e.position);
+                        if let Some(to) = to {
+                            let delta = to - from;
+                            let dist = delta.length();
+                            if dist > cfg.attack_range && dist <= AI_RANGED_RANGE {
+                                let dir = (delta + Vec3::new(0.0, 0.3, 0.0)).normalized();
+                                if let Ok(bid) = self.spawn_body(
+                                    from + Vec3::new(0.0, EYE_HEIGHT, 0.0),
+                                    dir * AI_RANGED_SPEED,
+                                    0.12,
+                                    0.2,
+                                    0.0,
+                                    0.0,
+                                ) {
+                                    if let Some(b) = self.bodies.iter_mut().find(|b| b.id == bid) {
+                                        b.damage_on_impact = cfg.attack_damage;
+                                        b.owner = Some(entity_id);
+                                    }
+                                    self.agents[ai_idx].next_attack_tick =
+                                        tick + cfg.attack_cooldown_ticks.max(1);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             new_events.extend(ai_events);
         }
@@ -3742,6 +3784,46 @@ mod tests {
         assert_eq!(agent.state, AiState::Idle);
         assert_eq!(agent.target, None);
         assert_eq!(agent.last_seen, None);
+    }
+
+    #[test]
+    fn ai_agent_shoots_distant_target_with_projectile() {
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        sim.set_nav_grid(flat_nav()).unwrap();
+        let _player = sim.spawn(Vec3::new(0.0, 0.0, 0.0), 100.0).unwrap();
+        let npc = sim.spawn(Vec3::new(12.0, 0.0, 0.0), 100.0).unwrap();
+        sim.add_ai_agent(npc, ai_cfg(), Vec3::new(-1.0, 0.0, 0.0)).unwrap();
+        let mut shot = None;
+        for _ in 0..80 {
+            sim.step(&InputFrame::default()).unwrap();
+            if let Some(b) = sim
+                .bodies()
+                .iter()
+                .find(|b| b.owner == Some(npc) && b.damage_on_impact > 0.0)
+            {
+                shot = Some(*b);
+                break;
+            }
+        }
+        let shot = shot.expect("agent fires at a target beyond melee range");
+        assert_eq!(shot.damage_on_impact, 10.0, "agent attack damage carried");
+        assert!(shot.velocity.x < 0.0, "projectile flies toward the target: {:?}", shot.velocity);
+        // Beyond AI_RANGED_RANGE nothing is fired (agent also moves, so
+        // only a short window is checked).
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        sim.set_nav_grid(flat_nav()).unwrap();
+        let _player = sim.spawn(Vec3::new(0.0, 0.0, 0.0), 100.0).unwrap();
+        let npc = sim.spawn(Vec3::new(AI_RANGED_RANGE + 10.0, 0.0, 0.0), 100.0).unwrap();
+        let mut slow = ai_cfg();
+        slow.move_speed = 0.01; // effectively stationary for 20 ticks
+        sim.add_ai_agent(npc, slow, Vec3::new(-1.0, 0.0, 0.0)).unwrap();
+        for _ in 0..20 {
+            sim.step(&InputFrame::default()).unwrap();
+        }
+        assert!(
+            !sim.bodies().iter().any(|b| b.owner == Some(npc)),
+            "no shot beyond AI_RANGED_RANGE"
+        );
     }
 
     #[test]
