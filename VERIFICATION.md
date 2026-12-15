@@ -4,6 +4,24 @@ All results below are from commands run in this workspace on
 2026-12-13 (Fedora 45 container, rustc/cargo 1.100.1). Re-run them
 with the commands shown; do not trust this file without re-running.
 
+## Stored player facing (2026-12-15, latest)
+
+- Gameplay fix: the player remembers the last supplied aim direction
+  (`Entity.facing`, snapshot **v17**) and grenade/dash/fire fall back to it
+  when no aim is supplied and the player is standing still (previously
+  the fallback was horizontal velocity, i.e. zero while standing).
+- Regression: `stored_facing_aims_grenade_while_standing_still` (throws
+  east from a standstill with zero aim; explicit aim still wins).
+- Fixtures regenerated for v17 (the recording wrapper shares the snapshot
+  version): `sample.recording.bin` regenerated with the documented
+  parameters and `sample-replayed.snapshot.bin` via `replay --snapshot`;
+  `diff` vs the fresh scenario snapshot is IDENTICAL. The scenario
+  fingerprint changed deliberately from `0x001ab6d334f65c24` to
+  `0x5dc9a694c41e14e8` because the fix changes behavior when firing or
+  throwing with no aim while stationary (documented, not accidental).
+- Full workspace suite green under v17.
+
+
 ## Temporal and numerical dimensions measured (2026-12-15, latest)
 
 `tools/determinism_audit.py` (thresholds in its docstring) →

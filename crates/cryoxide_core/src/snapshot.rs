@@ -14,6 +14,9 @@
 //! config: seed u64, gravity f32, ground_y f32, max_entities u32,
 //!         player_accel f32, jump_velocity f32, friction f32, step_height f32
 //! entity_count u32
+//! per entity: id u64, position xyz f32, velocity xyz f32, health f32,
+//!             max_health f32, radius f32, height f32, alive u8,
+//!             grounded u8, facing xyz f32, inventory_count u32 +
 //! per entity: id u64, pos xyz f32, vel xyz f32, health f32, max_health f32,
 //!             radius f32, height f32, alive u8, grounded u8,
 //!             inventory: count u32, per stack kind u8 (0=medkit, 1=grenade)
@@ -70,7 +73,7 @@ use std::fmt;
 /// land in the scene the snapshot was taken in). Old snapshots
 /// are rejected with `UnsupportedVersion` (regenerate fixtures
 /// with `cryoxide-headless scenario`).
-pub const SNAPSHOT_VERSION: u32 = 16;
+pub const SNAPSHOT_VERSION: u32 = 17;
 const SNAPSHOT_MAGIC: &[u8; 4] = b"FPS1";
 const RECORDING_MAGIC: &[u8; 4] = b"FPSR";
 /// Recording wrapper version. Bumped independently of
@@ -330,6 +333,11 @@ impl Snapshot {
             buf.extend_from_slice(&e.height.to_bits().to_le_bytes());
             buf.push(e.alive as u8);
             buf.push(e.grounded as u8);
+            for v in [e.facing] {
+                buf.extend_from_slice(&v.x.to_bits().to_le_bytes());
+                buf.extend_from_slice(&v.y.to_bits().to_le_bytes());
+                buf.extend_from_slice(&v.z.to_bits().to_le_bytes());
+            }
             buf.extend_from_slice(&(e.inventory.len() as u32).to_le_bytes());
             for stack in &e.inventory {
                 buf.push(stack.kind as u8);
@@ -629,10 +637,10 @@ impl Snapshot {
             return Err(SnapshotError::InvalidData(format!("tick_rate_hz={tick_rate_hz}")));
         }
         let count = r.u32()? as usize;
-        // Each entity is at least 58 bytes (50 fixed + two count
+        // Each entity is at least 70 bytes (62 fixed + two count
         // words); guard against absurd counts before allocating
         // based on untrusted input.
-        if count > (body.len() / 58) + 1 {
+        if count > (body.len() / 70) + 1 {
             return Err(SnapshotError::InvalidData(format!("entity_count={count}")));
         }
         let mut entities = Vec::with_capacity(count);
@@ -646,6 +654,7 @@ impl Snapshot {
             let height = r.f32()?;
             let alive = r.u8()? != 0;
             let grounded = r.u8()? != 0;
+            let facing = Vec3::new(r.f32()?, r.f32()?, r.f32()?);
             let inv_count = r.u32()? as usize;
             if inv_count > 16 {
                 return Err(SnapshotError::InvalidData(format!("inventory_count={inv_count}")));
@@ -679,7 +688,7 @@ impl Snapshot {
                 }
                 ability_ready_at.push((kind, ready_at));
             }
-            entities.push(Entity { id, position, velocity, health, max_health, radius, height, alive, grounded, inventory, ability_ready_at });
+            entities.push(Entity { id, position, velocity, health, max_health, radius, height, alive, grounded, inventory, ability_ready_at, facing });
         }
         let collider_count = r.u32()? as usize;
         if collider_count > (body.len() / 26) + 1 {

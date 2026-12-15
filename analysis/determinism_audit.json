@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-15T04:14:25",
+  "timestamp": "2026-12-15T04:46:47",
   "criteria_version": 3,
   "commands": {
     "scenario": "target/debug/cryoxide-headless scenario --config config/engine.cfg --entities 6 --ticks 300",
@@ -9,8 +9,8 @@
   "checks": {
     "scenario_fingerprint_stable": {
       "value": [
-        "da8e35b1a541d47f",
-        "da8e35b1a541d47f"
+        "2d5f481949aa7d28",
+        "2d5f481949aa7d28"
       ],
       "threshold": "two runs equal",
       "pass": true
@@ -21,7 +21,7 @@
       "pass": true
     },
     "replay_pass": {
-      "value": "REPLAY PASS: final fingerprint matches (0x001ab6d334f65c24, 30000 ticks)",
+      "value": "REPLAY PASS: final fingerprint matches (0x5dc9a694c41e14e8, 30000 ticks)",
       "threshold": "REPLAY PASS",
       "pass": true
     },

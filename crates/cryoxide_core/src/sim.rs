@@ -73,6 +73,11 @@ pub struct Entity {
     pub inventory: Vec<InventoryStack>,
     /// Per-ability ready-at ticks, ordered by ability kind.
     pub ability_ready_at: Vec<(AbilityKind, u64)>,
+    /// Last supplied aim direction (world space, not necessarily unit
+    /// length; zero = never aimed). Lets grenade/dash/fire keep their
+    /// direction while the player stands still (no velocity) and no
+    /// fresh aim is supplied this tick. Snapshotted (v17).
+    pub facing: Vec3,
 }
 
 impl Entity {
@@ -89,6 +94,7 @@ impl Entity {
             grounded: false,
             inventory: Vec::new(),
             ability_ready_at: Vec::new(),
+            facing: Vec3::ZERO,
         }
     }
 
@@ -1859,6 +1865,14 @@ impl Simulation {
         }
         self.tick += 1;
         let dt = 1.0 / self.config.tick_rate_hz as f32;
+        // Remember the aim direction so later ticks can aim without it
+        // (grenade/dash/fire while standing still).
+        if input.aim.length_squared() > 0.0 {
+            let player = self.entities.iter_mut().min_by_key(|e| e.id);
+            if let Some(e) = player {
+                e.facing = input.aim;
+            }
+        }
         let tick = self.tick;
         let ground_y = self.config.ground_y;
 
@@ -1899,8 +1913,16 @@ impl Simulation {
                 self.events.extend(std::mem::take(&mut new_events));
                 let aim = {
                     let horiz = Vec3::new(input.accel.x, 0.0, input.accel.z);
+                    let stored = self
+                        .entities
+                        .iter()
+                        .find(|e| e.id == pid)
+                        .map(|e| e.facing)
+                        .unwrap_or(Vec3::ZERO);
                     if input.aim.length_squared() > 0.0 {
                         input.aim
+                    } else if stored.length_squared() > 0.0 {
+                        stored
                     } else if horiz.length_squared() > 0.0 {
                         horiz
                     } else {
@@ -1935,8 +1957,16 @@ impl Simulation {
                     .map(|e| (e.alive, e.position, e.velocity))
                     .unwrap_or((false, Vec3::ZERO, Vec3::ZERO));
                 if alive {
+                    let stored = self
+                        .entities
+                        .iter()
+                        .find(|e| e.id == pid)
+                        .map(|e| e.facing)
+                        .unwrap_or(Vec3::ZERO);
                     let aim = if input.aim.length_squared() > 0.0 {
                         input.aim
+                    } else if stored.length_squared() > 0.0 {
+                        stored
                     } else {
                         Vec3::new(vel.x, 0.0, vel.z)
                     };
@@ -3459,6 +3489,27 @@ mod tests {
         );
         assert_eq!(sim.item_count(id, ItemKind::Medkit).unwrap(), 97);
         assert_eq!(sim.give_item(999, ItemKind::Medkit, 1), Err(SimError::UnknownEntity(999)));
+    }
+
+    #[test]
+    fn stored_facing_aims_grenade_while_standing_still() {
+        // Regression: with no velocity and no aim on the throw tick,
+        // the grenade used to fall back to zero and be rejected. The
+        // last supplied aim is remembered and used instead.
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        let pid = sim.spawn(Vec3::ZERO, 100.0).unwrap();
+        sim.give_item(pid, ItemKind::Grenade, 2).unwrap();
+        // Aim east once (no throw), then throw with zero aim.
+        sim.step(&InputFrame { aim: Vec3::new(1.0, 0.0, 0.0), ..Default::default() }).unwrap();
+        assert_eq!(sim.entity(pid).unwrap().facing, Vec3::new(1.0, 0.0, 0.0));
+        sim.step(&InputFrame { throw_grenade: true, ..Default::default() }).unwrap();
+        assert_eq!(sim.item_count(pid, ItemKind::Grenade).unwrap(), 1, "stored facing threw the grenade");
+        let b = &sim.bodies()[0];
+        assert!(b.velocity.x > 0.0 && b.velocity.z.abs() < 1e-6, "thrown east: {:?}", b.velocity);
+        // An explicit aim still wins over the stored one.
+        sim.step(&InputFrame { throw_grenade: true, aim: Vec3::new(0.0, 0.0, -1.0), ..Default::default() }).unwrap();
+        let b = &sim.bodies()[1];
+        assert!(b.velocity.z < 0.0 && b.velocity.x.abs() < 1e-6, "explicit aim wins: {:?}", b.velocity);
     }
 
     #[test]
