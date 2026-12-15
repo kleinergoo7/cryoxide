@@ -441,6 +441,11 @@ pub const WEAPON_RANGE: f32 = 100.0;
 /// AI ranged engagement distance (m) and projectile speed (m/s):
 /// an agent whose target is beyond melee range but inside this
 /// distance fires a damaging projectile every attack cooldown.
+/// Top fraction of a target AABB that counts as a headshot and its
+/// damage multiplier.
+pub const HEADSHOT_FRACTION: f32 = 0.2;
+pub const HEADSHOT_MULTIPLIER: f32 = 2.0;
+
 pub const AI_RANGED_RANGE: f32 = 25.0;
 pub const AI_RANGED_SPEED: f32 = 40.0;
 /// Ticks between ranged shots per agent (2 s at 60 Hz): the melee
@@ -1057,7 +1062,20 @@ impl Simulation {
         )?;
         if hit.kind == crate::combat::RayHitKind::Entity {
             if let Some(entity_id) = hit.entity_id {
-                let _ = self.apply_damage(entity_id, damage);
+                // Head zone: the top HEADSHOT_FRACTION of the target's
+                // AABB takes a HEADSHOT_MULTIPLIER damage multiplier.
+                let mult = self
+                    .entities
+                    .iter()
+                    .find(|e| e.id == entity_id)
+                    .map(|e| {
+                        let a = e.aabb();
+                        let top = a.max.y;
+                        let zone = a.min.y + (top - a.min.y) * (1.0 - HEADSHOT_FRACTION);
+                        if hit.point.y >= zone { HEADSHOT_MULTIPLIER } else { 1.0 }
+                    })
+                    .unwrap_or(1.0);
+                let _ = self.apply_damage(entity_id, damage * mult);
             }
         } else if let Some(idx) = hit.collider_index {
             let _ = self.damage_collider(idx, damage);
@@ -4330,6 +4348,29 @@ mod tests {
         let hp1 = sim.entity(target).unwrap().health;
         assert!(hp1 < hp0, "target damaged by fire input: {hp0} -> {hp1}");
         assert_eq!(sim.entity(player).unwrap().health, 100.0, "shooter excluded");
+    }
+
+    #[test]
+    fn hitscan_headshot_deals_double_damage() {
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        let shooter = sim.spawn(Vec3::ZERO, 100.0).unwrap();
+        let target = sim.spawn(Vec3::new(6.0, 0.0, 0.0), 100.0).unwrap();
+        let e = sim.entity(target).unwrap();
+        let (lo, hi) = (e.position.y, e.position.y + e.height);
+        let mut aim_at = |sim: &mut Simulation, y: f32| {
+            let origin = Vec3::new(0.0, EYE_HEIGHT, 0.0);
+            let dir = (Vec3::new(6.0, y, 0.0) - origin).normalized();
+            sim.fire_hitscan_damage(origin, dir, WEAPON_RANGE, WEAPON_DAMAGE).unwrap();
+        };
+        // Body shot (mid AABB) -> base damage.
+        aim_at(&mut sim, lo + (hi - lo) * 0.5);
+        let after_body = sim.entity(target).unwrap().health;
+        assert_eq!(after_body, 100.0 - WEAPON_DAMAGE, "body shot");
+        // Head shot (top 20%) -> doubled.
+        aim_at(&mut sim, hi - (hi - lo) * 0.05);
+        let after_head = sim.entity(target).unwrap().health;
+        assert_eq!(after_head, after_body - WEAPON_DAMAGE * HEADSHOT_MULTIPLIER, "headshot");
+        let _ = shooter;
     }
 
     #[test]
