@@ -10,6 +10,20 @@ percentage claims are historical records only. Current authoritative state in
 
 ## Done and verified
 
+- **Architecture Phase 2 batch 1 (2026-12-15) 🔄** — modular
+  decomposition begun on the verified baseline (`e2b8db7` +
+  `4cb936e`): new `crates/cryoxide_app/src/tex.rs` (shared image
+  upload/mips) and `src/frontend.rs` (~2,400 lines: frontend
+  types, scripted input, credits/slot text builders, menu
+  texture rasterizers, bg-video player, slot core, SceneKind
+  block, `frontend_input`, `update_frontend_ui`,
+  `spawn_frontend_shell`). `main.rs` re-exports `frontend::*`;
+  behaviour unchanged — 532 workspace tests green, debug+release
+  builds, architecture check green, post-extraction Main-menu
+  screenshot identical. Audits (app + core) recorded in
+  `HANDOFF.md` seams notes.
+
+
 - **Retail main menu reimplementation (2026-12-15) 🔄** — native
   Bevy-UI rebuild of `Menus_StartMenu.swf` from measured stage
   geometry (FFDec shape export + placement decoding; see

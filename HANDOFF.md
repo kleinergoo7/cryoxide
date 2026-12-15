@@ -18,9 +18,20 @@ objectives in `GOAL.md`; phases in `ROADMAP.md`; ADR-11/12 in
 (delivered, green).
 
 Progress:
-- Phase 1 (audit): in flight via parallel read-only subagents
-  (app main.rs inventory; core/sim.rs inventory). Integrate their
-  reports into the Phase 2/6 extraction order.
+- Phase 1 (audit): complete — core inventory (sim.rs stage
+  seams, RNG/replay unification targets) and app inventory
+  (main.rs 10,980 lines; setup/frontend_input/transitions are the
+  coupling knots; all direct-sim writes catalogued) both recorded
+  in this file's seams notes.
+- Phase 2 batch 1 (done): `src/tex.rs` (shared image upload) and
+  `src/frontend.rs` extracted (screens/items/scripted input,
+  menu textures + bg-video player, slot core, SceneKind block,
+  frontend_input/update_frontend_ui, shell spawn). main.rs
+  re-exports frontend::* so call sites/tests are unchanged.
+  Verified: debug+release builds, 532 workspace tests, Main-menu
+  screenshot post-extraction, architecture_check green.
+  SceneKind/current-scene resources belong in the upcoming
+  state.rs hub extraction (next batch).
 - Phase 10 (enforcement): `tools/architecture_check.py` delivered
   and passing (core zero-dep + no-bevy, dep direction, guide hash,
   FPS1/FPSR magics). Extend as modules move (e.g. app-module
@@ -29,10 +40,25 @@ Progress:
   (debug+release build, full tests, replay/snapshot sanity,
   launched-binary screenshot, checkpoint commit).
 
+Core audit received (2026-12-15): 36 modules, 34,657 lines;
+`sim.rs` stages map 1:1 to Phase-6 modules (controller/combat/AI/
+vehicles/physics/joints/destruction) with leaf types
+(`Entity`/`StaticCollider`/`InputFrame`/joints) extracted first
+(ai/combat/physics import them back). Phase-7 targets: unify the
+four RNG streams (canonical `Rng`; flow.rs inline SplitMix;
+camera-rig RNG; sim RNG never drawn in-tick), unify three replay
+loops (`Recording::replay`, `scenario::run_scenario`,
+`CameraRecorder`), and decide snapshot coverage for flow/camera
+RNG. Known leak to fix in Phase 5/7: `EngineConfig` presentation
+fields (window/vsync/shadows) are silently dropped by snapshot
+restore — document or version explicitly, never silently.
+
 Continuation (exact next steps):
 1. Read the two audit reports (subagent sessions from
    2026-12-15); confirm extraction order.
-2. Phase 2 batch 1: extract the frontend/UI module from
+2. Phase 2 batch 1: DONE (see above). Next: hub state.rs
+   extraction (PlayerId/Terrain*/PlayerView/Started/Scene*/LoadState),
+   then frontend/UI module follow-ups:
    `crates/cryoxide_app/src/main.rs` (screens/items/input/UI
    update/texture generators/background video/credits) into
    `src/frontend.rs`; keep `main.rs` as composition root. Verify:
