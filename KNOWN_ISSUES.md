@@ -61,21 +61,18 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
-- **Spawn view occluded (2026-12-14, diagnosed, unfixed):** the
-  island spawn screenshot is dominated by grey geometry metres
-  ahead. Eye/yaw/pitch are objectively correct (eye 1451.7/105.0/
-  −2104.6, yaw −0.04 downhill verified vs heightfield, pitch 0;
-  FPS-log diagnostics added). All 103 brush solids are
-  collision proxies and are no longer rendered (colliders kept) —
-  the occlusion persists, so the occluder is spawn-local geometry
-  Bisected since: collision-proxy brushes skipped (no change),
-  vegetation caps 1/1 (no change), `CRYOXIDE_NO_FOG=1` and
-  `CRYOXIDE_NO_SKY=1` (no change; bisect toggles in main.rs).
-  Remaining suspects: mission props, the terrain gully itself
-  (spawn sits at the foot of a slope), or the ocean plane. Next
-  probes: sim raycast from the eye forward (log hit entity/collider),
-  prop-cap override, and relocating the spawn to the retail beach
-  viewpoint (CE 1542/2655 from the DEBUG save baseline).
+- **Spawn view (RESOLVED 2026-12-15):** the "grey wall" at spawn was the
+  sky dome rendered flat grey: the unlit `StandardMaterial` ignores the
+  mesh's vertex colors (measured uniform (111,111,111)). The zenith/
+  horizon gradient is now baked into a 2x64 texture sampled through the
+  dome's v coordinate (zenith (33,83,177) -> horizon (48,97,180),
+  measured in-game). Diagnosis trail: eye/yaw/pitch were already correct
+  (FPS log), a forward eye raycast hit nothing closer than 27 m, and
+  bisect toggles (`CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`,
+  `CRYOXIDE_HIDE_WORLD`, vegetation caps, collision-proxy skip) showed
+  no geometry occluder. The toggles and the `CRYOXIDE_FRONTEND_DEBUG`
+  spawn-view probe stay as diagnostic scaffolding (env-gated, default
+  off).
 - Scene transitions cover exactly two scenes (island + the
   level1/procedural demo). Transition rebuilds the target scene
   from scratch (fresh sim; only player health/inventory carry

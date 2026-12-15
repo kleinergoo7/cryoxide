@@ -4982,12 +4982,14 @@ fn spawn_static_scene(
         MeshMaterial3d(brush_mat),
         Transform::IDENTITY,
     ));
-    commands.spawn((
-        SceneMesh,
-        Mesh3d(meshes.add(world.props.to_mesh())),
-        MeshMaterial3d(prop_mat.clone()),
-        Transform::IDENTITY,
-    ));
+    if !hidden_world_category("props") {
+        commands.spawn((
+            SceneMesh,
+            Mesh3d(meshes.add(world.props.to_mesh())),
+            MeshMaterial3d(prop_mat.clone()),
+            Transform::IDENTITY,
+        ));
+    }
     let mut prop_mat_handles: std::collections::HashMap<usize, Handle<StandardMaterial>> =
         std::collections::HashMap::new();
     let mut resolve_handle = |idx: usize,
@@ -5017,7 +5019,7 @@ fn spawn_static_scene(
         prop_mat_handles.insert(idx, h.clone());
         h
     };
-    for bucket in &world.prop_buckets {
+    for bucket in world.prop_buckets.iter().filter(|_| !hidden_world_category("props")) {
         if bucket.mesh.is_empty() {
             continue;
         }
@@ -5029,7 +5031,7 @@ fn spawn_static_scene(
             Transform::IDENTITY,
         ));
     }
-    for lp in &world.lod_props {
+    for lp in world.lod_props.iter().filter(|_| !hidden_world_category("props")) {
         let handles: Vec<Handle<Mesh>> = lp.levels.iter().map(|d| meshes.add(d.to_mesh())).collect();
         let mat_handle = if lp.material == NO_TEXTURE {
             prop_mat.clone()
@@ -5048,7 +5050,7 @@ fn spawn_static_scene(
             Transform::IDENTITY,
         ));
     }
-    if !world.ocean.is_empty() {
+    if !world.ocean.is_empty() && !hidden_world_category("ocean") {
         commands.spawn((
             SceneMesh,
             Mesh3d(meshes.add(world.ocean.to_mesh())),
@@ -5079,6 +5081,7 @@ fn spawn_static_scene(
             }
             _ => prop_mat.clone(),
         };
+        if !hidden_world_category("veg") {
         commands.spawn((
             SceneMesh,
             VegCoverMesh,
@@ -5089,12 +5092,14 @@ fn spawn_static_scene(
             MeshMaterial3d(handle),
             Transform::IDENTITY,
         ));
+        }
     }
     // Typed vegetation objects (trees/bushes/rocks from the
     // octree stream), textured ones alpha-cutout like the cover.
     // Spawned even when empty in the initial patch so streaming
     // rebuilds can fill them later.
     for ((type_idx, _, _), (mesh_data, mat_idx)) in world.veg_type_geoms.iter().zip(world.veg_objects.iter()) {
+        if hidden_world_category("veg") { continue; }
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5155,6 +5160,7 @@ fn spawn_static_scene(
     // Spawned even when empty in the initial patch so streaming
     // rebuilds can fill them later.
     for (mat_byte, (mesh_data, mat_idx)) in world.decal_groups.iter().zip(world.decals.iter()) {
+        if hidden_world_category("decals") { continue; }
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5188,6 +5194,7 @@ fn spawn_static_scene(
     for (((model_idx, mat_b), _, _), (mesh_data, mat_idx)) in
         world.static_geoms.iter().zip(world.static_objects.iter())
     {
+        if hidden_world_category("statics") { continue; }
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5216,6 +5223,7 @@ fn spawn_static_scene(
     // soft-blend like decals; spawned even when empty in the
     // initial patch for streaming rebuilds.
     for (mat_b, (mesh_data, mat_idx)) in world.strip_groups.iter().zip(world.strip_meshes.iter()) {
+        if hidden_world_category("strips") { continue; }
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5584,12 +5592,14 @@ fn setup(
         metallic: 0.0,
         ..Default::default()
     });
+    if !hidden_world_category("dynamic") {
     commands.spawn((
         DynamicMesh,
         Mesh3d(meshes.add(world_mesh::MeshData::default().to_mesh())),
         MeshMaterial3d(dyn_mat),
         Transform::IDENTITY,
     ));
+    }
     commands.spawn((
         WaterMesh,
         Mesh3d(meshes.add(world_mesh::MeshData::default().to_mesh())),
@@ -5839,8 +5849,28 @@ fn setup(
     // update_player_camera). Replaces the flat clear color, which
     // gave a hard horizon edge in screenshots.
     if !sky_off {
+        // Bake the dome gradient into a tiny texture: the unlit
+        // StandardMaterial ignores the mesh's vertex colors (measured:
+        // flat grey sky at (111,111,111)), so the same zenith/horizon
+        // gradient is sampled from a 2x64 image through the dome's v
+        // coordinate (v=0 top/zenith, v=1 horizon).
+        let (zenith, horizon) = ([0.22f32, 0.46, 0.82], [0.72f32, 0.82, 0.92]);
+        let sky_h = 64u32;
+        let mut px = Vec::with_capacity((2 * sky_h * 4) as usize);
+        for row in 0..sky_h {
+            let v = row as f32 / (sky_h - 1) as f32;
+            let t = (1.0 - v).powf(0.65);
+            for _ in 0..2 {
+                for k in 0..3 {
+                    px.push(((horizon[k] + (zenith[k] - horizon[k]) * t) * 255.0).round() as u8);
+                }
+                px.push(255);
+            }
+        }
+        let sky_tex = make_image(&mut images, &(2, sky_h, px), true);
         let sky_mat = materials.add(StandardMaterial {
             base_color: Color::WHITE,
+            base_color_texture: Some(sky_tex),
             unlit: true,
             fog_enabled: false,
             cull_mode: None,
@@ -5864,12 +5894,14 @@ fn setup(
         metallic: 0.1,
         ..Default::default()
     });
+    if !hidden_world_category("viewmodel") {
     commands.spawn((
         ViewmodelMesh,
         Mesh3d(meshes.add(build_viewmodel_mesh().to_mesh())),
         MeshMaterial3d(vm_mat.clone()),
         Transform::IDENTITY,
     ));
+    }
     // Impact decals (transparent scorch quads, refreshed per frame).
     let decal_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
@@ -6471,6 +6503,56 @@ struct FrontendInputParams<'w, 's> {
     script: ResMut<'w, FrontendScript>,
 }
 
+/// Presentation bisect for the spawn-view diagnosis
+/// (`CRYOXIDE_HIDE_WORLD=props,veg,statics,decals,strips,ocean,dynamic,
+/// viewmodel`): skips spawning the listed presentation categories.
+/// Default empty = nothing hidden. Diagnostic only, no gameplay effect
+/// (sim colliders and entities are untouched).
+fn hidden_world_category(cat: &str) -> bool {
+    static HIDDEN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    HIDDEN
+        .get_or_init(|| {
+            std::env::var("CRYOXIDE_HIDE_WORLD")
+                .map(|s| s.split(',').map(|t| t.trim().to_ascii_lowercase()).collect())
+                .unwrap_or_default()
+        })
+        .iter()
+        .any(|c| c == cat)
+}
+
+/// One-shot spawn-view probe (CRYOXIDE_FRONTEND_DEBUG=1): casts
+/// forward rays from the eye against sim statics/terrain/bodies/
+/// entities and logs the nearest hit. Presentation-only meshes
+/// (props, typed vegetation) are not sim colliders, so this answers
+/// the "is the terrain/gully in front?" half of the occlusion
+/// bisect directly.
+fn log_spawn_view_probe(sim: &cryoxide_core::sim::Simulation, eye: CoreVec3, forward: CoreVec3) {
+    let ground_y = sim.config().ground_y;
+    for (deg, label) in [(0.0f32, "forward"), (30.0, "right-30"), (-30.0, "left-30")] {
+        let (s, c) = deg.to_radians().sin_cos();
+        // Rotate the horizontal part of the forward vector around +Y.
+        let dir = CoreVec3::new(forward.x * c - forward.z * s, forward.y, forward.x * s + forward.z * c);
+        // Start just past the player's own feet-AABB (the eye is inside it).
+        let origin = eye + dir * 0.7;
+        match cryoxide_core::combat::raycast(
+            origin,
+            dir,
+            60.0,
+            sim.colliders(),
+            sim.terrain(),
+            ground_y,
+            sim.bodies(),
+            sim.entities(),
+        ) {
+            Some(hit) => eprintln!(
+                "cryoxide: spawn-view probe {label}: {:?} at {:.2} m, point ({:.1},{:.1},{:.1}), collider {:?}, entity {:?}",
+                hit.kind, hit.distance, hit.point.x, hit.point.y, hit.point.z, hit.collider_index, hit.entity_id
+            ),
+            None => eprintln!("cryoxide: spawn-view probe {label}: no hit within 60 m"),
+        }
+    }
+}
+
 /// Frontend shell logic: screen sync, keyboard/mouse navigation,
 /// actions (New Game / Continue / Load / Save / Settings / Credits
 /// / Quit / Resume). Runs before `update_frontend_ui`.
@@ -6478,6 +6560,7 @@ fn frontend_input(
     mut p: FrontendInputParams,
     mut shadows_applied: Local<Option<bool>>,
     mut last_slots: Local<Option<usize>>,
+    mut probed: Local<bool>,
 ) {
     let visible = !p.started.0 || p.menu.0;
     // Scripted input for headless verification (fires once loading
@@ -6583,6 +6666,17 @@ fn frontend_input(
 
     if !visible || p.frontend.screen == FrontendScreen::Loading {
         return;
+    }
+    // Once, after loading: forward raycast from the eye (occlusion
+    // diagnosis, log-only).
+    if debug && p.load.done && !*probed {
+        *probed = true;
+        if let Some(pid) = p.player_id.as_ref() {
+            if let Some(e) = p.sim.0.entity(pid.0) {
+                let eye = p.view.rig.eye_position(e.position);
+                log_spawn_view_probe(&p.sim.0, eye, p.view.rig.forward());
+            }
+        }
     }
     let items = menu_items_for(p.frontend.screen, has_continue);
     if items.is_empty() {

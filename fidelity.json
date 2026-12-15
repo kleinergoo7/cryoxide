@@ -4458,6 +4458,34 @@
         "decompilation-targets": 40.0,
         "app-executable": 12.5
       }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 2,
+      "trigger": "spawn-view resolved: the grey wall was the flat grey sky dome (unlit StandardMaterial ignores mesh vertex colors; measured 111,111,111); gradient baked into a 2x64 texture sampled via dome v -> zenith (33,83,177) to horizon (48,97,180). Forward eye raycast (no hit < 27 m), vegetation/fog/sky/hide-world bisects exonerated scene geometry; eye/yaw/pitch were correct. 516 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 30.9,
+        "independent_pct": 35.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 0.0,
+        "camera": 0.0,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 0.0,
+        "ai-navigation": 33.3,
+        "vehicles": 0.0,
+        "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
     }
   ],
   "snapshot_note": "Append one snapshot per mini-goal: {date, criteria_version, overall:{completeness_pct,fidelity_pct,independent_pct}, per_subsystem_fidelity:{name:pct}}. Never rewrite history; snapshots without criteria_version are v1 and not comparable on independent_pct."

@@ -3,6 +3,16 @@
 All notable changes to CryOxide. Format: brief entries with the
 verification evidence that backs them (see `VERIFICATION.md`).
 
+## Unreleased — spawn-view sky fix (2026-12-15)
+
+- The spawn "grey wall" was the sky dome rendering flat grey (unlit
+  StandardMaterial ignores vertex colors). The gradient is now baked
+  into a 2x64 texture sampled by the dome's v coordinate; measured
+  in-game zenith (33,83,177) to horizon (48,97,180).
+- Diagnostic scaffolding (env-gated, default off): `CRYOXIDE_NO_FOG`,
+  `CRYOXIDE_NO_SKY`, `CRYOXIDE_HIDE_WORLD=<categories>` and the
+  one-shot forward eye raycast logged under `CRYOXIDE_FRONTEND_DEBUG`.
+
 ## Unreleased — asset-loading batch (2026-12-15)
 
 - `pak.rs`: entries indexed by normalized name at open time (memory and

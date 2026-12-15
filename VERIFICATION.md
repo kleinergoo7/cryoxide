@@ -16,7 +16,22 @@ integration:     8 passed (tests/minigoal2.rs)
 total:          453 passed, 0 failed   (exit 0)
 ```
 
-## Asset-loading batch verification (2026-12-15, latest)
+## Spawn-view resolution (2026-12-15, latest)
+
+- Centre-column pixel samples in-game (`CRYOXIDE_FRONTEND_SCRIPT=enter`,
+  capture after start) before the fix: y0–240 uniform (111,111,111) sky.
+  After baking the gradient into a 2×64 texture: y0 (33,83,177) →
+  y360 (48,97,180), a continuous blue gradient with the horizon at
+  mid-screen (pitch 0), which is the expected view.
+- Supporting evidence: `spawn-view probe forward: StaticBox at 47.57 m`,
+  `right-30: Terrain at 52.34 m`, `left-30: Terrain at 27.81 m` (nothing
+  close to the eye); no visual change with vegetation caps 1/1
+  (`CRYOXIDE_VEG_CAP=1 CRYOXIDE_COVER_CAP=1`), fog off
+  (`CRYOXIDE_NO_FOG=1`), sky off (`CRYOXIDE_NO_SKY=1`), or all
+  presentation categories hidden (`CRYOXIDE_HIDE_WORLD=props,veg,
+  statics,decals,strips,ocean,dynamic,viewmodel`).
+
+## Asset-loading batch verification (2026-12-15)
 
 - **Full suite:** `cargo test --workspace` → **516 passed, 0 failed**
   (core lib 444).

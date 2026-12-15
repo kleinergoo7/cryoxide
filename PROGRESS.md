@@ -4,6 +4,18 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 
 ## Done and verified
 
+- **Spawn-view resolved (2026-12-15) 🔄** — the long-standing grey
+  wall at spawn was the sky dome rendered flat grey: the unlit
+  `StandardMaterial` ignores mesh vertex colors (measured uniform
+  (111,111,111)). The gradient is now baked into a 2×64 texture
+  sampled through the dome's v coordinate: in-game pixels read
+  zenith (33,83,177) → horizon (48,97,180). Evidence chain: FPS log
+  eye/yaw/pitch correct; forward eye raycast hit nothing closer than
+  27 m; bisect toggles (`CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`,
+  `CRYOXIDE_HIDE_WORLD`, vegetation caps, collision-proxy skip) left
+  the view unchanged. Those toggles plus the spawn-view probe stay as
+  documented, env-gated diagnostics.
+
 - **Asset-loading batch (2026-12-15) 🔄** (3 parallel subagents,
   exclusive files, primary review):
   - *`.pak` entry index* (`pak.rs`): normalized-name HashMap built at
