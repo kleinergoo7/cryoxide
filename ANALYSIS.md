@@ -17,6 +17,11 @@ external title is claimed anywhere in this project without evidence.
   (data-flow on the dispatch table or dynamic tracing), not more xref work.
 - `MtlFlags` anchors the .mtl parser (`FUN_30109000`, `FUN_3010a4e0`), not the
   CGF material chunk reader; `SubMtl` has no direct string xref.
+- CGF loader chain anchored by the ".cgf" string xref pass: `FUN_300b7850`
+  = `I3DEngine::LoadStatObj` -> `FUN_300b0cf0` (stat-obj pool/cache wrapper,
+  891 B) -> deeper chunk reader (not yet identified; each layer so far is a
+  wrapper). Continuing requires a dedicated session with data-flow on the
+  reader class or dynamic tracing.
 - Earlier probes: `Q-HM-1` word is not the terrain max height (decoded maxima
   1021.4 m island / 11.2 m fleet), and the material +276 word correlates with
   the word0 class but remains unpinned.
