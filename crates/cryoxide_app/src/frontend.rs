@@ -12,8 +12,9 @@ use cryoxide_bevy::{SimPaused, SimWorld};
 
 use crate::tex::{fill_image_mips, make_image};
 use bevy::window::{CursorOptions, PrimaryWindow};
-use crate::{find_game_dir, LoadState, PendingSlotLoad, PlayerId, PlayerView,
-    SettingAction, Settings, Started, log_spawn_view_probe, wrap_delta_angle};
+use crate::{CurrentScene, SceneKind, SceneRestartRequest, SceneTransitionRequest, find_game_dir,
+    LoadState, PendingSlotLoad, PlayerId, PlayerView, SettingAction, Settings, Started,
+    log_spawn_view_probe, scene_kind_of, wrap_delta_angle};
 #[allow(unused_imports)]
 use crate::world_mesh;
 
@@ -891,45 +892,6 @@ pub(crate) fn menu_header_text(screen: FrontendScreen) -> &'static str {
 // ---------------------------------------------------------------------------
 // Extracted systems (Phase 2): input handling + UI update + slots.
 // ---------------------------------------------------------------------------
-
-/// Which playable scene is loaded.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum SceneKind {
-    Island,
-    Demo,
-}
-
-#[derive(Resource, Clone, Copy)]
-pub(crate) struct CurrentScene(pub(crate) SceneKind);
-
-/// Pending scene transition requested (e.g. by the console),
-/// consumed by `apply_scene_transition`.
-#[derive(Resource, Default)]
-pub(crate) struct SceneTransitionRequest(pub(crate) Option<SceneKind>);
-
-/// New-Game restart: force-rebuild the requested scene even when
-/// already there, with default carry (full health/inventory)
-/// instead of carrying current player state across.
-#[derive(Resource, Default)]
-pub(crate) struct SceneRestartRequest(pub(crate) bool);
-
-/// Stable snapshot `scene_id` for a scene kind (island is the
-/// historic default 0; demo is 1).
-pub(crate) fn scene_id_of(kind: SceneKind) -> u32 {
-    match kind {
-        SceneKind::Island => 0,
-        SceneKind::Demo => 1,
-    }
-}
-
-pub(crate) fn scene_kind_of(id: u32) -> Option<SceneKind> {
-    match id {
-        0 => Some(SceneKind::Island),
-        1 => Some(SceneKind::Demo),
-        _ => None,
-    }
-}
-
 
 /// Manual save slot (FPS1 snapshot bytes; parent dir created on save).
 pub(crate) const SAVE_PATH: &str = "config/save.snapshot.bin";

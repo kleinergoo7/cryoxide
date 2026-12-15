@@ -11,10 +11,16 @@
 mod level;
 mod prop_materials;
 mod frontend;
+mod hud;
+mod state;
 mod tex;
 
 #[allow(unused_imports)]
 pub(crate) use frontend::*;
+#[allow(unused_imports)]
+pub(crate) use hud::*;
+#[allow(unused_imports)]
+pub(crate) use state::*;
 mod world_mesh;
 
 #[allow(unused_imports)]
@@ -28,7 +34,6 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use cryoxide_bevy::{InputQueue, SimEntity, SimPaused, SimWorld};
-use cryoxide_core::camera::CameraRig;
 use cryoxide_core::config::EngineConfig;
 use cryoxide_core::ai::{AiConfig, NavGrid};
 use cryoxide_core::inventory::{AbilityKind, ItemKind};
@@ -38,84 +43,6 @@ use cryoxide_core::sim::{EntityId, InputFrame, ENTER_VEHICLE_RANGE};
 use std::time::Duration;
 
 use level::LevelData;
-
-#[derive(Resource)]
-struct PlayerId(EntityId);
-
-#[derive(Resource)]
-struct TerrainRes(Heightfield);
-
-/// Height shift applied to the full island terrain (map minimum to 0);
-/// mission entity heights subtract it to land in the same space.
-#[derive(Resource, Default)]
-struct TerrainShift(f32);
-
-/// Island ocean surface height in Bevy/sim space (heightmap header
-/// water level minus the terrain min-height shift), or
-/// `f32::NEG_INFINITY` when no island terrain was loaded (no ocean).
-#[derive(Resource)]
-struct WaterLevel(f32);
-
-#[derive(Resource, Default)]
-struct PlayerView {
-    rig: CameraRig,
-    /// Cursor is currently grabbed (only after a click).
-    cursor_grabbed: bool,
-}
-
-#[derive(Component)]
-struct PlayerCamera;
-
-#[derive(Component)]
-struct HudText;
-
-/// Centre crosshair overlay (visible only while playing).
-#[derive(Component)]
-struct CrosshairRoot;
-
-/// Top-right FPS readout.
-#[derive(Component)]
-struct HudFps;
-
-/// Smoothed frame-rate meter for the HUD (0.5 s windows).
-#[derive(Resource, Default)]
-struct FpsMeter {
-    acc: f32,
-    frames: u32,
-    shown: f32,
-}
-
-/// HUD label for a measured frame rate (`--` before the first window).
-fn fps_label(fps: f32) -> String {
-    if fps.is_finite() && fps > 0.0 {
-        format!("FPS {:.0}", fps)
-    } else {
-        "FPS --".to_string()
-    }
-}
-
-fn update_fps_hud(
-    time: Res<Time>,
-    mut meter: ResMut<FpsMeter>,
-    started: Res<Started>,
-    menu: Res<MenuOpen>,
-    mut text: Query<(&mut Text, &mut Node), With<HudFps>>,
-) {
-    meter.acc += time.delta_secs();
-    meter.frames += 1;
-    if meter.acc >= 0.5 {
-        meter.shown = meter.frames as f32 / meter.acc;
-        meter.acc = 0.0;
-        meter.frames = 0;
-    }
-    if let Ok((mut t, mut node)) = text.single_mut() {
-        node.display = if started.0 && !menu.0 { Display::Flex } else { Display::None };
-        let label = fps_label(meter.shown);
-        if t.0 != label {
-            t.0 = label;
-        }
-    }
-}
 
 #[derive(Resource, Default)]
 struct DevConsole {
@@ -588,11 +515,6 @@ fn take_ready(rx: &mut Option<std::sync::mpsc::Receiver<VorbisPcmAudio>>) -> Opt
         Err(std::sync::mpsc::TryRecvError::Empty) => None,
     }
 }
-
-/// Frontend state: the start menu is shown (and the sim paused)
-/// until the user presses Enter.
-#[derive(Resource, Default)]
-struct Started(bool);
 
 /// Index into sim telemetry events already consumed by audio
 /// hooks, plus the sim tick it was synced at (a tick regression
@@ -3674,12 +3596,6 @@ struct VegetationModels {
     tree_mat: Option<Handle<StandardMaterial>>,
 }
 
-/// Snapshot load deferred until after a scene transition lands
-/// (cross-scene restore): the snapshot path to load into the
-/// freshly built target-scene sim.
-#[derive(Resource, Default)]
-struct PendingSlotLoad(Option<std::path::PathBuf>);
-
 /// Island world materials retained for transition rebuilds.
 #[derive(Resource)]
 struct WorldMatsRes(WorldMaterials);
@@ -4348,39 +4264,6 @@ fn load_brush_colliders(sim: &mut SimWorld, game_dir: &std::path::Path, terrain_
     }
     eprintln!("cryoxide: spawned {brush_count} brushes ({matched_total} of {} GUID-matched to layer placements)", brush_names.len());
     (brush_count, matched_total)
-}
-
-/// Staged startup: heavy asset loading runs one stage per frame while a
-/// loading overlay is shown; the start menu is gated until done.
-#[derive(Resource, Default, Debug, PartialEq)]
-struct LoadState {
-    stage: usize,
-    total: usize,
-    done: bool,
-}
-
-impl LoadState {
-    const STAGES: usize = 4;
-
-    fn new() -> Self {
-        Self { stage: 0, total: Self::STAGES, done: false }
-    }
-
-    fn advance(&mut self) {
-        self.stage += 1;
-        if self.stage >= self.total {
-            self.done = true;
-        }
-    }
-
-    /// Overlay text (empty once loaded).
-    fn text(&self) -> String {
-        if self.done {
-            String::new()
-        } else {
-            format!("LOADING world... ({}/{})", self.stage.min(self.total), self.total)
-        }
-    }
 }
 
 /// First existing game asset directory, if any.
