@@ -96,6 +96,12 @@ def quirk_scores(text):
     return {k: round(100.0 * v["handled"] / v["total"], 1) for k, v in out.items()}
 
 
+# Subsystems exercised by the recorded gameplay session
+# (tools/integration_audit.py: move/jump/grenade/save/load).
+GAMEPLAY_SUBSYSTEMS = {
+    "simulation-core", "combat-interaction", "ai-navigation",
+    "vehicles", "environment", "app-executable",
+}
 ASSET_COMPAT_SUBSYSTEMS = {
     "simulation-core", "terrain-heightmap", "rendering-presentation",
     "animation-data", "legacy-assets", "audio", "app-executable",
@@ -414,6 +420,8 @@ def build():
         if integration is not None:
             runtime_dims["runtime_integration"] = integration.get("runtime_integration_pct", 0.0)
             runtime_dims["edge_cases"] = integration.get("edge_cases_pct", 0.0)
+            if name in GAMEPLAY_SUBSYSTEMS:
+                runtime_dims["gameplay_completeness"] = integration.get("gameplay_completeness_pct", 0.0)
         if mutation is not None:
             # Scoped sample: only the mutated scopes get credit.
             scope = {"animation-data": "anim", "physics-rigid-bodies": "physics"}.get(name)

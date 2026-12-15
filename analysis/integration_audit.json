@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-15T04:08:44",
+  "timestamp": "2026-12-15T05:01:38",
   "criteria_version": 3,
   "script": "enter,tab,down,enter,down,enter,enter",
   "checks": {
@@ -17,12 +17,12 @@
       "pass": true
     },
     "frames_presented": {
-      "value": 27,
+      "value": 28,
       "threshold": ">= 3 FPS windows",
       "pass": true
     },
     "input_to_sim": {
-      "value": 17,
+      "value": 16,
       "threshold": "sim tick > 0 after scripted Start",
       "pass": true
     },
@@ -48,8 +48,44 @@
       "value": "8 passed / 0 failed",
       "threshold": "all pass",
       "pass": true
+    },
+    "gameplay_moved": {
+      "value": 11.7,
+      "threshold": ">= 2 m",
+      "pass": true
+    },
+    "gameplay_jumped": {
+      "value": true,
+      "threshold": "Jump cue",
+      "pass": true
+    },
+    "gameplay_landed": {
+      "value": true,
+      "threshold": "Land cue",
+      "pass": true
+    },
+    "gameplay_grenade_used": {
+      "value": 1,
+      "threshold": ">= 1 ItemUse cue",
+      "pass": true
+    },
+    "gameplay_checkpoint_saved": {
+      "value": true,
+      "threshold": "saved slot logged",
+      "pass": true
+    },
+    "gameplay_checkpoint_loaded": {
+      "value": true,
+      "threshold": "loaded slot logged",
+      "pass": true
+    },
+    "gameplay_no_panic": {
+      "value": 0,
+      "threshold": "0",
+      "pass": true
     }
   },
   "runtime_integration_pct": 100.0,
-  "edge_cases_pct": 100.0
+  "edge_cases_pct": 100.0,
+  "gameplay_completeness_pct": 100.0
 }

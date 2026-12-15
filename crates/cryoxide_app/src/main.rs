@@ -277,20 +277,35 @@ struct MenuOpen(bool);
 #[derive(Resource, Default)]
 struct FrontendDebug(bool);
 
-/// Scripted frontend input for headless verification
-/// (`CRYOXIDE_FRONTEND_SCRIPT="down,down,enter,escape,..."`): one token
-/// fires every `interval` frames once loading finished, so menu flows
-/// can be exercised from the log without sending synthetic keyboard
-/// events to the desktop. Tokens: up/down/left/right/enter/space/
-/// escape/tab.
+/// One scripted input token: an optional key held for `frames`
+/// frames and/or a one-shot fire edge (`key*frames` holds, plain
+/// tokens are one frame).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct ScriptToken {
+    key: Option<KeyCode>,
+    fire: bool,
+    frames: u32,
+}
+
+/// Scripted input for headless verification
+/// (`CRYOXIDE_FRONTEND_SCRIPT="enter,w*40,space,g,tab,down,enter"`):
+/// tokens drive the frontend AND gameplay (movement is held, actions
+/// are one-shot edges), so recorded sessions can exercise the real
+/// gameplay loop without sending synthetic keyboard events to the
+/// desktop. Tokens: up/down/left/right/enter/space/escape/tab plus
+/// gameplay w/a/s/d/fire/g/medkit(1)/dash(shift)/surge(q)/use(e).
 #[derive(Resource)]
 struct FrontendScript {
-    tokens: Vec<KeyCode>,
+    tokens: Vec<ScriptToken>,
     next: usize,
-    frame: u64,
-    interval: u64,
-    /// Token firing on the current frame (consumed by `pressed`).
-    current: Option<KeyCode>,
+    /// Frames the current token has left to be held.
+    remaining: u32,
+    /// Inter-token pause so a menu transition can settle.
+    wait: u32,
+    gap: u32,
+    current: Option<ScriptToken>,
+    /// True only on the first frame of the current token.
+    just: bool,
     done: bool,
 }
 
@@ -299,58 +314,108 @@ impl Default for FrontendScript {
         let tokens = std::env::var("CRYOXIDE_FRONTEND_SCRIPT")
             .map(|s| parse_frontend_script(&s))
             .unwrap_or_default();
+        let done = tokens.is_empty();
         Self {
-            done: tokens.is_empty(),
             tokens,
             next: 0,
-            frame: 0,
-            interval: 20,
+            remaining: 0,
+            wait: 0,
+            gap: 10,
             current: None,
+            just: false,
+            done,
         }
     }
 }
 
 impl FrontendScript {
-    /// Advance the script clock (only once loading finished) and
-    /// latch the token for this frame.
+    /// Advance the script clock (only once loading finished) and latch
+    /// the current token.
     fn tick(&mut self, enabled: bool) {
-        self.current = None;
+        self.just = false;
         if !enabled || self.done {
             return;
         }
-        self.frame += 1;
-        if self.frame % self.interval != 0 {
+        if self.wait > 0 {
+            self.wait -= 1;
             return;
         }
-        if let Some(key) = self.tokens.get(self.next) {
-            self.current = Some(*key);
-            eprintln!("cryoxide: frontend script: {key:?} ({}/{})", self.next + 1, self.tokens.len());
-            self.next += 1;
-            if self.next >= self.tokens.len() {
-                self.done = true;
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            if self.remaining == 0 {
+                self.current = None;
+                self.wait = self.gap;
             }
+            return;
+        }
+        if let Some(tok) = self.tokens.get(self.next).copied() {
+            eprintln!(
+                "cryoxide: script: key={:?} fire={} x{} ({}/{})",
+                tok.key, tok.fire, tok.frames, self.next + 1, self.tokens.len()
+            );
+            self.current = Some(tok);
+            self.next += 1;
+            self.just = true;
+            self.remaining = tok.frames;
+        } else {
+            self.done = true;
         }
     }
 
-    fn pressed(&self, key: KeyCode) -> bool {
-        self.current == Some(key)
+    /// Key held this frame (real "pressed" semantics).
+    fn held(&self, key: KeyCode) -> bool {
+        self.current.is_some_and(|t| t.key == Some(key))
+    }
+
+    /// Key edge this frame (real "just_pressed" semantics).
+    fn tapped(&self, key: KeyCode) -> bool {
+        self.just && self.current.is_some_and(|t| t.key == Some(key))
+    }
+
+    /// Primary-fire edge this frame.
+    fn fire(&self) -> bool {
+        self.just && self.current.is_some_and(|t| t.fire)
     }
 }
 
-/// Parse the comma-separated script tokens (unknown tokens are
-/// skipped; whitespace and case are ignored).
-fn parse_frontend_script(text: &str) -> Vec<KeyCode> {
+/// Parse the comma-separated script tokens (`key` or `key*frames`);
+/// unknown tokens are skipped, whitespace and case are ignored.
+fn parse_frontend_script(text: &str) -> Vec<ScriptToken> {
     text.split(',')
-        .filter_map(|t| match t.trim().to_ascii_lowercase().as_str() {
-            "up" => Some(KeyCode::ArrowUp),
-            "down" => Some(KeyCode::ArrowDown),
-            "left" => Some(KeyCode::ArrowLeft),
-            "right" => Some(KeyCode::ArrowRight),
-            "enter" | "return" => Some(KeyCode::Enter),
-            "space" => Some(KeyCode::Space),
-            "escape" | "esc" => Some(KeyCode::Escape),
-            "tab" => Some(KeyCode::Tab),
-            _ => None,
+        .filter_map(|t| {
+            let t = t.trim();
+            let (name, frames) = match t.split_once('*') {
+                Some((n, f)) => (
+                    n.trim(),
+                    f.trim().parse::<u32>().ok().filter(|v| *v > 0).unwrap_or(1),
+                ),
+                None => (t, 1),
+            };
+            let lower = name.to_ascii_lowercase();
+            if lower == "fire" {
+                return Some(ScriptToken { key: None, fire: true, frames });
+            }
+            let key = match lower.as_str() {
+                "up" => KeyCode::ArrowUp,
+                "down" => KeyCode::ArrowDown,
+                "left" => KeyCode::ArrowLeft,
+                "right" => KeyCode::ArrowRight,
+                "enter" | "return" => KeyCode::Enter,
+                "space" | "jump" => KeyCode::Space,
+                "escape" | "esc" => KeyCode::Escape,
+                "tab" => KeyCode::Tab,
+                "w" => KeyCode::KeyW,
+                "a" => KeyCode::KeyA,
+                "s" => KeyCode::KeyS,
+                "d" => KeyCode::KeyD,
+                "g" | "grenade" => KeyCode::KeyG,
+                "1" | "medkit" => KeyCode::Digit1,
+                "shift" | "dash" => KeyCode::ShiftLeft,
+                "q" | "surge" => KeyCode::KeyQ,
+                "e" | "use" => KeyCode::KeyE,
+                _ => return None,
+            };
+            Some(ScriptToken { key: Some(key), fire: false, frames })
         })
         .collect()
 }
@@ -6452,6 +6517,7 @@ fn player_input(
     console: Res<DevConsole>,
     mut queue: ResMut<InputQueue>,
     mut suppress_grab: ResMut<SuppressNextGrab>,
+    script: Res<FrontendScript>,
 ) {
     if menu.0 || !started.0 || console.open {
         for _ in mouse_motion.read() {}
@@ -6463,6 +6529,11 @@ fn player_input(
     // frontend button (closing the menu) must not grab: suppress it.
     let clicked = mouse_buttons.just_pressed(MouseButton::Left) && !suppress_grab.0;
     suppress_grab.0 = false;
+    // Scripted input (headless verification) merges with real input:
+    // held keys for movement, one-shot edges for actions, a fire edge.
+    let down = |k: KeyCode| keys.pressed(k) || script.held(k);
+    let tap = |k: KeyCode| keys.just_pressed(k) || script.tapped(k);
+    let script_fire = script.fire();
     let was_grabbed = view.cursor_grabbed;
     let released = keys.just_pressed(KeyCode::Escape);
     if let Ok(mut cursor) = cursors.single_mut() {
@@ -6486,16 +6557,16 @@ fn player_input(
     let forward = forward_xz(view.rig.target_yaw());
     let right = right_xz(view.rig.target_yaw());
     let mut dir = Vec3::ZERO;
-    if keys.pressed(binds.forward) {
+    if down(binds.forward) {
         dir += forward;
     }
-    if keys.pressed(binds.back) {
+    if down(binds.back) {
         dir -= forward;
     }
-    if keys.pressed(binds.right) {
+    if down(binds.right) {
         dir += right;
     }
-    if keys.pressed(binds.left) {
+    if down(binds.left) {
         dir -= right;
     }
     let accel_len = sim.0.config().player_accel;
@@ -6507,28 +6578,28 @@ fn player_input(
     let driving = player_id
         .as_ref()
         .is_some_and(|pid| sim.0.vehicle_of_driver(pid.0).is_some());
-    let e_pressed = keys.just_pressed(binds.use_key);
+    let e_pressed = tap(binds.use_key);
     let equipment = EquipmentKeys {
-        medkit: keys.just_pressed(binds.medkit),
-        grenade: keys.just_pressed(binds.grenade),
-        dash: keys.just_pressed(binds.dash),
-        surge: keys.just_pressed(binds.surge),
+        medkit: tap(binds.medkit),
+        grenade: tap(binds.grenade),
+        dash: tap(binds.dash),
+        surge: tap(binds.surge),
         throttle: if driving {
-            (keys.pressed(binds.forward) as i32 - keys.pressed(binds.back) as i32) as f32
+            (down(binds.forward) as i32 - down(binds.back) as i32) as f32
         } else {
             0.0
         },
         steer: if driving {
-            (keys.pressed(binds.right) as i32 - keys.pressed(binds.left) as i32) as f32
+            (down(binds.right) as i32 - down(binds.left) as i32) as f32
         } else {
             0.0
         },
-        brake: driving && keys.just_pressed(binds.jump),
+        brake: driving && tap(binds.jump),
         enter_vehicle: e_pressed && !driving,
         exit_vehicle: e_pressed && driving,
         // Fire only once the cursor is already grabbed, so the click that
         // grabs it does not also shoot.
-        fire: was_grabbed && clicked && !driving,
+        fire: (was_grabbed && clicked || script_fire) && !driving,
         aim: if driving {
             CoreVec3::ZERO
         } else {
@@ -6542,7 +6613,7 @@ fn player_input(
         } else {
             CoreVec3::new(accel.x, accel.y, accel.z)
         },
-        !driving && keys.just_pressed(binds.jump),
+        !driving && tap(binds.jump),
         equipment,
     ));
 }
@@ -6766,8 +6837,8 @@ fn frontend_input(
     let debug = p.debug.0;
     let pressed = {
         let keys = &p.keys;
-        let scripted = p.script.current;
-        move |k: KeyCode| keys.just_pressed(k) || scripted == Some(k)
+        let script = &p.script;
+        move |k: KeyCode| keys.just_pressed(k) || script.tapped(k)
     };
 
     // Pause toggle (in game): Tab opens (releases cursor) / closes
@@ -8297,6 +8368,7 @@ mod tests {
                     };
                     let got: Vec<String> = parse_frontend_script(&text)
                         .iter()
+                        .filter_map(|t| t.key)
                         .map(|k| format!("{k:?}"))
                         .collect();
                     let want: Vec<String> = if t[2] == "none" {
@@ -9448,43 +9520,51 @@ mod tests {
 
     #[test]
     fn frontend_script_parses_tokens_and_fires_in_order() {
-        let keys = parse_frontend_script(" Down,down , ENTER,escape,tab,bogus,space,right,left,up ");
+        let toks = parse_frontend_script(
+            " Down,down , ENTER,escape,tab,bogus,space,right,left,up,w*3,fire ",
+        );
+        let keys: Vec<Option<KeyCode>> = toks.iter().map(|t| t.key).collect();
         assert_eq!(
             keys,
             vec![
-                KeyCode::ArrowDown,
-                KeyCode::ArrowDown,
-                KeyCode::Enter,
-                KeyCode::Escape,
-                KeyCode::Tab,
-                KeyCode::Space,
-                KeyCode::ArrowRight,
-                KeyCode::ArrowLeft,
-                KeyCode::ArrowUp,
+                Some(KeyCode::ArrowDown),
+                Some(KeyCode::ArrowDown),
+                Some(KeyCode::Enter),
+                Some(KeyCode::Escape),
+                Some(KeyCode::Tab),
+                Some(KeyCode::Space),
+                Some(KeyCode::ArrowRight),
+                Some(KeyCode::ArrowLeft),
+                Some(KeyCode::ArrowUp),
+                Some(KeyCode::KeyW),
+                None,
             ]
         );
+        assert_eq!(toks[9].frames, 3, "w*3 holds for 3 frames");
+        assert!(toks[10].fire, "fire token");
         assert!(parse_frontend_script("").is_empty());
-        // Script clock: nothing before loading finishes; one token per
-        // interval afterwards, in order, then done.
-        let mut s = FrontendScript {
-            tokens: keys,
+        // Hold semantics: w*3 is down for exactly 3 frames and edges once.
+        let mut sc = FrontendScript {
+            tokens: parse_frontend_script("w*3,space"),
             next: 0,
-            frame: 0,
-            interval: 2,
+            remaining: 0,
+            wait: 0,
+            gap: 2,
             current: None,
+            just: false,
             done: false,
         };
-        s.tick(false);
-        assert_eq!(s.current, None, "gated on load");
-        let mut fired = Vec::new();
-        for _ in 0..40 {
-            s.tick(true);
-            if let Some(k) = s.current {
-                fired.push(k);
+        let (mut held, mut edges) = (0, 0);
+        for _ in 0..12 {
+            sc.tick(true);
+            if sc.held(KeyCode::KeyW) {
+                held += 1;
+            }
+            if sc.tapped(KeyCode::KeyW) {
+                edges += 1;
             }
         }
-        assert_eq!(fired, s.tokens, "all tokens fired in order exactly once");
-        assert!(s.done);
+        assert_eq!((held, edges), (3, 1), "w held 3 frames, one edge");
     }
 
     #[test]
