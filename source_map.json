@@ -43,12 +43,11 @@
       "tests": [
         "tools/heightmap_oracle.py (exact walks, 4800 samples)"
       ],
-      "status": "matches (Q-HM-1 resolved: scale = fHeightmapZRatio)",
+      "status": "matches (Q-HM-1 resolved; surface-bit mask applied)",
       "gaps": [
-        "vegetation type-2 pos@+43/angle@+61 fix in flight",
-        "triangular GetZApr vs bilinear",
-        "surface-type bits unmasked in heights",
-        "StatInstGroupChunk typed fields"
+        "triangular GetZApr vs bilinear (next slice)",
+        "StatInstGroupChunk typed fields",
+        "node footer surfTypes/geomErrors opaque"
       ]
     },
     {

@@ -210,13 +210,21 @@ pub struct AfterBNode {
 }
 
 impl AfterBNode {
-    /// Decoded heights `min_height + raw * height_scale`
-    /// for leaf nodes (empty for internal nodes).
+    /// Decoded heights `min_height + (raw & ~15) * height_scale`
+    /// for leaf nodes (empty for internal nodes). SDK
+    /// `SRangeInfo::GetHeight` masks the low 4 surface-type bits
+    /// (`STYPE_BIT_MASK=15`, `terrain_hmap.cpp`); 15 = hole.
     pub fn decoded_heights(&self) -> Vec<f32> {
         self.samples
             .iter()
-            .map(|&r| self.min_height + r as f32 * self.height_scale)
+            .map(|&r| self.min_height + (r & !15u16) as f32 * self.height_scale)
             .collect()
+    }
+
+    /// Per-sample surface-type nibble (low 4 bits of each raw u16;
+    /// 15 = hole). Empty for internal nodes.
+    pub fn surface_types(&self) -> Vec<u8> {
+        self.samples.iter().map(|&r| (r & 15) as u8).collect()
     }
 }
 
@@ -1521,7 +1529,8 @@ mod tests {
         assert_eq!(nodes[1].samples, vec![0, 1, 2, 3, 4, 5, 6, 7, 8]);
         let h = nodes[1].decoded_heights();
         assert!((h[0] - 10.0).abs() < 1e-6);
-        assert!((h[4] - 10.004).abs() < 1e-6);
+        // Raw 4 masked to 0 by the SDK surface-type bits (& ~15).
+        assert!((h[4] - 10.0).abs() < 1e-6);
         assert_eq!(parse_after_b_nodes(&bytes, 10_000), Err(HeightmapError::Truncated));
     }
 
@@ -1579,17 +1588,18 @@ mod tests {
 
     #[test]
     fn synthetic_height_at_bilinear() {
-        // Two 2x2 leaves sharing the edge x=64, heights 10..40 (scale 1).
-        let left = synthetic_leaf([0.0, 0.0, 10.0], [64.0, 64.0, 40.0], vec![0, 10, 20, 30], 1.0);
-        let right = synthetic_leaf([64.0, 0.0, 10.0], [128.0, 64.0, 40.0], vec![20, 30, 40, 50], 1.0);
+        // Two 2x2 leaves sharing the edge x=64 (raw samples are
+        // multiples of 16 so the SDK surface-bit mask is a no-op).
+        let left = synthetic_leaf([0.0, 0.0, 10.0], [64.0, 64.0, 58.0], vec![0, 16, 32, 48], 1.0);
+        let right = synthetic_leaf([64.0, 0.0, 10.0], [128.0, 64.0, 90.0], vec![32, 48, 64, 80], 1.0);
         let nodes = vec![left, right];
-        // Column-major: index = x*n+y. Left leaf heights: (0,0)=10,(0,1)=20,(1,0)=30,(1,1)=40.
+        // Column-major: index = x*n+y. Left leaf heights: (0,0)=10,(0,1)=26,(1,0)=42,(1,1)=58.
         assert_eq!(height_at(&nodes, 0.0, 0.0), Some(10.0));
-        assert_eq!(height_at(&nodes, 32.0, 32.0), Some(25.0)); // center of left leaf
-        // Shared edge x=64: left leaf right column (30,40 @y=0,64) vs right leaf left column (30,40): continuous.
-        assert_eq!(height_at(&nodes, 64.0, 0.0), Some(30.0));
-        assert_eq!(height_at(&nodes, 64.0, 64.0), Some(40.0));
-        assert_eq!(height_at(&nodes, 128.0, 64.0), Some(60.0));
+        assert_eq!(height_at(&nodes, 32.0, 32.0), Some(34.0)); // center of left leaf
+        // Shared edge x=64: left leaf right column (42,58 @y=0,64) vs right leaf left column (42,58): continuous.
+        assert_eq!(height_at(&nodes, 64.0, 0.0), Some(42.0));
+        assert_eq!(height_at(&nodes, 64.0, 64.0), Some(58.0));
+        assert_eq!(height_at(&nodes, 128.0, 64.0), Some(90.0));
         assert_eq!(height_at(&nodes, -1.0, 64.0), None);
         assert_eq!(height_at(&nodes, 64.0, 65.0), None);
     }
@@ -1603,7 +1613,7 @@ mod tests {
             let leaf = nodes.iter().find(|n| n.samples_per_side == 33).unwrap();
             let cx = (leaf.min[0] + leaf.max[0]) / 2.0;
             let cy = (leaf.min[1] + leaf.max[1]) / 2.0;
-            let center_exact = leaf.min_height + leaf.samples[16 * 33 + 16] as f32 * leaf.height_scale;
+            let center_exact = leaf.min_height + (leaf.samples[16 * 33 + 16] & !15u16) as f32 * leaf.height_scale;
             let got = height_at(&nodes, cx, cy).unwrap();
             assert!((got - center_exact).abs() < 1e-4, "{got} vs {center_exact}");
             // Edge continuity: sample just inside both sides of this

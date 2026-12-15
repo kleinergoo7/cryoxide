@@ -8,7 +8,7 @@ Reimplements from spec (float64, no shared code):
 - afterB quadtree node stream walk (41-byte headers, sample
   counts, exact size formula, <=4096-byte resync),
 - leaf height_at: first containing leaf, decoded heights
-  min_height + raw*height_scale, edge-inclusive bilinear.
+  min_height + (raw & ~15)*height_scale (SDK surface-type mask), edge-inclusive bilinear.
 
 Regenerate with: python3 tools/heightmap_oracle.py
 """
@@ -179,7 +179,7 @@ def height_at(leaves_by_sector, leaves, x, y):
             n = nd["n"]
             if n < 2:
                 return None
-            heights = [nd["min_h"] + r * nd["scale"] for r in nd["samples"]]
+            heights = [nd["min_h"] + (r & ~15) * nd["scale"] for r in nd["samples"]]
             u = (x - nd["min"][0]) / (nd["max"][0] - nd["min"][0]) * (n - 1)
             v = (y - nd["min"][1]) / (nd["max"][1] - nd["min"][1]) * (n - 1)
             x0 = min(int(math.floor(u)), n - 2)
