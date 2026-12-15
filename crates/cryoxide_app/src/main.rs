@@ -2465,16 +2465,22 @@ fn static_object_transform(o: &cryoxide_core::heightmap::VegStaticObject, terrai
     (Quat::from_mat3(&m), t)
 }
 
-/// Nearest spawn offset with 3D clearance from every type-1 static
-/// placement centre (the Solid-derived spawn can sit inside a static
-/// rock). Candidates: the origin then rings of 4..=16 m in 8
-/// directions; clearance is measured from the eye (ground + 1.5 m).
-/// Returns the feet position snapped to terrain + 0.5 m, or None when
-/// no candidate is clear or terrain is unavailable.
+/// Nearest spawn offset with clearance from static placements and
+/// from typed vegetation / ground cover (the Solid-derived spawn can
+/// sit inside a rock or a bush). Static records are tested against
+/// their world AABB expanded by 6 m; typed vegetation requires
+/// horizontal distance >= max(1.5, 3.0*scale) m and cover >= 1.5 m.
+/// Candidates: the origin then rings of 4..=128 m in 16 directions;
+/// the eye is ground + 1.5 m. Returns the feet position snapped to
+/// terrain + 0.5 m, or None when no candidate is clear or terrain is
+/// unavailable.
 fn suggest_clear_spawn(
     records: &[cryoxide_core::heightmap::VegStaticObject],
+    typed: &[(u8, [f32; 3], f32, f32)],
+    cover: &[([f32; 3], f32)],
     terrain: &Heightfield,
     terrain_shift: f32,
+    water_y: f32,
     centre: [f32; 2],
 ) -> Option<[f32; 3]> {
     const CLEAR: f32 = 6.0;
@@ -2501,6 +2507,10 @@ fn suggest_clear_spawn(
     for (dx, dz) in candidates {
         let (x, z) = (centre[0] + dx, centre[1] + dz);
         let Some(ground) = terrain.height_at(x, z) else { continue };
+        // Never spawn in the ocean/swim region.
+        if water_y.is_finite() && ground + 0.5 < water_y + 0.3 {
+            continue;
+        }
         let eye = [x, ground + 1.5, z];
         // Signed distance outside the nearest box (negative = inside).
         let mut worst = f32::INFINITY;
@@ -2514,7 +2524,26 @@ fn suggest_clear_spawn(
         if worst > best.2 {
             best = (dx, dz, worst);
         }
-        if worst >= CLEAR {
+        // Canopies overhang their base, so the typed radius is
+        // generous: max(2 m, 3x scale); cover 2 m.
+        let veg_clear = typed.iter().all(|(_, q, _, sc)| {
+            // Authored scale reaches 10x for large trees; cap its
+            // contribution so the search stays feasible (a strict
+            // 8..16 m radius left no candidate in the spawn valley).
+            let r = (3.0 * sc).max(2.0);
+            (q[0] - x).powi(2) + (q[2] - z).powi(2) >= r * r
+        }) && cover
+            .iter()
+            .all(|(q, _)| (q[0] - x).powi(2) + (q[2] - z).powi(2) >= 2.0 * 2.0);
+        if worst >= CLEAR && veg_clear {
+            if std::env::var_os("CRYOXIDE_STATIC_DEBUG").is_some() {
+                let d2 = |q: [f32; 3]| ((q[0] - x).powi(2) + (q[2] - z).powi(2)).sqrt();
+                let nt = typed.iter().map(|(_, q, _, _)| d2(*q)).fold(f32::INFINITY, f32::min);
+                let nc = cover.iter().map(|(q, _)| d2(*q)).fold(f32::INFINITY, f32::min);
+                eprintln!(
+                    "cryoxide: spawn clearance pick ({x:.1},{z:.1}): nearest typed {nt:.1} m, cover {nc:.1} m"
+                );
+            }
             return Some([x, ground + 0.5, z]);
         }
     }
@@ -5629,7 +5658,15 @@ fn setup(
     // above the eye). Choose the nearest offset with 3D clearance
     // from every decoded static placement instead of a rendering
     // workaround; the terrain patch is far larger than the offset.
-    if let Some(p) = suggest_clear_spawn(&world.static_records, &terrain.0, shift.0, [spawn.x, spawn.z]) {
+    if let Some(p) = suggest_clear_spawn(
+        &world.static_records,
+        &world.veg_typed_instances,
+        &world.veg_cover_instances,
+        &terrain.0,
+        shift.0,
+        water_level.0,
+        [spawn.x, spawn.z],
+    ) {
         if (p[0] - spawn.x).abs() > 0.5 || (p[2] - spawn.z).abs() > 0.5 {
             eprintln!(
                 "cryoxide: spawn clearance: ({:.1},{:.1},{:.1}) -> ({:.1},{:.1},{:.1})",

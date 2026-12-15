@@ -61,6 +61,17 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
+- **Spawn clearance vs vegetation (2026-12-15):** clearance now also
+  tests typed vegetation (max(2 m, 3x scale)) and cover (2 m), plus a
+  water-level rejection (a candidate below the ocean was chosen once).
+  At the chosen spawn the nearest typed instance is 6.4 m. A stricter
+  8-16 m typed radius made every candidate within 128 m infeasible in
+  this valley (logged "no clear spawn"), so it was reverted as
+  documented. The centre pixel of the in-game frame is a nearby
+  vegetation surface that reveals terrain when hidden - i.e. normal
+  forest proximity, not a wall. Spawn-clearance diagnostics:
+  `CRYOXIDE_STATIC_DEBUG=1`.
+
 - **In-game grey view (2026-12-15, resolved as a measurement artifact +
   one minor visual issue):** a conclusive bisect that keeps spawn order and
   material allocation identical (hide via `Visibility::Hidden` after
