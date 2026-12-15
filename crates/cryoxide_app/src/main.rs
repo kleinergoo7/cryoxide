@@ -5056,7 +5056,11 @@ fn spawn_static_scene(
         MeshMaterial3d(brush_mat),
         Transform::IDENTITY,
     ));
-    if !hidden_world_category("props") {
+    // CRYOXIDE_HIDE_WORLD keeps spawn ORDER and material allocation
+    // identical (only the spawn is skipped), so the bisect cannot be
+    // confounded by shifted material indices.
+    let hide_props = hidden_world_category("props");
+    if !hide_props {
         commands.spawn((
             SceneMesh,
             Mesh3d(meshes.add(world.props.to_mesh())),
@@ -5093,26 +5097,27 @@ fn spawn_static_scene(
         prop_mat_handles.insert(idx, h.clone());
         h
     };
-    for bucket in world.prop_buckets.iter().filter(|_| !hidden_world_category("props")) {
+    for bucket in &world.prop_buckets {
         if bucket.mesh.is_empty() {
             continue;
         }
         let handle = resolve_handle(bucket.material, materials, images);
-        commands.spawn((
+        let spawned = commands.spawn((
             SceneMesh,
             Mesh3d(meshes.add(bucket.mesh.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
-        ));
+        )).id();
+        if hide_props { commands.entity(spawned).insert(Visibility::Hidden); }
     }
-    for lp in world.lod_props.iter().filter(|_| !hidden_world_category("props")) {
+    for lp in &world.lod_props {
         let handles: Vec<Handle<Mesh>> = lp.levels.iter().map(|d| meshes.add(d.to_mesh())).collect();
         let mat_handle = if lp.material == NO_TEXTURE {
             prop_mat.clone()
         } else {
             resolve_handle(lp.material, materials, images)
         };
-        commands.spawn((
+        let spawned = commands.spawn((
             SceneMesh,
             Mesh3d(handles[0].clone()),
             MeshMaterial3d(mat_handle),
@@ -5122,7 +5127,8 @@ fn spawn_static_scene(
                 tracker: world_mesh::LodTracker::default(),
             },
             Transform::IDENTITY,
-        ));
+        )).id();
+        if hide_props { commands.entity(spawned).insert(Visibility::Hidden); }
     }
     if !world.ocean.is_empty() && !hidden_world_category("ocean") {
         commands.spawn((
@@ -5173,7 +5179,7 @@ fn spawn_static_scene(
     // Spawned even when empty in the initial patch so streaming
     // rebuilds can fill them later.
     for ((type_idx, _, _), (mesh_data, mat_idx)) in world.veg_type_geoms.iter().zip(world.veg_objects.iter()) {
-        if hidden_world_category("veg") { continue; }
+        let hide_veg = hidden_world_category("veg");
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5191,14 +5197,15 @@ fn spawn_static_scene(
             }
             _ => prop_mat.clone(),
         };
-        commands.spawn((
+        let spawned = commands.spawn((
             SceneMesh,
             VegObjectMesh(*type_idx),
             bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
-        ));
+        )).id();
+        if hide_veg { commands.entity(spawned).insert(Visibility::Hidden); }
     }
     // Distance clouds (type-14 records): soft-blended quads.
     for (mesh_data, mat_idx) in &world.clouds {
@@ -5234,7 +5241,7 @@ fn spawn_static_scene(
     // Spawned even when empty in the initial patch so streaming
     // rebuilds can fill them later.
     for (mat_byte, (mesh_data, mat_idx)) in world.decal_groups.iter().zip(world.decals.iter()) {
-        if hidden_world_category("decals") { continue; }
+        let hide_decals = hidden_world_category("decals");
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5252,14 +5259,15 @@ fn spawn_static_scene(
             }
             _ => prop_mat.clone(),
         };
-        commands.spawn((
+        let spawned = commands.spawn((
             SceneMesh,
             StaticDecalMesh(*mat_byte),
             bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
-        ));
+        )).id();
+        if hide_decals { commands.entity(spawned).insert(Visibility::Hidden); }
     }
     // Static objects (type-1 records): opaque textured rocks /
     // structures (default alpha mode), two-sided like the other
@@ -5268,7 +5276,7 @@ fn spawn_static_scene(
     for (((model_idx, mat_b), _, _), (mesh_data, mat_idx)) in
         world.static_geoms.iter().zip(world.static_objects.iter())
     {
-        if hidden_world_category("statics") { continue; }
+        let hide_statics = hidden_world_category("statics");
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5285,19 +5293,20 @@ fn spawn_static_scene(
             }
             _ => prop_mat.clone(),
         };
-        commands.spawn((
+        let spawned = commands.spawn((
             SceneMesh,
             StaticObjectMesh(*model_idx, *mat_b),
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
-        ));
+        )).id();
+        if hide_statics { commands.entity(spawned).insert(Visibility::Hidden); }
     }
     // Shoreline strips (type-12 records, ribbon quads):
     // soft-blend like decals; spawned even when empty in the
     // initial patch for streaming rebuilds.
     for (mat_b, (mesh_data, mat_idx)) in world.strip_groups.iter().zip(world.strip_meshes.iter()) {
-        if hidden_world_category("strips") { continue; }
+        let hide_strips = hidden_world_category("strips");
         let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
@@ -5315,14 +5324,15 @@ fn spawn_static_scene(
             }
             _ => prop_mat.clone(),
         };
-        commands.spawn((
+        let spawned = commands.spawn((
             SceneMesh,
             StripMesh(*mat_b),
             bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(mesh_data.to_mesh())),
             MeshMaterial3d(handle),
             Transform::IDENTITY,
-        ));
+        )).id();
+        if hide_strips { commands.entity(spawned).insert(Visibility::Hidden); }
     }
 }
 

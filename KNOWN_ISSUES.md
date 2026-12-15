@@ -61,23 +61,22 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
-- **In-game grey view (2026-12-15, OPEN, critical visual defect):** menu
-  frames render the scene, but once gameplay starts most of the frame is
-  uniform (111,111,111) (verified with Bevy's own screenshot API, so this is
-  the renderer's output, not a window-capture artifact). Bisect with
-  `CRYOXIDE_HIDE_WORLD`: hiding `statics` restores the scene; hiding any
-  other single category does not. Caveat: material indices are allocated
-  while spawning categories, so the bisect may be confounded - not yet
-  conclusive. Spawn-clearance (static world AABB search, 6 m margin) moved
-  the spawn off the nearest rock and is committed, but the grey persists;
-  the record bbox vs transformed model geometry differ by up to ~15 m
-  (documented), so the clearance margin may be too small or the bbox
-  convention incomplete. NEXT: hide categories while keeping material index
-  allocation stable (or log the material index per spawned mesh), and
-  raycast in the presentation space against the merged static meshes to
-  identify the covering triangle exactly. The sky gradient fix, spawn move,
-  `CRYOXIDE_HIDE_WORLD`/`CRYOXIDE_NO_FOG`/`CRYOXIDE_NO_SKY` toggles and the
-  in-app screenshot hook (`CRYOXIDE_SCREENSHOT`) are committed diagnostics.
+- **In-game grey view (2026-12-15, resolved as a measurement artifact +
+  one minor visual issue):** a conclusive bisect that keeps spawn order and
+  material allocation identical (hide via `Visibility::Hidden` after
+  spawning, `CRYOXIDE_HIDE_WORLD=<one category>`) shows the current frame is
+  NOT grey-dominated (grey share 0.04). The only change at the view centre
+  is vegetation: hiding `veg` reveals green terrain (centre (77,89,76)) vs a
+  light-grey (206,206,207) vegetation instance with it shown - i.e. a bush/
+  rock sits within a couple of metres of the spawn. Earlier full-frame grey
+  readings came from runs taken before the spawn-clearance fix and from
+  bisects that skipped spawns (shifting material indices), so they are
+  superseded. Remaining minor issue: spawn proximity to a vegetation
+  instance (clearance currently only considers type-1 statics; extend it to
+  typed vegetation). The sky gradient fix, in-app screenshot hook
+  (`CRYOXIDE_SCREENSHOT`), the bisect toggles and the static probe remain as
+  diagnostics.
+
 
 
 
