@@ -3716,6 +3716,8 @@ fn build_dynamic_mesh(
     helena: Option<&PosedHarry>,
     sim: &cryoxide_core::sim::Simulation,
     lip_weights: Option<(f32, f32)>,
+    anim_phases: &mut std::collections::HashMap<u64, cryoxide_core::anim::ProceduralAnim>,
+    anim_dt: f32,
 ) -> world_mesh::MeshData {
     let mut data = world_mesh::MeshData::default();
     for agent in sim.agents() {
@@ -3731,9 +3733,21 @@ fn build_dynamic_mesh(
                 // 0.33 m, test-pinned — so it is not used here.)
                 // Tint is provisional (dynamic mesh has no texture
                 // binding yet); geometry/animation are real.
+                // Distance-driven locomotion phase per agent (dt from
+                // the frame clock; the sampler is deterministic).
+                let phase = {
+                    let a = anim_phases.entry(agent.entity_id).or_insert_with(|| {
+                        cryoxide_core::anim::ProceduralAnim::new(
+                            cryoxide_core::anim::AnimConfig::default(),
+                        )
+                    });
+                    a.step(anim_dt, speed, e.grounded);
+                    a.phase
+                };
                 let skinned = helena.map(|h| {
                     let weights = cryoxide_core::anim::clip_blend_weights(state, speed);
-                    let tick = (sim.tick() as u32).wrapping_add(agent.entity_id as u32 * 37);
+                    let tick = clip_tick_from_phase(phase, h.max_tick)
+                        .wrapping_add(agent.entity_id as u32 * 7);
                     let posed = h.blended_locomotion_positions(tick, weights);
                     let f = agent.facing;
                     let yaw = if f.x * f.x + f.z * f.z > 1e-9 { f.x.atan2(-f.z) } else { 0.0 };
@@ -4370,6 +4384,8 @@ fn update_dynamic_meshes(
     music: Res<MusicHandle>,
     music_assets: Res<Assets<VorbisPcmAudio>>,
     mut face: ResMut<FaceSync>,
+    time: Res<Time>,
+    mut phases: ResMut<AgentAnimPhases>,
     mut music_cursor: Local<usize>,
     mut dynamic: Query<&Mesh3d, With<DynamicMesh>>,
     mut water: Query<&Mesh3d, With<WaterMesh>>,
@@ -4396,6 +4412,8 @@ fn update_dynamic_meshes(
         helena.as_deref().map(|h| &h.0),
         &sim.0,
         lip_weights,
+        &mut phases.0,
+        time.delta_secs(),
     );
     if let Ok(handle) = dynamic.single_mut() {
         if let Some(mesh) = meshes.get_mut(handle) {
@@ -6774,6 +6792,23 @@ fn latest_populated_slot(slots: &[SlotInfo]) -> Option<u32> {
         .map(|s| s.slot)
 }
 
+/// Map a locomotion phase (radians, wrapped) onto a clip timeline of
+/// `max_tick` frames: phase 0 = first frame, phase TAU = first frame
+/// again. Negative phases wrap; a zero-length clip maps to 0.
+fn clip_tick_from_phase(phase: f32, max_tick: u32) -> u32 {
+    if max_tick == 0 || !phase.is_finite() {
+        return 0;
+    }
+    let t = (phase / std::f32::consts::TAU).rem_euclid(1.0);
+    ((t * max_tick as f32) as u32).min(max_tick - 1)
+}
+
+/// Per-agent locomotion phase (distance-driven) used to pick the
+/// skeletal clip frame, so limb motion matches each agent's speed
+/// instead of a shared global tick.
+#[derive(Resource, Default)]
+struct AgentAnimPhases(std::collections::HashMap<u64, cryoxide_core::anim::ProceduralAnim>);
+
 /// Aim the camera downhill from `spawn` (yaw only): gradient of the
 /// heightfield in the Bevy XZ plane, forward convention
 /// (sin(yaw), 0, -cos(yaw)). No-op on flat ground or bad sensitivity.
@@ -7929,6 +7964,7 @@ fn main() {
     .insert_resource(SuppressNextGrab::default())
     .insert_resource(FrontendDebug(std::env::var_os("CRYOXIDE_FRONTEND_DEBUG").is_some_and(|v| v != "0")))
     .insert_resource(FrontendScript::default())
+    .insert_resource(AgentAnimPhases::default())
     .insert_resource(PendingSlotLoad::default())
     .insert_resource(PreparedTransition::default())
     .insert_resource(VegStreamData::empty())
@@ -9078,11 +9114,11 @@ mod tests {
         use cryoxide_core::vehicle::VehicleConfig;
         let cfg = cryoxide_core::config::EngineConfig::default();
         let mut sim = cryoxide_core::sim::Simulation::new(cfg);
-        assert!(build_dynamic_mesh(None, None, None, &sim, None).is_empty());
+        assert!(build_dynamic_mesh(None, None, None, &sim, None, &mut Default::default(), 0.0).is_empty());
         let id = sim.spawn(V::new(1.0, 0.0, 1.0), 100.0).unwrap();
         sim.add_ai_agent(id, enemy_config(vec![]), V::new(1.0, 0.0, 0.0)).unwrap();
         sim.spawn_vehicle(V::new(5.0, 0.0, 5.0), 0.0, VehicleConfig::default()).unwrap();
-        let data = build_dynamic_mesh(None, None, None, &sim, None);
+        let data = build_dynamic_mesh(None, None, None, &sim, None, &mut Default::default(), 0.0);
         // One agent box + vehicle (body+cabin+4 wheels = 6 boxes):
         // 24 vertices / 36 indices per box.
         assert_eq!(data.positions.len(), 24 + 6 * 24);
@@ -9091,9 +9127,9 @@ mod tests {
         sim.spawn_vegetation(cryoxide_core::sim::VegetationKind::Bush, V::new(3.0, 0.0, 3.0), 0.8, 10.0).unwrap();
         sim.spawn_body(V::new(4.0, 1.0, 4.0), V::ZERO, 0.4, 1.0, 0.6, 0.9).unwrap();
         sim.add_water_region(cryoxide_core::math::Aabb::new(V::new(3.0, 0.0, 6.0), V::new(7.0, 1.2, 10.0))).unwrap();
-        let data2 = build_dynamic_mesh(None, None, None, &sim, None);
+        let data2 = build_dynamic_mesh(None, None, None, &sim, None, &mut Default::default(), 0.0);
         // Presentation is a pure function of sim state (incl. anim bob).
-        assert_eq!(build_dynamic_mesh(None, None, None, &sim, None), data2);
+        assert_eq!(build_dynamic_mesh(None, None, None, &sim, None, &mut Default::default(), 0.0), data2);
         // Vegetation no longer joins the dynamic box mesh (dedicated
         // per-instance entities); pickup + body boxes remain.
         assert_eq!(data2.positions.len(), 24 + 6 * 24 + 24 * 2, "pickup + body boxes");
@@ -9828,5 +9864,17 @@ mod tests {
             .filter(|(a, b)| (0..3).any(|k| (a[k] - b[k]).abs() > 1e-4))
             .count();
         assert!(moved > 10, "moved verts {moved}/1028");
+    }
+
+    #[test]
+    fn clip_tick_maps_phase_into_clip_range() {
+        use std::f32::consts::TAU;
+        assert_eq!(clip_tick_from_phase(0.0, 100), 0);
+        assert_eq!(clip_tick_from_phase(TAU, 100), 0, "wraps at full cycle");
+        assert_eq!(clip_tick_from_phase(TAU * 0.5, 100), 50);
+        assert_eq!(clip_tick_from_phase(-TAU * 0.5, 100), 50, "negative wraps");
+        assert_eq!(clip_tick_from_phase(1.0, 0), 0, "empty clip");
+        assert_eq!(clip_tick_from_phase(f32::NAN, 100), 0);
+        assert!(clip_tick_from_phase(TAU * 0.999, 100) < 100, "stays in range");
     }
 }
