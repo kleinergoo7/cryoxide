@@ -10,6 +10,31 @@ percentage claims are historical records only. Current authoritative state in
 
 ## Done and verified
 
+- **Runtime evidence + playability batch (2026-12-15) 🔄**:
+  - In-app screenshot hook (`CRYOXIDE_SCREENSHOT`/`_AT`, Bevy screenshot
+    API) - captures the renderer's own output, immune to window
+    stacking; presentation bisect toggles (`CRYOXIDE_HIDE_WORLD`,
+    `CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`) and a spawn-view raycast probe.
+  - Spawn no longer embedded in type-1 static rocks: clearance search
+    over decoded static world AABBs (6 m margin, rings to 128 m,
+    terrain-snapped, water-rejected, feasible vegetation radius),
+    world rebuilt around the final spawn.
+  - Scripted input now drives gameplay (`key*frames` holds, fire edge)
+    and a recorded session scored 7/7 (moved 11.7 m, jump, land,
+    grenade, save, load, no panic).
+  - Stored player facing (snapshot **v17**) so grenade/dash/fire work
+    while standing still; fixtures regenerated and replay-verified
+    (deliberate fingerprint change).
+  - Material fallbacks keep `.mtl` tints instead of flat white for
+    sentinel/untextured vegetation, statics and decals.
+  - Non-compensatory model (criteria v3) in `tools/fidelity.py` plus
+    reproducible dimension audits: `runtime_audit.py` (visual/
+    performance/stability), `determinism_audit.py` (temporal/numerical/
+    animation/physics/asset compatibility), `integration_audit.py`
+    (runtime integration/edge cases/gameplay), `mutation_sample.py`.
+    520 workspace tests green.
+
+
 - **25% pass complete (2026-12-15) 🔄** — three new independent
   Python oracles (terrain patch 49 records, world mesh builders 240,
   frontend logic 77) with Rust differentials; promoted FULL island map
