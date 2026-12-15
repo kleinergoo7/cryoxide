@@ -46,7 +46,7 @@ OUT = os.path.join(ROOT, "analysis", "integration_audit.json")
 BIN = "target/release/cryoxide"
 HEADLESS = "target/debug/cryoxide-headless"
 SHOT_PREFIX = "/tmp/opencode/integration_audit"
-SCRIPT = "enter,tab,down,enter,down,enter,enter"
+SCRIPT = "enter,enter,tab,down,enter,down,enter,enter"
 
 
 def main():
@@ -125,7 +125,7 @@ def main():
     # --- Gameplay completeness session ---
     gp_env = dict(os.environ)
     gp_env.update({
-        "CRYOXIDE_FRONTEND_SCRIPT": "enter,w*40,space,w*5,g,1,tab,down,enter,down,enter,enter",
+        "CRYOXIDE_FRONTEND_SCRIPT": "enter,enter,w*40,space,w*5,g,1,tab,down,enter,down,enter,enter",
         "CRYOXIDE_AUDIO_DEBUG": "1",
         "CRYOXIDE_FPS_LOG": "1",
     })

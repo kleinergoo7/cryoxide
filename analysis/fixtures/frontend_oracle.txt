@@ -30,6 +30,16 @@ screen Main 1 0 0 Main
 screen Main 1 0 1 Main
 screen Main 1 1 0 Main
 screen Main 1 1 1 Pause
+screen SinglePlayer 0 0 0 Loading
+screen SinglePlayer 1 0 0 SinglePlayer
+screen SinglePlayer 1 0 1 SinglePlayer
+screen SinglePlayer 1 1 0 SinglePlayer
+screen SinglePlayer 1 1 1 SinglePlayer
+screen Profile 0 0 0 Loading
+screen Profile 1 0 0 Profile
+screen Profile 1 0 1 Profile
+screen Profile 1 1 0 Profile
+screen Profile 1 1 1 Profile
 screen Load 0 0 0 Loading
 screen Load 1 0 0 Load
 screen Load 1 0 1 Load
@@ -50,6 +60,11 @@ screen Pause 1 0 0 Main
 screen Pause 1 0 1 Main
 screen Pause 1 1 0 Pause
 screen Pause 1 1 1 Pause
+screen Shutdown 0 0 0 Loading
+screen Shutdown 1 0 0 Shutdown
+screen Shutdown 1 0 1 Shutdown
+screen Shutdown 1 1 0 Shutdown
+screen Shutdown 1 1 1 Shutdown
 move 0 5 1 1
 move 4 5 1 0
 move 0 5 0 4
@@ -59,8 +74,12 @@ move 2 1 1 0
 move 2 1 0 0
 items Loading 0 none
 items Loading 1 none
-items Main 0 NewGame LoadGame Settings Credits Quit
-items Main 1 NewGame ContinueGame LoadGame Settings Credits Quit
+items Main 0 SinglePlayer MultiPlayer Mods Profile Settings Credits Quit
+items Main 1 SinglePlayer MultiPlayer Mods Profile Settings Credits Quit
+items SinglePlayer 0 NewGame LoadGame Back
+items SinglePlayer 1 NewGame ContinueGame LoadGame Back
+items Profile 0 ProfileDefault Back
+items Profile 1 ProfileDefault Back
 items Load 0 Slot(1) Slot(2) Slot(3) Slot(4) Slot(5) Slot(6) Slot(7) Slot(8) Slot(9) Back
 items Load 1 Slot(1) Slot(2) Slot(3) Slot(4) Slot(5) Slot(6) Slot(7) Slot(8) Slot(9) Back
 items Settings 0 SetFov SetSens SetVolume SetShadows SetVsync Back
@@ -69,6 +88,8 @@ items Credits 0 Back
 items Credits 1 Back
 items Pause 0 Resume SaveCheckpoint LoadGame Settings QuitToMenu Quit
 items Pause 1 Resume SaveCheckpoint LoadGame Settings QuitToMenu Quit
+items Shutdown 0 QuitYes QuitNo
+items Shutdown 1 QuitYes QuitNo
 latest none none
 latest 1:10 2:corrupt 3:99 3
 latest 4:corrupt none

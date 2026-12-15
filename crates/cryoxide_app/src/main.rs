@@ -89,7 +89,9 @@ fn fps_label(fps: f32) -> String {
 fn update_fps_hud(
     time: Res<Time>,
     mut meter: ResMut<FpsMeter>,
-    mut text: Query<&mut Text, With<HudFps>>,
+    started: Res<Started>,
+    menu: Res<MenuOpen>,
+    mut text: Query<(&mut Text, &mut Node), With<HudFps>>,
 ) {
     meter.acc += time.delta_secs();
     meter.frames += 1;
@@ -98,7 +100,8 @@ fn update_fps_hud(
         meter.acc = 0.0;
         meter.frames = 0;
     }
-    if let Ok(mut t) = text.single_mut() {
+    if let Ok((mut t, mut node)) = text.single_mut() {
+        node.display = if started.0 && !menu.0 { Display::Flex } else { Display::None };
         let label = fps_label(meter.shown);
         if t.0 != label {
             t.0 = label;
@@ -118,15 +121,28 @@ enum FrontendScreen {
     Loading,
     #[default]
     Main,
+    /// Retail "SINGLE PLAYER" sub-menu (New/Continue/Load).
+    SinglePlayer,
+    /// Retail "PROFILE" sub-menu (single persisted default profile).
+    Profile,
     Load,
     Settings,
     Credits,
     Pause,
+    /// Retail quit confirmation (Shutdown popup: "Do you want to
+    /// quit?" YES/NO) — Quit never exits immediately.
+    Shutdown,
 }
 
 /// One activatable frontend row/button.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum MenuItem {
+    /// Retail top-level rows (Main screen, in retail order).
+    SinglePlayer,
+    MultiPlayer,
+    Mods,
+    Profile,
+    ProfileDefault,
     NewGame,
     ContinueGame,
     SaveCheckpoint,
@@ -134,6 +150,8 @@ enum MenuItem {
     Settings,
     Credits,
     Quit,
+    QuitYes,
+    QuitNo,
     Resume,
     QuitToMenu,
     Back,
@@ -148,6 +166,11 @@ enum MenuItem {
 /// Every row that gets a spawned button entity (visibility is
 /// per-screen; see `menu_items_for`).
 const ALL_MENU_ITEMS: &[MenuItem] = &[
+    MenuItem::SinglePlayer,
+    MenuItem::MultiPlayer,
+    MenuItem::Mods,
+    MenuItem::Profile,
+    MenuItem::ProfileDefault,
     MenuItem::NewGame,
     MenuItem::ContinueGame,
     MenuItem::SaveCheckpoint,
@@ -155,6 +178,8 @@ const ALL_MENU_ITEMS: &[MenuItem] = &[
     MenuItem::Settings,
     MenuItem::Credits,
     MenuItem::Quit,
+    MenuItem::QuitYes,
+    MenuItem::QuitNo,
     MenuItem::Resume,
     MenuItem::QuitToMenu,
     MenuItem::Back,
@@ -175,18 +200,32 @@ const ALL_MENU_ITEMS: &[MenuItem] = &[
 ];
 
 /// Ordered rows shown on a screen. `Continue` appears only when a
-/// populated slot exists; slot rows always list 1..=9.
+/// populated slot exists; slot rows always list 1..=9. The Main
+/// screen mirrors the retail start menu order (Single Player /
+/// Multiplayer / Mods / Profile / Options / Credits / Quit);
+/// New/Continue/Load live on the Single Player sub-screen, as in
+/// the retail `SinglePlayer.swf`.
 fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<MenuItem> {
     match screen {
         FrontendScreen::Loading => Vec::new(),
-        FrontendScreen::Main => {
+        FrontendScreen::Main => vec![
+            MenuItem::SinglePlayer,
+            MenuItem::MultiPlayer,
+            MenuItem::Mods,
+            MenuItem::Profile,
+            MenuItem::Settings,
+            MenuItem::Credits,
+            MenuItem::Quit,
+        ],
+        FrontendScreen::SinglePlayer => {
             let mut v = vec![MenuItem::NewGame];
             if has_continue {
                 v.push(MenuItem::ContinueGame);
             }
-            v.extend([MenuItem::LoadGame, MenuItem::Settings, MenuItem::Credits, MenuItem::Quit]);
+            v.extend([MenuItem::LoadGame, MenuItem::Back]);
             v
         }
+        FrontendScreen::Profile => vec![MenuItem::ProfileDefault, MenuItem::Back],
         FrontendScreen::Pause => vec![
             MenuItem::Resume,
             MenuItem::SaveCheckpoint,
@@ -209,6 +248,7 @@ fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<MenuItem> {
             MenuItem::Back,
         ],
         FrontendScreen::Credits => vec![MenuItem::Back],
+        FrontendScreen::Shutdown => vec![MenuItem::QuitYes, MenuItem::QuitNo],
     }
 }
 
@@ -263,6 +303,33 @@ struct NoticeText;
 
 #[derive(Component)]
 struct PauseStatsText;
+
+/// Full-screen retail-menu backdrop image (scanline field).
+#[derive(Component)]
+struct MenuBg;
+
+/// Retail menu background video (bg.sfd frames, see
+/// tools/extract_menu_bg.py): JPEG frames in one container,
+/// decoded and swapped into `handle` while the frontend is up.
+#[derive(Resource)]
+struct MenuBgVideo {
+    data: Vec<u8>,
+    frames: Vec<(u64, u32)>,
+    fps: f32,
+    handle: Handle<Image>,
+    current: usize,
+    acc: f32,
+}
+
+/// Panel heading text ("MENU" / "OPTIONS" / ... per screen).
+#[derive(Component)]
+struct MenuPanelHeader;
+
+/// Static frontend text whose font size scales with the window
+/// height (base size authored at 720p, like the retail 1366x768
+/// stage scaled to the display).
+#[derive(Component)]
+struct MenuScaledText(f32);
 
 /// Frontend (main-menu shell) state.
 #[derive(Resource)]
@@ -5174,6 +5241,381 @@ fn make_image(
     images.add(image)
 }
 
+/// Retail-menu backdrop field (512x288 RGBA): dark CryNet green
+/// gradient with a soft centre glow, horizontal scanlines, faint
+/// vertical grid lines, one horizontal rule, and a soft island
+/// landmass silhouette at centre (sum of fixed gaussians — the
+/// retail movie draws the same mass as vector shapes).
+fn menu_background_texture() -> (u32, u32, Vec<u8>) {
+    let (w, h) = (512u32, 288u32);
+    // (cx, cy, rx, ry, weight) island lobes, in UV space.
+    const LOBES: [(f32, f32, f32, f32, f32); 7] = [
+        (0.46, 0.47, 0.10, 0.10, 1.0),
+        (0.53, 0.44, 0.09, 0.08, 0.9),
+        (0.50, 0.54, 0.11, 0.09, 0.95),
+        (0.55, 0.52, 0.07, 0.07, 0.8),
+        (0.47, 0.58, 0.08, 0.06, 0.7),
+        (0.58, 0.57, 0.06, 0.06, 0.65),
+        (0.42, 0.52, 0.06, 0.07, 0.7),
+    ];
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        let v = y as f32 / h as f32;
+        for x in 0..w {
+            let u = x as f32 / w as f32;
+            // Vertical gradient: slightly lighter upper-middle.
+            let t = (v - 0.15).clamp(0.0, 1.0);
+            let mut r = 7.0 - 3.0 * t;
+            let mut g = 13.0 - 5.0 * t;
+            let mut b = 8.0 - 3.0 * t;
+            // Centre glow.
+            let glow = (-(((u - 0.52) * 1.6).powi(2) + ((v - 0.48) * 1.9).powi(2))).exp();
+            r += 7.0 * glow;
+            g += 11.0 * glow;
+            b += 7.0 * glow;
+            // Island silhouette.
+            let mut blob = 0.0f32;
+            for &(cx, cy, rx, ry, wt) in &LOBES {
+                let d2 = ((u - cx) / rx).powi(2) + ((v - cy) / ry).powi(2);
+                blob += wt * (-d2 * 1.6).exp();
+            }
+            let blob = blob.clamp(0.0, 1.4);
+            r += 16.0 * blob;
+            g += 26.0 * blob;
+            b += 16.0 * blob;
+            // Faint vertical grid lines.
+            for gx in [0.09f32, 0.285, 0.52, 0.73] {
+                if (u - gx).abs() < 0.0015 {
+                    r += 12.0;
+                    g += 20.0;
+                    b += 12.0;
+                }
+            }
+            // Horizontal rule at 71%.
+            if (v - 0.71).abs() < 0.002 {
+                r += 10.0;
+                g += 16.0;
+                b += 10.0;
+            }
+            // Scanlines: every third row darker.
+            let scan = if y % 3 == 2 { 0.78 } else { 1.0 };
+            let i = ((y * w + x) * 4) as usize;
+            rgba[i] = (r * scan).clamp(0.0, 255.0) as u8;
+            rgba[i + 1] = (g * scan).clamp(0.0, 255.0) as u8;
+            rgba[i + 2] = (b * scan).clamp(0.0, 255.0) as u8;
+            rgba[i + 3] = 255;
+        }
+    }
+    (w, h, rgba)
+}
+
+/// Even-odd point-in-polygon over one closed path (stage px).
+fn point_in_path(path: &[(f32, f32)], x: f32, y: f32) -> bool {
+    let mut inside = false;
+    for i in 0..path.len() {
+        let (x1, y1) = path[i];
+        let (x2, y2) = path[(i + 1) % path.len()];
+        if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// Rasterize a frame polygon (`outer` minus `inner`, both authored
+/// in a `sw`x`sh` stage box) into a `w`x`h` RGBA texture with 2x2
+/// supersampling: ring pixels use `frame`, hole pixels use `fill`.
+/// Geometry is copied verbatim from the retail SWF shapes (see
+/// docs/retail_menu.md).
+fn rasterize_frame(
+    outer: &[(f32, f32)],
+    inner: &[(f32, f32)],
+    sw: f32,
+    sh: f32,
+    w: u32,
+    h: u32,
+    frame: [u8; 4],
+    fill: [u8; 4],
+) -> (u32, u32, Vec<u8>) {
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let mut ring_hits = 0u32;
+            let mut fill_hits = 0u32;
+            for sy in 0..2 {
+                for sx in 0..2 {
+                    let px = (x as f32 + 0.25 + 0.5 * sx as f32) * sw / w as f32;
+                    let py = (y as f32 + 0.25 + 0.5 * sy as f32) * sh / h as f32;
+                    if point_in_path(inner, px, py) {
+                        fill_hits += 1;
+                    } else if point_in_path(outer, px, py) {
+                        ring_hits += 1;
+                    }
+                }
+            }
+            if ring_hits + fill_hits == 0 {
+                continue;
+            }
+            let i = ((y * w + x) * 4) as usize;
+            let (c, hits) = if fill_hits >= 2 {
+                (fill, fill_hits)
+            } else if ring_hits > 0 {
+                (frame, ring_hits)
+            } else {
+                (fill, fill_hits)
+            };
+            rgba[i] = c[0];
+            rgba[i + 1] = c[1];
+            rgba[i + 2] = c[2];
+            rgba[i + 3] = (c[3] as u32 * hits / 4) as u8;
+        }
+    }
+    (w, h, rgba)
+}
+
+/// Retail menu-button face (256x64 RGBA), rasterized from
+/// Menus_StartMenu.swf shape 209 (201x57, fill #557238): outer
+/// polygon with the bottom-left chamfer (legs 20.3px) and its
+/// 1px-inset inner polygon. Drawn white/grey so the per-state
+/// tint in `update_frontend_ui` recolours it: normal tint
+/// (0.33, 0.45, 0.22) reproduces #557238 exactly.
+fn menu_button_texture() -> (u32, u32, Vec<u8>) {
+    let outer: [(f32, f32); 5] = [
+        (201.0, 57.0),
+        (20.3, 57.0),
+        (0.0, 36.7),
+        (0.0, 0.0),
+        (201.0, 0.0),
+    ];
+    let inner: [(f32, f32); 5] = [
+        (200.0, 56.0),
+        (200.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 36.3),
+        (20.7, 56.0),
+    ];
+    rasterize_frame(
+        &outer,
+        &inner,
+        201.0,
+        57.0,
+        256,
+        64,
+        [255, 255, 255, 235],
+        [70, 95, 70, 205],
+    )
+}
+
+/// Retail menu-panel outline (256x640 RGBA), rasterized from
+/// Menus_StartMenu.swf shape 203 (209x609, fill #557238): a 1px
+/// frame whose top-right corner is chamfered at 45 degrees (legs
+/// 48.3px), with a faint dark interior fill.
+fn menu_panel_texture() -> (u32, u32, Vec<u8>) {
+    let outer: [(f32, f32); 5] = [
+        (0.0, 0.0),
+        (160.7, 0.0),
+        (209.0, 48.3),
+        (209.0, 609.0),
+        (0.0, 609.0),
+    ];
+    let inner: [(f32, f32); 5] = [
+        (1.0, 1.0),
+        (160.3, 1.0),
+        (208.0, 48.7),
+        (208.0, 609.0),
+        (1.0, 609.0),
+    ];
+    rasterize_frame(
+        &outer,
+        &inner,
+        209.0,
+        609.0,
+        256,
+        640,
+        [255, 255, 255, 220],
+        [16, 24, 18, 105],
+    )
+}
+
+/// Rebuild an existing Image's mip chain from RGBA8 pixels
+/// (mirrors `make_image`'s post-construction mutation).
+fn fill_image_mips(image: &mut Image, width: u32, height: u32, rgba: &[u8]) {
+    let levels = world_mesh::mip_chain(rgba, width, height);
+    let mut data = Vec::with_capacity(levels.iter().map(|l| l.len()).sum());
+    for level in &levels {
+        data.extend_from_slice(level);
+    }
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = levels.len() as u32;
+    image.texture_descriptor.size = bevy::render::render_resource::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+}
+
+/// One JPEG frame out of the CRMB container -> (w, h, RGBA8).
+fn decode_menu_bg_frame(data: &[u8], off: u64, len: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let bytes = data.get(off as usize..off as usize + len as usize)?;
+    let sampler = bevy::image::ImageSampler::Descriptor(
+        bevy::image::ImageSamplerDescriptor {
+            mag_filter: bevy::image::ImageFilterMode::Linear,
+            min_filter: bevy::image::ImageFilterMode::Linear,
+            ..Default::default()
+        },
+    );
+    let img = Image::from_buffer(
+        bytes,
+        bevy::image::ImageType::Format(bevy::image::ImageFormat::Jpeg),
+        bevy::image::CompressedImageFormats::default(),
+        true,
+        sampler,
+        bevy_asset::RenderAssetUsages::RENDER_WORLD
+            | bevy_asset::RenderAssetUsages::MAIN_WORLD,
+    )
+    .ok()?;
+    let size = img.texture_descriptor.size;
+    let rgba = img.data?;
+    Some((size.width, size.height, rgba))
+}
+
+/// Locate assets/menu_bg.crmb (dev tree, exe-dir install, or cwd).
+fn menu_bg_video_path() -> Option<std::path::PathBuf> {
+    let rel = std::path::Path::new("menu_bg.crmb");
+    let mut candidates = vec![
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(rel),
+        std::path::PathBuf::from("assets/menu_bg.crmb"),
+    ];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("assets/menu_bg.crmb"));
+        }
+    }
+    candidates.into_iter().find(|p| p.exists())
+}
+
+/// Parse the CRMB container (see tools/extract_menu_bg.py) and
+/// create the video image from frame 0. `None` when the asset is
+/// absent/corrupt (caller falls back to the generated backdrop).
+fn load_menu_bg_video(images: &mut Assets<Image>) -> Option<MenuBgVideo> {
+    let path = menu_bg_video_path()?;
+    let data = std::fs::read(&path).ok()?;
+    if data.len() < 32 || &data[0..4] != b"CRMB" {
+        return None;
+    }
+    let rd = |at: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(data[at..at + 4].try_into().ok()?))
+    };
+    if rd(4)? != 1 {
+        return None;
+    }
+    let (fps_num, fps_den, count) = (rd(8)?, rd(12)?, rd(24)?);
+    if fps_num == 0 || fps_den == 0 || count == 0 || 32 + 12 * count as usize > data.len() {
+        return None;
+    }
+    let mut frames = Vec::with_capacity(count as usize);
+    for i in 0..count as usize {
+        let at = 32 + 12 * i;
+        let off = u64::from_le_bytes(data[at..at + 8].try_into().ok()?);
+        let len = u32::from_le_bytes(data[at + 8..at + 12].try_into().ok()?);
+        if off as usize + len as usize > data.len() || len == 0 {
+            return None;
+        }
+        frames.push((off, len));
+    }
+    let (w, h, rgba) = decode_menu_bg_frame(&data, frames[0].0, frames[0].1)?;
+    let handle = make_image(images, &(w, h, rgba), true);
+    eprintln!(
+        "cryoxide: menu background video {}x{} {} frames @ {}/{} fps",
+        w,
+        h,
+        frames.len(),
+        fps_num,
+        fps_den
+    );
+    Some(MenuBgVideo {
+        data,
+        frames,
+        fps: fps_num as f32 / fps_den as f32,
+        handle,
+        current: 0,
+        acc: 0.0,
+    })
+}
+
+/// Advance the menu background video (looping) while the frontend
+/// is visible; decode cost is one small JPEG per displayed frame.
+fn update_menu_bg_video(
+    time: Res<Time>,
+    started: Res<Started>,
+    menu: Res<MenuOpen>,
+    mut video: Option<ResMut<MenuBgVideo>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let Some(v) = video.as_mut() else { return };
+    if started.0 && !menu.0 {
+        return;
+    }
+    let step = 1.0 / v.fps.max(1.0);
+    v.acc += time.delta_secs();
+    if v.acc < step {
+        return;
+    }
+    v.acc %= step;
+    let next = (v.current + 1) % v.frames.len();
+    let (off, len) = v.frames[next];
+    if let Some((w, h, rgba)) = decode_menu_bg_frame(&v.data, off, len) {
+        if let Some(img) = images.get_mut(&v.handle) {
+            fill_image_mips(img, w, h, &rgba);
+        }
+        v.current = next;
+    }
+}
+
+/// Retail CRYSIS logo: decoded at runtime from the authorized
+/// `Menus_StartMenu_Texture2.dds` inside GameData.pak through the
+/// core pak/DDS decoders (no shipped retail bytes). `None` when
+/// the game data is absent (caller falls back to text).
+fn load_menu_logo(
+    game_dir: &std::path::Path,
+    images: &mut Assets<Image>,
+) -> Option<Handle<Image>> {
+    let pak = cryoxide_core::pak::PakArchive::open_file(game_dir.join("GameData.pak")).ok()?;
+    let dds = pak.extract("Libs/UI/Menus_StartMenu_Texture2.dds").ok()?;
+    let mut tex = cryoxide_core::dds::decode_level(&dds, 0).ok()?;
+    // Retail renders the logo as a flat uniform green silhouette
+    // (the SWF colour-transforms the texture to one green); keep
+    // only its alpha mask and paint one green (node tint white).
+    for px in tex.rgba.chunks_exact_mut(4) {
+        px[0] = 145;
+        px[1] = 242;
+        px[2] = 158;
+    }
+    Some(make_image(images, &(tex.width, tex.height, tex.rgba), true))
+}
+
+/// Genuine Mods-menu backing: count mod folders under
+/// `<game>/Mods` (the retail engine loads from the same place).
+fn count_mods(game_dir: &std::path::Path) -> usize {
+    std::fs::read_dir(game_dir.join("Mods"))
+        .map(|rd| rd.filter(|e| e.as_ref().is_ok_and(|e| e.path().is_dir())).count())
+        .unwrap_or(0)
+}
+
+/// Panel heading per screen (retail chrome wording).
+fn menu_header_text(screen: FrontendScreen) -> &'static str {
+    match screen {
+        FrontendScreen::Loading => "LOADING",
+        FrontendScreen::Main | FrontendScreen::Pause => "MENU",
+        FrontendScreen::SinglePlayer => "SINGLE PLAYER",
+        FrontendScreen::Profile => "PROFILE",
+        FrontendScreen::Load => "LOAD GAME",
+        FrontendScreen::Settings => "OPTIONS",
+        FrontendScreen::Credits => "CREDITS",
+        FrontendScreen::Shutdown => "CRYNET SYSTEMS",
+    }
+}
+
 /// Island player spawn: at the first real Solid placement snapped
 /// to the terrain surface, else the level file's spawn point.
 fn island_spawn_point(terrain: &Heightfield, game_dir: &std::path::Path, fallback: CoreVec3) -> CoreVec3 {
@@ -6393,12 +6835,40 @@ fn setup(
         Transform::IDENTITY,
     ));
 
-    // Frontend shell (main menu / pause / load / settings /
-    // credits) over the live 3D scene: left-aligned military
-    // panel, title block, button column. Rows are spawned once
-    // for every MenuItem; update_frontend toggles visibility,
-    // labels, and highlight per screen. Hidden initially;
-    // update_frontend drives Display.
+    // Frontend shell: a native reimplementation of the retail
+    // CryNet start menu (Menus_StartMenu.swf at 1366x768, scaled
+    // to the window): scanline backdrop, CRYSIS logo decoded from
+    // the authorized pak, DODnetSYSTEMS chrome bar, USER PROFILE
+    // readout, and the chamfered left panel with its button
+    // column. Rows are spawned once for every MenuItem;
+    // update_frontend toggles visibility, labels, and highlight
+    // per screen. Hidden initially; update_frontend drives
+    // Display.
+    let menu_font: Handle<Font> = asset_server.load("fonts/NotoSans-CondensedBold.ttf");
+    let menu_bg_tex = make_image(&mut images, &menu_background_texture(), true);
+    // Retail background video when the extracted container is
+    // present; the generated field above is the fallback.
+    let menu_bg_video = load_menu_bg_video(&mut images);
+    let menu_bg_handle = match &menu_bg_video {
+        Some(v) => v.handle.clone(),
+        None => menu_bg_tex.clone(),
+    };
+    if let Some(v) = menu_bg_video {
+        commands.insert_resource(v);
+    }
+    let menu_btn_tex = make_image(&mut images, &menu_button_texture(), true);
+    let menu_panel_tex = make_image(&mut images, &menu_panel_texture(), true);
+    let menu_logo_tex = load_menu_logo(game_dir, &mut images);
+    // Scaled chrome text helper data: (text, left%, top%,
+    // base_size_at_720p, color).
+    let chrome_texts: [(&str, f32, f32, f32, Color); 6] = [
+        ("DODnetSYSTEMS", 17.9, 20.4, 21.0, Color::srgba(0.62, 0.95, 0.62, 1.0)),
+        (">>", 30.4, 20.2, 20.0, Color::srgba(0.62, 0.95, 0.62, 1.0)),
+        ("USER PROFILE", 48.1, 21.1, 14.0, Color::srgba(0.55, 0.85, 0.55, 0.9)),
+        ("[", 56.0, 20.3, 22.0, Color::srgba(0.55, 0.85, 0.55, 0.9)),
+        ("Default", 61.9, 21.0, 17.0, Color::srgba(0.62, 0.95, 0.62, 1.0)),
+        ("]", 70.4, 20.3, 22.0, Color::srgba(0.55, 0.85, 0.55, 0.9)),
+    ];
     commands
         .spawn((
             MenuRoot,
@@ -6406,68 +6876,173 @@ fn setup(
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect { left: Val::Px(72.0), top: Val::Px(56.0), right: Val::Px(24.0), bottom: Val::Px(24.0) },
                 display: Display::None,
                 ..Default::default()
             },
-            BackgroundColor(Color::srgba(0.008, 0.03, 0.055, 0.78)),
+            BackgroundColor(Color::srgba(0.015, 0.04, 0.025, 0.85)),
         ))
         .with_children(|parent| {
+            // Backdrop field (behind everything).
             parent.spawn((
-                Text::new("CRYOXIDE"),
-                TextFont { font_size: 68.0, ..Default::default() },
-                TextColor(Color::srgba(0.72, 0.88, 1.0, 1.0)),
-            ));
-            parent.spawn((
-                Text::new("ISLAND THEATRE  //  NANOSUIT FIELD BUILD"),
-                TextFont { font_size: 15.0, ..Default::default() },
-                TextColor(Color::srgba(0.45, 0.62, 0.72, 1.0)),
-            ));
-            // Accent rule under the title block.
-            parent.spawn((
+                MenuBg,
+                ImageNode::new(menu_bg_handle.clone()),
                 Node {
-                    width: Val::Px(340.0),
-                    height: Val::Px(3.0),
-                    margin: UiRect { top: Val::Px(12.0), bottom: Val::Px(30.0), ..Default::default() },
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
                     ..Default::default()
                 },
-                BackgroundColor(Color::srgba(0.2, 0.72, 0.92, 0.95)),
+            ));
+            // CRYSIS logo (retail texture, CryNet-green tint);
+            // text fallback when the game data is absent.
+            if let Some(logo) = &menu_logo_tex {
+                parent.spawn((
+                    ImageNode {
+                        image: logo.clone(),
+                        color: Color::WHITE,
+                        ..Default::default()
+                    },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(14.2),
+                        top: Val::Percent(4.6),
+                        width: Val::Percent(28.5),
+                        height: Val::Percent(13.5),
+                        ..Default::default()
+                    },
+                ));
+            } else {
+                parent.spawn((
+                    MenuScaledText(64.0),
+                    Text::new("CRYSIS®"),
+                    TextFont { font: menu_font.clone(), font_size: 64.0, ..Default::default() },
+                    TextColor(Color::srgba(0.62, 0.98, 0.62, 1.0)),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(14.2),
+                        top: Val::Percent(6.0),
+                        ..Default::default()
+                    },
+                ));
+            }
+            // Chrome bar: thick segment to the DODnetSYSTEMS label,
+            // thin continuation to the right edge.
+            parent.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(0.0),
+                    top: Val::Percent(22.1),
+                    width: Val::Percent(17.4),
+                    height: Val::Percent(0.95),
+                    ..Default::default()
+                },
+                BackgroundColor(Color::srgba(0.34, 0.6, 0.34, 0.95)),
+            ));
+            parent.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(17.4),
+                    top: Val::Percent(22.5),
+                    width: Val::Percent(82.6),
+                    height: Val::Percent(0.4),
+                    ..Default::default()
+                },
+                BackgroundColor(Color::srgba(0.22, 0.38, 0.22, 0.65)),
+            ));
+            for (text, left, top, size, color) in chrome_texts {
+                parent.spawn((
+                    MenuScaledText(size),
+                    Text::new(text),
+                    TextFont { font: menu_font.clone(), font_size: size, ..Default::default() },
+                    TextColor(color),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(left),
+                        top: Val::Percent(top),
+                        ..Default::default()
+                    },
+                ));
+            }
+            // Left panel outline (chamfered top-right).
+            parent.spawn((
+                ImageNode {
+                    image: menu_panel_tex.clone(),
+                    // White frame tex * #557238 tint = retail fill.
+                    color: Color::srgba(0.333, 0.447, 0.22, 0.95),
+                    ..Default::default()
+                },
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(13.5),
+                    top: Val::Percent(24.8),
+                    width: Val::Percent(15.4),
+                    height: Val::Percent(75.2),
+                    ..Default::default()
+                },
+            ));
+            // Panel heading (per-screen text, set in update).
+            parent.spawn((
+                MenuPanelHeader,
+                Text::new("MENU"),
+                TextFont { font: menu_font.clone(), font_size: 19.0, ..Default::default() },
+                TextColor(Color::srgba(0.62, 0.95, 0.62, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(14.3),
+                    top: Val::Percent(26.1),
+                    ..Default::default()
+                },
             ));
             // Pause stats (visible on the Pause screen only).
             parent.spawn((
                 PauseStatsText,
+                MenuScaledText(13.0),
                 Text::new(""),
-                TextFont { font_size: 16.0, ..Default::default() },
-                TextColor(Color::srgba(0.8, 0.82, 0.8, 1.0)),
-                Node { display: Display::None, margin: UiRect { bottom: Val::Px(18.0), ..Default::default() }, ..Default::default() },
+                TextFont { font: menu_font.clone(), font_size: 13.0, ..Default::default() },
+                TextColor(Color::srgba(0.72, 0.92, 0.72, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(14.3),
+                    top: Val::Percent(29.8),
+                    width: Val::Percent(14.2),
+                    display: Display::None,
+                    ..Default::default()
+                },
             ));
             // Button column: one Button per MenuItem.
             parent.spawn(Node {
+                position_type: PositionType::Absolute,
+                // Stage-derived (1366x768): StartMenu sprite at
+                // (185.6, 191.6), buttons at local (4, 60+60i)
+                // sized 201x57 -> left 189.6/1366, top 251.6/768.
+                left: Val::Percent(13.88),
+                top: Val::Percent(32.76),
+                width: Val::Percent(14.72),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
+                row_gap: Val::Px(3.0),
                 ..Default::default()
             }).with_children(|col| {
                 for item in ALL_MENU_ITEMS {
                     col.spawn((
                         MenuButton(*item),
                         Button {},
+                        ImageNode::new(menu_btn_tex.clone()),
                         Node {
-                            width: Val::Px(440.0),
-                            height: Val::Px(36.0),
-                            padding: UiRect { left: Val::Px(16.0), ..Default::default() },
+                            width: Val::Percent(100.0),
+                            height: Val::Px(47.0),
+                            padding: UiRect { left: Val::Px(10.0), ..Default::default() },
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::FlexStart,
                             display: Display::None,
                             ..Default::default()
                         },
-                        BackgroundColor(Color::srgba(0.05, 0.1, 0.14, 0.55)),
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.0)),
                         Interaction::None,
                     ))
                     .with_child((
                         MenuButtonText(*item),
                         Text::new(""),
-                        TextFont { font_size: 21.0, ..Default::default() },
+                        TextFont { font: menu_font.clone(), font_size: 20.0, ..Default::default() },
                         TextColor(Color::WHITE),
                     ));
                 }
@@ -6475,32 +7050,86 @@ fn setup(
             // Credits block (Credits screen only).
             parent.spawn((
                 CreditsText,
+                MenuScaledText(16.0),
                 Text::new(credits_text()),
-                TextFont { font_size: 17.0, line_height: bevy::text::LineHeight::Px(24.0), ..Default::default() },
-                TextColor(Color::srgba(0.85, 0.88, 0.9, 1.0)),
-                Node { display: Display::None, ..Default::default() },
+                TextFont { font: menu_font.clone(), font_size: 16.0, line_height: bevy::text::LineHeight::Px(22.0), ..Default::default() },
+                TextColor(Color::srgba(0.78, 0.92, 0.78, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(31.0),
+                    top: Val::Percent(27.0),
+                    width: Val::Percent(62.0),
+                    display: Display::None,
+                    ..Default::default()
+                },
             ));
             // Loading progress line (Loading screen only).
             parent.spawn((
                 LoadingText,
+                MenuScaledText(18.0),
                 Text::new("LOADING…"),
-                TextFont { font_size: 20.0, ..Default::default() },
-                TextColor(Color::srgba(0.72, 0.88, 1.0, 1.0)),
-                Node { display: Display::None, margin: UiRect { top: Val::Px(10.0), ..Default::default() }, ..Default::default() },
+                TextFont { font: menu_font.clone(), font_size: 18.0, ..Default::default() },
+                TextColor(Color::srgba(0.62, 0.95, 0.62, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(14.3),
+                    top: Val::Percent(28.5),
+                    display: Display::None,
+                    ..Default::default()
+                },
             ));
             // Transient notice (save/load results).
             parent.spawn((
                 NoticeText,
+                MenuScaledText(15.0),
                 Text::new(""),
-                TextFont { font_size: 16.0, ..Default::default() },
-                TextColor(Color::srgba(0.95, 0.8, 0.45, 1.0)),
-                Node { margin: UiRect { top: Val::Px(16.0), ..Default::default() }, ..Default::default() },
+                TextFont { font: menu_font.clone(), font_size: 15.0, ..Default::default() },
+                TextColor(Color::srgba(0.95, 0.85, 0.5, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(14.3),
+                    top: Val::Percent(92.3),
+                    width: Val::Percent(70.0),
+                    ..Default::default()
+                },
+            ));
+            // Navigation hint.
+            parent.spawn((
+                MenuScaledText(11.0),
+                Text::new("ARROWS SELECT · ENTER/CLICK ACTIVATE · ESC BACK"),
+                TextFont { font: menu_font.clone(), font_size: 11.0, ..Default::default() },
+                TextColor(Color::srgba(0.42, 0.62, 0.42, 0.85)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(31.0),
+                    bottom: Val::Percent(1.3),
+                    ..Default::default()
+                },
+            ));
+            // Copyright + version (bottom-right, as retail).
+            parent.spawn((
+                MenuScaledText(10.0),
+                Text::new("© 2007 CRYTEK GMBH. ALL RIGHTS RESERVED."),
+                TextFont { font: menu_font.clone(), font_size: 10.0, ..Default::default() },
+                TextColor(Color::srgba(0.5, 0.75, 0.5, 0.85)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Percent(1.2),
+                    bottom: Val::Percent(5.4),
+                    ..Default::default()
+                },
             ));
             parent.spawn((
-                Text::new("↑↓ select · Enter/click activate · Esc back · Tab pause (in game)"),
-                TextFont { font_size: 14.0, ..Default::default() },
-                TextColor(Color::srgba(0.5, 0.58, 0.65, 1.0)),
-                Node { margin: UiRect { top: Val::Px(26.0), ..Default::default() }, ..Default::default() },
+                MenuScaledText(13.0),
+                Text::new("[ 1.1.6156 ]"),
+                TextFont { font: menu_font.clone(), font_size: 13.0, ..Default::default() },
+                TextColor(Color::srgba(0.62, 0.95, 0.62, 0.95)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Percent(1.2),
+                    bottom: Val::Percent(1.6),
+                    ..Default::default()
+                },
             ));
         });
 
@@ -6546,7 +7175,7 @@ fn setup(
     commands.spawn((
         HudFps,
         Text::new(fps_label(0.0)),
-        TextFont { font_size: 15.0, ..Default::default() },
+        TextFont { font: menu_font.clone(), font_size: 15.0, ..Default::default() },
         TextColor(Color::srgba(0.85, 0.95, 0.85, 0.9)),
         Node {
             position_type: PositionType::Absolute,
@@ -6560,7 +7189,7 @@ fn setup(
     commands.spawn((
         HudText,
         Text::new(hud_line(100.0, 100.0, 2, 2, 0, 0, "")),
-        TextFont { font_size: 16.0, ..Default::default() },
+        TextFont { font: menu_font.clone(), font_size: 16.0, ..Default::default() },
         TextColor(Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
@@ -6599,8 +7228,14 @@ fn update_hud(
     player_id: Option<Res<PlayerId>>,
     objective: Option<Res<MissionFlow>>,
     sim: Res<SimWorld>,
-    mut hud: Query<&mut Text, With<HudText>>,
+    started: Res<Started>,
+    menu: Res<MenuOpen>,
+    mut hud: Query<(&mut Text, &mut Node), With<HudText>>,
 ) {
+    // No gameplay HUD behind the frontend shell.
+    if let Ok((_, mut node)) = hud.single_mut() {
+        node.display = if started.0 && !menu.0 { Display::Flex } else { Display::None };
+    }
     let Some(pid) = player_id else { return };
     let Some(entity) = sim.0.entity(pid.0) else { return };
     let tick = sim.0.tick();
@@ -6630,7 +7265,7 @@ fn update_hud(
         Some(o) if !o.is_empty() => format!("{line} | {o}"),
         _ => line,
     };
-    if let Ok(mut text) = hud.single_mut() {
+    if let Ok((mut text, _)) = hud.single_mut() {
         if text.0 != line {
             text.0 = line;
         }
@@ -6952,13 +7587,20 @@ fn player_input(
 /// built by `menu_row_label`).
 fn menu_row_label(item: MenuItem, settings: &Settings, slot: Option<&SlotInfo>) -> String {
     match item {
+        MenuItem::SinglePlayer => "SINGLE PLAYER".to_string(),
+        MenuItem::MultiPlayer => "MULTIPLAYER".to_string(),
+        MenuItem::Mods => "MODS".to_string(),
+        MenuItem::Profile => "PROFILE".to_string(),
+        MenuItem::ProfileDefault => "DEFAULT".to_string(),
         MenuItem::NewGame => "NEW GAME".to_string(),
         MenuItem::ContinueGame => "CONTINUE".to_string(),
         MenuItem::SaveCheckpoint => "SAVE CHECKPOINT".to_string(),
         MenuItem::LoadGame => "LOAD GAME".to_string(),
-        MenuItem::Settings => "SETTINGS".to_string(),
+        MenuItem::Settings => "OPTIONS".to_string(),
         MenuItem::Credits => "CREDITS".to_string(),
         MenuItem::Quit => "QUIT".to_string(),
+        MenuItem::QuitYes => "YES".to_string(),
+        MenuItem::QuitNo => "NO".to_string(),
         MenuItem::Resume => "RESUME".to_string(),
         MenuItem::QuitToMenu => "QUIT TO MENU".to_string(),
         MenuItem::Back => "BACK".to_string(),
@@ -7417,7 +8059,12 @@ fn frontend_input(
     // Escape/Backspace: back out of sub-screens; in Pause it resumes.
     if back_pressed && mouse_item.is_none() {
         match p.frontend.screen {
-            FrontendScreen::Load | FrontendScreen::Settings | FrontendScreen::Credits => {
+            FrontendScreen::Load
+            | FrontendScreen::Settings
+            | FrontendScreen::Credits
+            | FrontendScreen::SinglePlayer
+            | FrontendScreen::Shutdown
+            | FrontendScreen::Profile => {
                 let back_to = if p.started.0 && p.frontend.return_to == FrontendScreen::Main {
                     FrontendScreen::Pause
                 } else {
@@ -7443,6 +8090,34 @@ fn frontend_input(
         p.suppress_grab.0 = true;
     }
     match item {
+        MenuItem::SinglePlayer => {
+            p.frontend.return_to = FrontendScreen::Main;
+            p.frontend.show_logged(FrontendScreen::SinglePlayer, debug);
+        }
+        MenuItem::MultiPlayer => {
+            // No network/multiplayer backend in this build: say so
+            // instead of faking a lobby.
+            p.notice.0 = "MULTIPLAYER IS NOT AVAILABLE IN THIS BUILD".to_string();
+            eprintln!("cryoxide: {}", p.notice.0);
+        }
+        MenuItem::Mods => {
+            let game_dir = find_game_dir().unwrap_or_else(|| std::path::Path::new("../extracted/game/Game"));
+            let n = count_mods(game_dir);
+            p.notice.0 = if n == 0 {
+                "NO MODS FOUND".to_string()
+            } else {
+                format!("{n} MOD(S) FOUND — LOADING MODS IS NOT SUPPORTED YET")
+            };
+            eprintln!("cryoxide: {}", p.notice.0);
+        }
+        MenuItem::Profile => {
+            p.frontend.return_to = p.frontend.screen;
+            p.frontend.show_logged(FrontendScreen::Profile, debug);
+        }
+        MenuItem::ProfileDefault => {
+            p.notice.0 = "DEFAULT PROFILE ACTIVE".to_string();
+            eprintln!("cryoxide: {}", p.notice.0);
+        }
         MenuItem::NewGame => {
             let needs_reset = p.sim.0.tick() > 0 || p.scene.0 != SceneKind::Island;
             if needs_reset {
@@ -7539,8 +8214,20 @@ fn frontend_input(
             p.view.cursor_grabbed = false;
         }
         MenuItem::Quit => {
+            // Retail: Quit opens the Shutdown confirmation popup
+            // (Startup Btn1_6 -> Shutdown_M "open", QuitOpened=1);
+            // it never exits immediately.
+            p.frontend.return_to = p.frontend.screen;
+            p.notice.0 = "DO YOU WANT TO QUIT?".to_string();
+            p.frontend.show_logged(FrontendScreen::Shutdown, debug);
+        }
+        MenuItem::QuitYes => {
             eprintln!("cryoxide: quit from frontend");
             p.exit.write(bevy::app::AppExit::Success);
+        }
+        MenuItem::QuitNo => {
+            let back_to = p.frontend.return_to;
+            p.frontend.show_logged(back_to, debug);
         }
         MenuItem::Back => {
             let back_to = if p.started.0 && p.frontend.return_to == FrontendScreen::Main && p.frontend.screen != FrontendScreen::Credits {
@@ -7579,6 +8266,8 @@ struct FrontendUiParams<'w, 's> {
     settings: Res<'w, Settings>,
     selected_slot: Res<'w, SelectedSlot>,
     notice: Res<'w, MenuNotice>,
+    bg_video: Option<Res<'w, MenuBgVideo>>,
+    window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     // Node accesses: pairwise disjoint through Without filters
     // (Bevy validates this at system init).
     root: Query<
@@ -7591,18 +8280,39 @@ struct FrontendUiParams<'w, 's> {
             Without<CreditsText>,
             Without<LoadingText>,
             Without<PauseStatsText>,
+            Without<MenuBg>,
         ),
+    >,
+    bg_image: Query<'w, 's, &'static mut ImageNode, (With<MenuBg>, Without<Button>)>,
+    header: Query<
+        'w,
+        's,
+        (&'static mut Text, &'static mut TextFont),
+        (With<MenuPanelHeader>, Without<MenuButtonText>, Without<MenuScaledText>),
+    >,
+    scaled: Query<
+        'w,
+        's,
+        (&'static MenuScaledText, &'static mut TextFont),
+        (Without<MenuButtonText>, Without<MenuPanelHeader>),
     >,
     buttons: Query<
         'w,
         's,
-        (&'static Interaction, &'static MenuButton, &'static mut Node, &'static mut BackgroundColor),
+        (
+            &'static Interaction,
+            &'static MenuButton,
+            &'static mut Node,
+            &'static mut BackgroundColor,
+            Option<&'static mut ImageNode>,
+        ),
         (
             With<Button>,
             Without<MenuRoot>,
             Without<CreditsText>,
             Without<LoadingText>,
             Without<PauseStatsText>,
+            Without<MenuBg>,
         ),
     >,
     blocks: Query<
@@ -7615,18 +8325,38 @@ struct FrontendUiParams<'w, 's> {
             Without<Button>,
         ),
     >,
-    labels: Query<'w, 's, (&'static MenuButtonText, &'static mut Text, &'static mut TextColor)>,
+    labels: Query<
+        'w,
+        's,
+        (
+            &'static MenuButtonText,
+            &'static mut Text,
+            &'static mut TextColor,
+            &'static mut TextFont,
+        ),
+        (Without<MenuScaledText>, Without<MenuPanelHeader>),
+    >,
     loading_text: Query<
         'w,
         's,
         &'static mut Text,
-        (With<LoadingText>, Without<MenuButtonText>, Without<NoticeText>),
+        (
+            With<LoadingText>,
+            Without<MenuButtonText>,
+            Without<NoticeText>,
+            Without<MenuPanelHeader>,
+        ),
     >,
     notice_text: Query<
         'w,
         's,
         &'static mut Text,
-        (With<NoticeText>, Without<MenuButtonText>, Without<LoadingText>),
+        (
+            With<NoticeText>,
+            Without<MenuButtonText>,
+            Without<LoadingText>,
+            Without<MenuPanelHeader>,
+        ),
     >,
 }
 
@@ -7640,13 +8370,50 @@ fn update_frontend_ui(mut p: FrontendUiParams) {
     p.frontend.fade = (p.frontend.fade + p.time.delta_secs() * 1.8).min(1.0);
     let fade = p.frontend.fade;
     let pulse = 0.5 + 0.5 * (p.time.elapsed_secs() * 4.0).sin();
+    // Retail stage scaling: authored at 720p, scaled by window height.
+    let scale = p
+        .window
+        .single()
+        .map(|w| (w.physical_height() as f32 / 720.0).clamp(0.5, 3.0))
+        .unwrap_or(1.0);
+    let big_rows = matches!(
+        screen,
+        FrontendScreen::Main
+            | FrontendScreen::SinglePlayer
+            | FrontendScreen::Profile
+            | FrontendScreen::Pause
+            | FrontendScreen::Shutdown
+    );
+    // Retail button height 57 stage px at 768 -> 53.4 at 720p base.
+    let row_h = if big_rows { 53.4 } else { 36.0 };
+    let label_size = if big_rows { 22.0 } else { 18.0 };
 
     if let Ok((mut node, mut bg)) = p.root.single_mut() {
         node.display = if visible { Display::Flex } else { Display::None };
-        bg.0 = Color::srgba(0.008, 0.03, 0.055, 0.45 + 0.35 * fade);
+        bg.0 = Color::srgba(0.015, 0.04, 0.025, 0.45 + 0.35 * fade);
     }
     if !visible {
         return;
+    }
+    if let Ok(mut img) = p.bg_image.single_mut() {
+        // The retail video is grayscale under a dark CryNet-green
+        // multiply (faint, desaturated — measured against the
+        // reference frame, not a bright neon wash).
+        img.color = if p.bg_video.is_some() {
+            Color::srgba(0.32, 0.5, 0.36, 0.3 + 0.7 * fade)
+        } else {
+            Color::srgba(1.0, 1.0, 1.0, 0.35 + 0.65 * fade)
+        };
+    }
+    if let Ok((mut text, mut font)) = p.header.single_mut() {
+        let want = menu_header_text(screen);
+        if text.0 != want {
+            text.0 = want.to_string();
+        }
+        font.font_size = 19.0 * scale;
+    }
+    for (base, mut font) in p.scaled.iter_mut() {
+        font.font_size = base.0 * scale;
     }
 
     let slots = list_slots(&slot_dir());
@@ -7654,21 +8421,30 @@ fn update_frontend_ui(mut p: FrontendUiParams) {
     let items = menu_items_for(screen, has_continue);
     let selected_item = items.get(p.frontend.selected).copied();
 
-    for (interaction, btn, mut node, mut bg) in p.buttons.iter_mut() {
+    for (interaction, btn, mut node, mut bg, mut image) in p.buttons.iter_mut() {
         let shown = items.contains(&btn.0);
         node.display = if shown { Display::Flex } else { Display::None };
         if !shown {
             continue;
         }
+        node.height = Val::Px(row_h * scale);
         let is_selected = Some(btn.0) == selected_item;
-        bg.0 = match interaction {
-            Interaction::Pressed => Color::srgba(0.25, 0.55, 0.75, 0.95),
-            _ if is_selected => Color::srgba(0.1 + 0.08 * pulse, 0.32 + 0.12 * pulse, 0.48 + 0.1 * pulse, 0.9),
-            Interaction::Hovered => Color::srgba(0.08, 0.2, 0.3, 0.8),
-            Interaction::None => Color::srgba(0.05, 0.1, 0.14, 0.55),
+        let tint = match interaction {
+            Interaction::Pressed => Color::srgba(1.0, 1.0, 1.0, 1.0),
+            _ if is_selected => {
+                Color::srgba(0.6 + 0.22 * pulse, 0.82, 0.64 + 0.18 * pulse, 1.0)
+            }
+            Interaction::Hovered => Color::srgba(0.45, 0.62, 0.3, 0.98),
+            // #557238 exactly (shape 209/203 fill).
+            Interaction::None => Color::srgba(0.333, 0.447, 0.22, 0.95),
         };
+        if let Some(img) = image.as_deref_mut() {
+            img.color = tint;
+        }
+        bg.0 = Color::srgba(0.01, 0.035, 0.02, 0.85);
     }
-    for (label, mut text, mut color) in p.labels.iter_mut() {
+    for (label, mut text, mut color, mut font) in p.labels.iter_mut() {
+        font.font_size = label_size * scale;
         let item = label.0;
         let slot_info = match item {
             MenuItem::Slot(n) => slots.iter().find(|s| s.slot == n),
@@ -7680,11 +8456,11 @@ fn update_frontend_ui(mut p: FrontendUiParams) {
         }
         let is_selected = Some(item) == selected_item;
         color.0 = if is_selected {
-            Color::srgba(0.8, 0.96, 1.0, 1.0)
+            Color::srgba(0.85, 1.0, 0.87, 1.0)
         } else if matches!(item, MenuItem::Slot(n) if n == p.selected_slot.0) {
             Color::srgba(0.95, 0.85, 0.5, 1.0)
         } else {
-            Color::srgba(0.8, 0.85, 0.88, 1.0)
+            Color::srgba(0.58, 0.85, 0.58, 1.0)
         };
     }
     for (mut node, is_credits, is_loading, is_stats) in p.blocks.iter_mut() {
@@ -8259,7 +9035,7 @@ fn main() {
             step_mission_flow,
             animate_harry,
             animate_chicken,
-            (frontend_input, update_frontend_ui).chain(),
+            (frontend_input, update_frontend_ui, update_menu_bg_video).chain(),
             capture_screenshots,
             frontend_gate,
             settings_input,
@@ -8612,10 +9388,13 @@ mod tests {
         match name {
             "Loading" => FrontendScreen::Loading,
             "Main" => FrontendScreen::Main,
+            "SinglePlayer" => FrontendScreen::SinglePlayer,
+            "Profile" => FrontendScreen::Profile,
             "Load" => FrontendScreen::Load,
             "Settings" => FrontendScreen::Settings,
             "Credits" => FrontendScreen::Credits,
             "Pause" => FrontendScreen::Pause,
+            "Shutdown" => FrontendScreen::Shutdown,
             other => panic!("unknown screen {other}"),
         }
     }
@@ -9889,12 +10668,28 @@ mod tests {
         assert_eq!(menu_move(4, 5, true), 0);
         assert_eq!(menu_move(0, 5, false), 4);
         assert_eq!(menu_move(0, 0, true), 0, "empty list");
-        // Main menu order with/without Continue.
+        // Retail Main order; New/Continue/Load live on Single Player.
         assert_eq!(
             menu_items_for(FrontendScreen::Main, false),
-            vec![MenuItem::NewGame, MenuItem::LoadGame, MenuItem::Settings, MenuItem::Credits, MenuItem::Quit]
+            vec![
+                MenuItem::SinglePlayer,
+                MenuItem::MultiPlayer,
+                MenuItem::Mods,
+                MenuItem::Profile,
+                MenuItem::Settings,
+                MenuItem::Credits,
+                MenuItem::Quit
+            ]
         );
-        assert_eq!(menu_items_for(FrontendScreen::Main, true)[1], MenuItem::ContinueGame);
+        assert_eq!(
+            menu_items_for(FrontendScreen::SinglePlayer, false),
+            vec![MenuItem::NewGame, MenuItem::LoadGame, MenuItem::Back]
+        );
+        assert_eq!(menu_items_for(FrontendScreen::SinglePlayer, true)[1], MenuItem::ContinueGame);
+        assert_eq!(
+            menu_items_for(FrontendScreen::Profile, false),
+            vec![MenuItem::ProfileDefault, MenuItem::Back]
+        );
         // Load lists every slot 1..=9 then Back.
         let load = menu_items_for(FrontendScreen::Load, true);
         assert_eq!(load.len(), MAX_SLOT as usize + 1);
@@ -9913,6 +10708,36 @@ mod tests {
         f.fade = 1.0;
         f.show(FrontendScreen::Load);
         assert_eq!(f.fade, 1.0, "same screen keeps state");
+    }
+
+    #[test]
+    fn retail_menu_textures_have_the_chamfers() {
+        let (bw, bh, btn) = menu_button_texture();
+        let at = |x: u32, y: u32| btn[((y * bw + x) * 4 + 3) as usize];
+        // Bottom-left corner is cut away; top-right is solid.
+        assert_eq!(at(2, bh - 2), 0, "button bottom-left chamfer");
+        assert!(at(bw - 3, 2) > 0, "button top-right solid");
+        assert!(at(bw / 2, bh / 2) > 0, "button interior filled");
+        let (pw, _ph, panel) = menu_panel_texture();
+        let pat = |x: u32, y: u32| panel[((y * pw + x) * 4 + 3) as usize];
+        assert_eq!(pat(pw - 3, 2), 0, "panel top-right chamfer");
+        assert!(pat(2, 2) > 0, "panel top-left border");
+        let (bgw, bgh, bg) = menu_background_texture();
+        assert_eq!(bg.len(), (bgw * bgh * 4) as usize);
+        let row = |y: u32| bg[((y * bgw) * 4 + 1) as usize] as i32;
+        assert!(row(2) < row(3), "scanline row darker than previous");
+    }
+
+    #[test]
+    fn count_mods_counts_only_directories() {
+        let base = std::env::temp_dir().join(format!("cryoxide-mods-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("Mods/alpha")).unwrap();
+        std::fs::create_dir_all(base.join("Mods/beta")).unwrap();
+        std::fs::write(base.join("Mods/readme.txt"), b"x").unwrap();
+        assert_eq!(count_mods(&base), 2);
+        assert_eq!(count_mods(&base.join("missing")), 0);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

@@ -14,8 +14,10 @@ float64 for the settings arithmetic):
   <KEY>` lines. Parsing ignores unknown/malformed lines, accepts
   `shadows` as true/false/1/0 (other text -> false is NOT the spec:
   only "true"/"1" enable), clamps numeric fields on load.
-- menu_items_for(screen, has_continue): Main = NewGame,
-  [ContinueGame if has_continue], LoadGame, Settings, Credits, Quit;
+- menu_items_for(screen, has_continue): Main (retail order) =
+  SinglePlayer, MultiPlayer, Mods, Profile, Settings, Credits,
+  Quit; SinglePlayer = NewGame, [ContinueGame if has_continue],
+  LoadGame, Back; Profile = ProfileDefault, Back;
   Pause = Resume, SaveCheckpoint, LoadGame, Settings, QuitToMenu,
   Quit; Load = Slot(1..9), Back; Settings = SetFov, SetSens,
   SetVolume, SetShadows, Back; Credits = Back; Loading = empty.
@@ -150,10 +152,15 @@ def items(screen, has_continue):
     if screen == "Loading":
         return []
     if screen == "Main":
+        return ["SinglePlayer", "MultiPlayer", "Mods", "Profile",
+                "Settings", "Credits", "Quit"]
+    if screen == "SinglePlayer":
         out = ["NewGame"]
         if has_continue:
             out.append("ContinueGame")
-        return out + ["LoadGame", "Settings", "Credits", "Quit"]
+        return out + ["LoadGame", "Back"]
+    if screen == "Profile":
+        return ["ProfileDefault", "Back"]
     if screen == "Pause":
         return ["Resume", "SaveCheckpoint", "LoadGame", "Settings", "QuitToMenu", "Quit"]
     if screen == "Load":
@@ -162,6 +169,8 @@ def items(screen, has_continue):
         return ["SetFov", "SetSens", "SetVolume", "SetShadows", "SetVsync", "Back"]
     if screen == "Credits":
         return ["Back"]
+    if screen == "Shutdown":
+        return ["QuitYes", "QuitNo"]
     raise ValueError(screen)
 
 
@@ -264,7 +273,7 @@ def main():
         encoded = '|'.join(canon).replace(' ', '~')
         lines.append(f"canon {fmt(fov)} {fmt(sens)} {fmt(vol)} {fmt(sh)} {encoded}")
     # screen sync
-    screens = ["Loading", "Main", "Load", "Settings", "Credits", "Pause"]
+    screens = ["Loading", "Main", "SinglePlayer", "Profile", "Load", "Settings", "Credits", "Pause", "Shutdown"]
     for cur in screens:
         for load_done in (0, 1):
             for started in (0, 1):

@@ -2,6 +2,16 @@
 
 ## Engine functional limitations
 
+- **Retail-menu deviations (documented, not faked):** submenu
+  screens reuse the left panel instead of retail's right-side
+  panels with the minimized start panel; intro slide-in tweens are
+  replaced by a fade; MULTIPLAYER shows an honest unavailable
+  notice (no network backend); MODS counts `<game>/Mods` folders
+  but cannot load mods; PROFILE exposes only the persisted Default
+  profile; Single Player has no difficulty select. See
+  `docs/retail_menu.md`.
+
+
 
 1. **Collision is AABB-approximated.** Entities collide as
    feet-position AABBs (radius × height), substepped (max 16 substeps,

@@ -12,6 +12,6 @@ path = "src/main.rs"
 [dependencies]
 cryoxide_core = { path = "../cryoxide_core" }
 cryoxide_bevy = { path = "../cryoxide_bevy" }
-bevy = { version = "0.17", features = ["wav"] }
+bevy = { version = "0.17", features = ["wav", "jpeg"] }
 bevy_asset = "0.17"
 bevy_mesh = "0.17"

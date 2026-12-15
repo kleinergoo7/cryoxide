@@ -10,6 +10,28 @@ percentage claims are historical records only. Current authoritative state in
 
 ## Done and verified
 
+- **Retail main menu reimplementation (2026-12-15) 🔄** — native
+  Bevy-UI rebuild of `Menus_StartMenu.swf` from measured stage
+  geometry (FFDec shape export + placement decoding; see
+  `docs/retail_menu.md`): StartMenu sprite at stage (185.6,191.6),
+  buttons 201x57 at pitch 60, panel/button polygons rasterized
+  verbatim from shapes 203/209 (normal tint = #557238 exactly),
+  flat-green CRYSIS logotype from the pak texture's alpha mask,
+  CryNet chrome (DODnetSYSTEMS / USER PROFILE [Default] /
+  version 1.1.6156), background video `bg.sfd` repacked at native
+  29.97 fps (`tools/extract_menu_bg.py`, `assets/menu_bg.crmb`,
+  3444 frames) under the measured dark-green multiply. Retail
+  behaviour from decompiled AS: hover = "over" highlight + select,
+  release = exactly one submenu, Quit opens the Shutdown
+  confirmation (never instant exit). Bundled Noto Sans Condensed
+  Bold (OFL) as the Agency FB stand-in. 532 workspace tests green;
+  in-app screenshots verified Main + Shutdown screens and video
+  motion between frames. Deviations documented in
+  `docs/retail_menu.md` / KNOWN_ISSUES (submenu panels reuse the
+  left panel; Multiplayer/Mods honest notices; no difficulty
+  select; no intro tween).
+
+
 - **Runtime evidence + playability batch (2026-12-15) 🔄**:
   - In-app screenshot hook (`CRYOXIDE_SCREENSHOT`/`_AT`, Bevy screenshot
     API) - captures the renderer's own output, immune to window

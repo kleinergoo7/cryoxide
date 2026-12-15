@@ -4,6 +4,30 @@ All results below are from commands run in this workspace on
 2026-12-13 (Fedora 45 container, rustc/cargo 1.100.1). Re-run them
 with the commands shown; do not trust this file without re-running.
 
+## Retail main menu (2026-12-15, latest)
+
+- Geometry/behaviour evidence: FFDec exports of
+  `Menus_StartMenu.swf` (354 shape SVGs, AS decompile of sprite
+  405 frame 36) — see `docs/retail_menu.md` for the measured
+  stage constants and the flag-layout decoding notes.
+- Behaviour: hover selects + highlights (retail `menu_highlight`
+  / `"over"`), Enter/click activates, exactly one submenu at a
+  time, Quit opens the Shutdown confirmation (YES exits,
+  NO/Esc returns) — verified headlessly via
+  `CRYOXIDE_FRONTEND_SCRIPT="down,down,down,down,down,down,enter"`
+  → log `frontend activate Quit (mouse=false)`, screen
+  `Main -> Shutdown`, screenshot shows YES/NO rows.
+- Video: container header reads 3444 frames @ 30000/1001 fps;
+  two in-app screenshots 1 s apart differ by mean abs 1.2
+  (video advancing at native rate while the menu is up).
+- Full suite: `cargo test --workspace` → **532 passed, 0 failed**
+  (69 app incl. new texture-rasterizer + Mods-scan tests, 3 bevy,
+  452 core, 8 integration). Frontend oracle regenerated
+  (`tools/frontend_oracle.py`, 104 records) and green.
+- Screenshot comparison vs the retail reference frame: layout,
+  panel/button chamfers, chrome, and island-video backdrop match
+  at 720p; remaining deviations listed in `docs/retail_menu.md`.
+
 ## Stored player facing (2026-12-15, latest)
 
 - Gameplay fix: the player remembers the last supplied aim direction

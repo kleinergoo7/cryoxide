@@ -1,0 +1,4 @@
+NotoSans-CondensedBold.ttf — Noto Sans Condensed Bold, copyright Google
+Inc. and contributors. Licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org). Bundled as the menu/UI typeface
+(closest freely-licensed match to the retail Agency FB condensed face).
