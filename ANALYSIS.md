@@ -17,6 +17,12 @@ external title is claimed anywhere in this project without evidence.
   (data-flow on the dispatch table or dynamic tracing), not more xref work.
 - `MtlFlags` anchors the .mtl parser (`FUN_30109000`, `FUN_3010a4e0`), not the
   CGF material chunk reader; `SubMtl` has no direct string xref.
+- CGF reader identified: `FUN_3000a9e0(statObj, path, flag)` is the actual
+  file-loading entry (called from the pool wrapper and from the
+  default-object error path). Its 946-line pseudo-C shows a record type at
+  +8 and a 5-case switch at +0xa8 for type 2 - the chunk dispatch is not a
+  simple type switch, so mapping it fully is the work of the next dedicated
+  session (data-flow on the reader or dynamic tracing).
 - CGF loader chain anchored by the ".cgf" string xref pass: `FUN_300b7850`
   = `I3DEngine::LoadStatObj` -> `FUN_300b0cf0` (stat-obj pool/cache wrapper,
   891 B) -> deeper chunk reader (not yet identified; each layer so far is a
