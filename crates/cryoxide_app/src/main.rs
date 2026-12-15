@@ -5289,9 +5289,23 @@ fn spawn_static_scene(
                     ..Default::default()
                 })
             }
-            _ => prop_mat.clone(),
+                      Some(def) => {
+              // Known material without a decoded diffuse: keep its
+              // .mtl tint instead of flat white (the near vegetation
+              // rendered as a uniform light grey before).
+              let p = &def.params;
+              materials.add(StandardMaterial {
+                  base_color: p.base_color(),
+                  cull_mode: None,
+                  emissive: p.emissive_color(),
+                  perceptual_roughness: p.roughness(),
+                  metallic: p.metallic(),
+                  ..Default::default()
+              })
+          }
+          None => prop_mat.clone(),
         };
-        let spawned = commands.spawn((
+    let spawned = commands.spawn((
             SceneMesh,
             VegObjectMesh(*type_idx),
             bevy::light::NotShadowCaster,
