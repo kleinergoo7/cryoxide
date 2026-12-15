@@ -379,6 +379,11 @@ impl FrontendScript {
     fn fire(&self) -> bool {
         self.just && self.current.is_some_and(|t| t.fire)
     }
+
+    /// Fire token currently held (repeats at the weapon cadence).
+    fn held_fire(&self) -> bool {
+        self.current.is_some_and(|t| t.fire)
+    }
 }
 
 /// Parse the comma-separated script tokens (`key` or `key*frames`);
@@ -6661,6 +6666,7 @@ fn player_input(
     let down = |k: KeyCode| keys.pressed(k) || script.held(k);
     let tap = |k: KeyCode| keys.just_pressed(k) || script.tapped(k);
     let script_fire = script.fire();
+    let script_held_fire = script.held_fire();
     let was_grabbed = view.cursor_grabbed;
     let released = keys.just_pressed(KeyCode::Escape);
     if let Ok(mut cursor) = cursors.single_mut() {
@@ -6725,8 +6731,17 @@ fn player_input(
         enter_vehicle: e_pressed && !driving,
         exit_vehicle: e_pressed && driving,
         // Fire only once the cursor is already grabbed, so the click that
-        // grabs it does not also shoot.
-        fire: (was_grabbed && clicked || script_fire) && !driving,
+        // grabs it does not also shoot. Holding the button (or a scripted
+        // fire token) repeats at FIRE_INTERVAL_TICKS (automatic weapon).
+        fire: (was_grabbed
+            && (clicked
+                || auto_fire_due(
+                    mouse_buttons.pressed(MouseButton::Left) || script_held_fire,
+                    sim.0.tick(),
+                    FIRE_INTERVAL_TICKS,
+                ))
+            || script_fire)
+            && !driving,
         aim: if driving {
             CoreVec3::ZERO
         } else {
@@ -6826,6 +6841,16 @@ fn anim_state_latch(
         )
     });
     entry.1.update(speed, grounded)
+}
+
+/// Ticks between shots while the fire button is held (~10 shots/s at
+/// the 60 Hz simulation rate).
+const FIRE_INTERVAL_TICKS: u64 = 6;
+
+/// Automatic-fire cadence: true on every `interval`-th tick while
+/// `held`. A zero interval disables automatic fire.
+fn auto_fire_due(held: bool, tick: u64, interval: u64) -> bool {
+    held && interval > 0 && tick % interval == 0
 }
 
 /// Map a locomotion phase (radians, wrapped) onto a clip timeline of
@@ -9920,5 +9945,14 @@ mod tests {
         assert_eq!(clip_tick_from_phase(1.0, 0), 0, "empty clip");
         assert_eq!(clip_tick_from_phase(f32::NAN, 100), 0);
         assert!(clip_tick_from_phase(TAU * 0.999, 100) < 100, "stays in range");
+    }
+
+    #[test]
+    fn auto_fire_cadence() {
+        assert!(auto_fire_due(true, 0, 6));
+        assert!(auto_fire_due(true, 6, 6));
+        assert!(!auto_fire_due(true, 5, 6));
+        assert!(!auto_fire_due(false, 6, 6), "released");
+        assert!(!auto_fire_due(true, 6, 0), "zero interval disables");
     }
 }

@@ -1386,6 +1386,69 @@
       "performance_pct": 100.0,
       "stability_pct": 100.0,
       "overall_pass": false
+    },
+    {
+      "timestamp": "2026-12-15T07:14:16",
+      "session": "after automatic fire",
+      "artifacts": {
+        "shot": "/tmp/opencode/autofire_0.png",
+        "log": "/tmp/opencode/autofire.log"
+      },
+      "checks": {
+        "sky_is_blue": {
+          "value": [
+            50.6,
+            88.1,
+            146.9
+          ],
+          "threshold": "b >= 120 and b - r >= 60",
+          "pass": true
+        },
+        "horizon_position": {
+          "value": 0.212,
+          "threshold": "[0.25, 0.75] of height (pitch -0.00 rad +-0.25 relief)",
+          "pass": false
+        },
+        "ground_below": {
+          "value": 68.1,
+          "threshold": ">= 10 channel difference",
+          "pass": true
+        },
+        "not_flat": {
+          "value": 46.36,
+          "threshold": ">= 8",
+          "pass": true
+        },
+        "no_grey_placeholder": {
+          "value": 0.122,
+          "threshold": "<= 0.15",
+          "pass": true
+        },
+        "fps_samples": {
+          "value": 26,
+          "threshold": ">= 3",
+          "pass": true
+        },
+        "fps_playable": {
+          "value": 71.9,
+          "threshold": "median >= 30 fps",
+          "pass": true
+        },
+        "no_panics": {
+          "value": 0,
+          "threshold": "0",
+          "pass": true
+        },
+        "clean_lifecycle": {
+          "value": 124,
+          "threshold": "exit 0 or timeout kill (124)",
+          "pass": true
+        }
+      },
+      "visual_pct": 80.0,
+      "performance_pct": 100.0,
+      "stability_pct": 100.0,
+      "overall_pass": false
     }
   ]
 }
