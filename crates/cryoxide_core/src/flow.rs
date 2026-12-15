@@ -1,7 +1,7 @@
 //! Deterministic FlowGraph executor for a documented node subset.
 //!
 //! Supported classes (the mission's scripting primitives used by
-//! objectives): `Time:Delay` (schedules its output `delay` ticks
+//! objectives): `Time:Delay`/`Time:RandomDelay` (schedules its output `delay` ticks
 //! later), `Logic:Any` (fires on any input), `Logic:Once` (fires once),
 //! `Logic:All` (fires when every declared input port was received), `Mission:SetGameToken`
 //! (`gametoken_Token` := `Value`) and `Mission:CheckGameToken`
@@ -220,6 +220,9 @@ pub struct FlowGraphRuntime {
     gate_closed: BTreeMap<u32, bool>,
     /// Math:SetNumber stored values.
     numbers: BTreeMap<u32, f32>,
+    /// Deterministic SplitMix64 state for Time:RandomDelay (fixed
+    /// seed: identical activation sequences produce identical delays).
+    rng_state: u64,
 }
 
 /// Hard bound on events processed per `step` (loop protection).
@@ -444,6 +447,29 @@ impl FlowGraphRuntime {
                     seq: self.seq,
                     node,
                     port: "out".to_string(),
+                    is_emit: true,
+                    value: None,
+                });
+                self.seq += 1;
+            }
+            // Random delay: schedule "Out" after a delay drawn uniformly
+            // from [MinDelay, MaxDelay] ticks with a deterministic
+            // SplitMix64 stream (seeded fixed), so replays stay identical.
+            "Time:RandomDelay" => {
+                let min: u64 = n.input("MinDelay").and_then(|v| v.parse().ok()).unwrap_or(0);
+                let max: u64 = n.input("MaxDelay").and_then(|v| v.parse().ok()).unwrap_or(min);
+                let (lo, hi) = (min.min(max), min.max(max));
+                self.rng_state = self.rng_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = self.rng_state;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                z ^= z >> 31;
+                let delay = lo + z % (hi - lo + 1);
+                self.pending.push(Pending {
+                    due_tick: self.tick + delay,
+                    seq: self.seq,
+                    node,
+                    port: "Out".to_string(),
                     is_emit: true,
                     value: None,
                 });
@@ -1022,5 +1048,37 @@ mod tests {
         let ev = rt.step(g);
         assert_eq!(rt.number(2), Some(2.5));
         assert_eq!(ports(&ev), vec![(2, "out".to_string())]);
+    }
+
+    #[test]
+    fn random_delay_is_bounded_and_deterministic() {
+        const G: &str = r#"<FlowGraph Group="T" enabled="1">
+ <Nodes>
+  <Node Id="1" Class="Time:RandomDelay" pos="0,0,0"><Inputs MinDelay="3" MaxDelay="3"/></Node>
+  <Node Id="2" Class="Time:RandomDelay" pos="0,0,0"><Inputs MinDelay="1" MaxDelay="5"/></Node>
+ </Nodes>
+ <Edges/>
+</FlowGraph>"#;
+        let graphs = parse_flow_graphs(G).unwrap();
+        let g = &graphs[0];
+        let run = || {
+            let mut rt = FlowGraphRuntime::new();
+            rt.trigger(1, "In");
+            rt.step(g);
+            rt.trigger(2, "In");
+            rt.step(g);
+            let mut fired = Vec::new();
+            for _ in 0..8 {
+                for e in rt.step(g) {
+                    fired.push((e.node, e.port.clone()));
+                }
+            }
+            fired
+        };
+        let a = run();
+        assert_eq!(a, run(), "same activation sequence, same delays");
+        assert!(a.iter().filter(|(n, _)| *n == 1).count() == 1, "fires once: {a:?}");
+        assert!(a.iter().filter(|(n, _)| *n == 2).count() == 1, "fires once: {a:?}");
+        assert!(a.iter().all(|(_, p)| p == "Out"), "Out port: {a:?}");
     }
 }
