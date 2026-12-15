@@ -11,6 +11,8 @@
 mod level;
 mod settings;
 mod prop_materials;
+mod audio;
+mod capture;
 mod console;
 mod frontend;
 mod hud;
@@ -18,6 +20,10 @@ mod state;
 mod tex;
 
 #[allow(unused_imports)]
+#[allow(unused_imports)]
+pub(crate) use audio::*;
+#[allow(unused_imports)]
+pub(crate) use capture::*;
 pub(crate) use console::*;
 pub(crate) use frontend::*;
 #[allow(unused_imports)]
@@ -31,8 +37,7 @@ mod world_mesh;
 #[allow(unused_imports)]
 pub(crate) use tex::{fill_image_mips, make_image};
 
-use bevy::audio::{AddAudioSource, AudioPlayer, AudioSource, Decodable, PlaybackMode, PlaybackSettings, Source, SpatialListener, SpatialScale, Volume};
-use bevy::reflect::TypePath;
+use bevy::audio::{AddAudioSource, SpatialListener};
 use bevy::input::mouse::MouseMotion;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -47,177 +52,6 @@ use cryoxide_core::sim::{EntityId, InputFrame, ENTER_VEHICLE_RANGE};
 use std::time::Duration;
 
 use level::LevelData;
-
-/// Decoded Vorbis PCM as a Bevy asset (interleaved f32), produced by the
-/// verified `cryoxide_core::ogg` decoder and played through rodio.
-#[derive(Asset, Clone, TypePath)]
-struct VorbisPcmAudio {
-    samples: std::sync::Arc<Vec<f32>>,
-    channels: u16,
-    sample_rate: u32,
-}
-
-/// rodio source over the decoded PCM.
-#[derive(Clone)]
-struct VorbisPcmSource {
-    samples: std::sync::Arc<Vec<f32>>,
-    pos: usize,
-    channels: u16,
-    sample_rate: u32,
-}
-
-impl Iterator for VorbisPcmSource {
-    type Item = f32;
-
-    fn next(&mut self) -> Option<f32> {
-        let s = self.samples.get(self.pos).copied();
-        self.pos += 1;
-        s
-    }
-}
-
-impl Source for VorbisPcmSource {
-    fn current_frame_len(&self) -> Option<usize> {
-        None
-    }
-
-    fn channels(&self) -> u16 {
-        self.channels
-    }
-
-    fn sample_rate(&self) -> u32 {
-        self.sample_rate
-    }
-
-    fn total_duration(&self) -> Option<std::time::Duration> {
-        let frames = self.samples.len() as f64 / (self.channels as f64 * self.sample_rate as f64);
-        Some(std::time::Duration::from_secs_f64(frames))
-    }
-}
-
-impl Decodable for VorbisPcmAudio {
-    type DecoderItem = f32;
-    type Decoder = VorbisPcmSource;
-
-    fn decoder(&self) -> Self::Decoder {
-        VorbisPcmSource {
-            samples: self.samples.clone(),
-            pos: 0,
-            channels: self.channels,
-            sample_rate: self.sample_rate,
-        }
-    }
-}
-
-/// Full-track Vorbis decode in flight (worker thread sends the PCM).
-#[derive(Resource, Default)]
-struct MusicDecode(std::sync::Mutex<Option<std::sync::mpsc::Receiver<VorbisPcmAudio>>>);
-
-/// Start looping music playback once the worker thread delivers the PCM.
-/// Handle of the decoded music asset (for envelope-driven lip-sync).
-#[derive(Resource, Default)]
-struct MusicHandle(Option<Handle<VorbisPcmAudio>>);
-
-/// Audio-driven facial weight driver (jaw/pucker morph weights).
-#[derive(Resource, Default)]
-struct FaceSync(cryoxide_core::anim::LipSync);
-
-fn start_music_when_ready(
-    mut commands: Commands,
-    mut assets: ResMut<Assets<VorbisPcmAudio>>,
-    rx: ResMut<MusicDecode>,
-    mut music_handle: ResMut<MusicHandle>,
-) {
-    let mut guard = match rx.0.lock() {
-        Ok(g) => g,
-        Err(_) => return,
-    };
-    let Some(ready) = take_ready(&mut guard) else { return };
-    let handle = assets.add(ready);
-    music_handle.0 = Some(handle.clone());
-    commands.spawn((
-        AudioPlayer::<VorbisPcmAudio>(handle),
-        PlaybackSettings::LOOP.with_volume(Volume::Linear(0.2)),
-    ));
-    eprintln!("cryoxide: Vorbis music playback started (full track)");
-}
-
-/// Non-blocking take from the decode channel; clears it on completion or
-/// when the worker is gone.
-fn take_ready(rx: &mut Option<std::sync::mpsc::Receiver<VorbisPcmAudio>>) -> Option<VorbisPcmAudio> {
-    let recv = rx.as_ref()?;
-    match recv.try_recv() {
-        Ok(audio) => {
-            *rx = None;
-            Some(audio)
-        }
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-            *rx = None;
-            None
-        }
-        Err(std::sync::mpsc::TryRecvError::Empty) => None,
-    }
-}
-
-/// Index into sim telemetry events already consumed by audio
-/// hooks, plus the sim tick it was synced at (a tick regression
-/// from snapshot load / scene transition resets the index —
-/// audit D5: stale cursors dropped fresh events).
-#[derive(Resource, Default)]
-struct AudioCursor {
-    index: usize,
-    tick: u64,
-}
-
-#[derive(Resource)]
-struct AudioDebug(bool);
-
-/// Loaded cue samples (assets/*.wav via the core WAV loader's
-/// file format; Bevy decodes them for playback).
-#[derive(Resource)]
-struct AudioHandles {
-    click: Handle<AudioSource>,
-    thud: Handle<AudioSource>,
-    explosion: Handle<AudioSource>,
-    pickup: Handle<AudioSource>,
-}
-
-impl AudioHandles {
-    fn for_kind(&self, kind: cryoxide_core::audio::CueKind) -> &Handle<AudioSource> {
-        use cryoxide_core::audio::CueKind as K;
-        match kind {
-            K::Thud | K::Land | K::Died => &self.thud,
-            K::Explosion => &self.explosion,
-            K::Pickup => &self.pickup,
-            _ => &self.click,
-        }
-    }
-}
-
-fn cue_asset_path(kind: cryoxide_core::audio::CueKind) -> &'static str {
-    use cryoxide_core::audio::CueKind as K;
-    match kind {
-        K::Thud | K::Land | K::Died => "thud.wav",
-        K::Explosion => "explosion.wav",
-        K::Pickup => "pickup.wav",
-        _ => "ui_click.wav",
-    }
-}
-
-fn cue_speed(kind: cryoxide_core::audio::CueKind) -> f32 {
-    use cryoxide_core::audio::CueKind as K;
-    match kind {
-        K::Thud => 1.0,
-        K::Died => 0.7,
-        K::Pickup => 1.0,
-        K::Jump => 1.4,
-        K::Land => 0.8,
-        K::Explosion => 1.0,
-        K::ItemUse => 1.0,
-        K::Ability => 1.2,
-        K::VehicleEnter | K::VehicleExit => 0.9,
-    }
-}
 
 const NAV_ORIGIN: f32 = -14.0;
 const NAV_CELLS: u32 = 28;
@@ -5458,95 +5292,6 @@ fn wrap_delta_angle(mut d: f32) -> f32 {
     d
 }
 
-/// In-app screenshot hook for reproducible runtime evidence:
-/// `CRYOXIDE_SCREENSHOT=<prefix>` + `CRYOXIDE_SCREENSHOT_AT="0.5,4,9"`
-/// (seconds after loading finishes) captures the primary window
-/// through Bevy's own screenshot API, so the image is exactly what the
-/// renderer produced and cannot be contaminated by other windows or the
-/// compositor (the earlier window-capture composites could).
-fn capture_screenshots(
-    time: Res<Time>,
-    load: Res<LoadState>,
-    windows: Query<Entity, With<PrimaryWindow>>,
-    mut commands: Commands,
-    mut state: Local<Option<(String, Vec<f32>, usize, f32)>>,
-) {
-    let st = state.get_or_insert_with(|| {
-        (
-            std::env::var("CRYOXIDE_SCREENSHOT").unwrap_or_default(),
-            std::env::var("CRYOXIDE_SCREENSHOT_AT")
-                .map(|s| s.split(',').filter_map(|t| t.trim().parse::<f32>().ok()).collect())
-                .unwrap_or_else(|_| vec![0.5, 4.0, 9.0]),
-            0,
-            0.0f32,
-        )
-    });
-    if st.0.is_empty() || !load.done {
-        return;
-    }
-    st.3 += time.delta_secs();
-    while st.2 < st.1.len() && st.3 >= st.1[st.2] {
-        if let Ok(win) = windows.single() {
-            let path = format!("{}_{}.png", st.0, st.2);
-            eprintln!("cryoxide: capturing screenshot {path} at {:.1}s", st.3);
-            commands
-                .spawn(bevy::render::view::window::screenshot::Screenshot::window(win))
-                .observe(bevy::render::view::window::screenshot::save_to_disk(path));
-        }
-        st.2 += 1;
-    }
-}
-
-/// Presentation bisect for the spawn-view diagnosis
-/// (`CRYOXIDE_HIDE_WORLD=props,veg,statics,decals,strips,ocean,dynamic,
-/// viewmodel`): skips spawning the listed presentation categories.
-/// Default empty = nothing hidden. Diagnostic only, no gameplay effect
-/// (sim colliders and entities are untouched).
-fn hidden_world_category(cat: &str) -> bool {
-    static HIDDEN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    HIDDEN
-        .get_or_init(|| {
-            std::env::var("CRYOXIDE_HIDE_WORLD")
-                .map(|s| s.split(',').map(|t| t.trim().to_ascii_lowercase()).collect())
-                .unwrap_or_default()
-        })
-        .iter()
-        .any(|c| c == cat)
-}
-
-/// One-shot spawn-view probe (CRYOXIDE_FRONTEND_DEBUG=1): casts
-/// forward rays from the eye against sim statics/terrain/bodies/
-/// entities and logs the nearest hit. Presentation-only meshes
-/// (props, typed vegetation) are not sim colliders, so this answers
-/// the "is the terrain/gully in front?" half of the occlusion
-/// bisect directly.
-fn log_spawn_view_probe(sim: &cryoxide_core::sim::Simulation, eye: CoreVec3, forward: CoreVec3) {
-    let ground_y = sim.config().ground_y;
-    for (deg, label) in [(0.0f32, "forward"), (30.0, "right-30"), (-30.0, "left-30")] {
-        let (s, c) = deg.to_radians().sin_cos();
-        // Rotate the horizontal part of the forward vector around +Y.
-        let dir = CoreVec3::new(forward.x * c - forward.z * s, forward.y, forward.x * s + forward.z * c);
-        // Start just past the player's own feet-AABB (the eye is inside it).
-        let origin = eye + dir * 0.7;
-        match cryoxide_core::combat::raycast(
-            origin,
-            dir,
-            60.0,
-            sim.colliders(),
-            sim.terrain(),
-            ground_y,
-            sim.bodies(),
-            sim.entities(),
-        ) {
-            Some(hit) => eprintln!(
-                "cryoxide: spawn-view probe {label}: {:?} at {:.2} m, point ({:.1},{:.1},{:.1}), collider {:?}, entity {:?}",
-                hit.kind, hit.distance, hit.point.x, hit.point.y, hit.point.z, hit.collider_index, hit.entity_id
-            ),
-            None => eprintln!("cryoxide: spawn-view probe {label}: no hit within 60 m"),
-        }
-    }
-}
-
 #[allow(dead_code)]
 fn toggle_menu(
     keys: Res<ButtonInput<KeyCode>>,
@@ -5656,79 +5401,6 @@ fn update_menu(
             }
         }
     }
-}
-
-/// Consume new telemetry events as positional audio cues (core
-/// `cue_for_event`). Without an audio backend the cues are only
-/// logged when CRYOXIDE_AUDIO_DEBUG=1 (hooks, not playback).
-fn update_audio_hooks(
-    mut commands: Commands,
-    sim: Res<SimWorld>,
-    player_id: Option<Res<PlayerId>>,
-    view: Res<PlayerView>,
-    mut cursor: ResMut<AudioCursor>,
-    debug: Res<AudioDebug>,
-    handles: Option<Res<AudioHandles>>,
-) {
-    let Some(pid) = player_id else { return };
-    let Some(entity) = sim.0.entity(pid.0) else { return };
-    let listener = view.rig.eye_position(entity.position);
-    let forward = view.rig.forward();
-    // Snapshot load / scene transition replaces the sim (tick
-    // goes backwards, events vec resets): resync the cursor.
-    if sim.0.tick() < cursor.tick {
-        cursor.index = 0;
-    }
-    cursor.tick = sim.0.tick();
-    let events = sim.0.events();
-    let start = cursor.index.min(events.len());
-    for ev in &events[start..] {
-        let Some(cue) = cryoxide_core::audio::cue_for_event(
-            ev,
-            sim.0.entities(),
-            sim.0.bodies(),
-            listener,
-            forward,
-            25.0,
-        ) else {
-            continue;
-        };
-        if cue.volume <= 0.01 {
-            continue;
-        }
-        if debug.0 {
-            eprintln!(
-                "cryoxide: audio cue {:?} vol {:.2} pan {:.2} at tick {}",
-                cue.kind, cue.volume, cue.pan, ev.tick
-            );
-        }
-        if let Some(handles) = handles.as_ref() {
-            let mut settings = PlaybackSettings {
-                mode: PlaybackMode::Despawn,
-                spatial: true,
-                // Rodio owns distance falloff (1/d^2 per ear);
-                // scale world distances 0.1x so a 25 m source is
-                // still audible. Feed BASE volume — stacking the
-                // core linear attenuation on top made distant
-                // cues inaudible (audit D1). Core `volume` still
-                // gates culling above.
-                spatial_scale: Some(SpatialScale::new(0.1)),
-                ..Default::default()
-            };
-            settings.volume = Volume::Linear(cue.base_volume);
-            settings.speed = cue_speed(cue.kind);
-            commands.spawn((
-                AudioPlayer::new(handles.for_kind(cue.kind).clone()),
-                settings,
-                Transform::from_translation(Vec3::new(
-                    cue.position.x,
-                    cue.position.y,
-                    cue.position.z,
-                )),
-            ));
-        }
-    }
-    cursor.index = events.len();
 }
 
 /// Env-gated FPS logger state (`CRYOXIDE_FPS_LOG=1` prints
