@@ -2148,6 +2148,8 @@ struct PropBucket {
 /// per material; unresolved props land in `props` (flat vertex
 /// color). Built once in `setup`; recorded ranges are diagnostics.
 struct StaticWorld {
+    /// Patch centre (Bevy XZ) the world was built around.
+    centre: [f32; 2],
     terrain: world_mesh::MeshData,
     brushes: world_mesh::MeshData,
     props: world_mesh::MeshData,
@@ -3560,7 +3562,7 @@ fn build_world_meshes(
         }
         ocean.indices.extend([0, 1, 2, 0, 2, 3]);
     }
-    StaticWorld { terrain: terrain_data, brushes, props, ranges, lod_props, prop_buckets, prop_materials, ocean, veg_cover, veg_material: veg_material_idx, veg_objects, clouds, veg_cover_instances, veg_cover_geom, veg_typed_instances, veg_type_geoms, decals, static_objects, strip_meshes, decal_records, decal_groups, static_records, static_geoms, strip_records, strip_groups, terrain_shift }
+    StaticWorld { centre: center, terrain: terrain_data, brushes, props, ranges, lod_props, prop_buckets, prop_materials, ocean, veg_cover, veg_material: veg_material_idx, veg_objects, clouds, veg_cover_instances, veg_cover_geom, veg_typed_instances, veg_type_geoms, decals, static_objects, strip_meshes, decal_records, decal_groups, static_records, static_geoms, strip_records, strip_groups, terrain_shift }
 }
 
 /// Per-frame dynamic geometry: boxes for live AI agents, vehicles,
@@ -5272,9 +5274,35 @@ fn spawn_static_scene(
     // octree stream), textured ones alpha-cutout like the cover.
     // Spawned even when empty in the initial patch so streaming
     // rebuilds can fill them later.
-    for ((type_idx, _, _), (mesh_data, mat_idx)) in world.veg_type_geoms.iter().zip(world.veg_objects.iter()) {
+        // Types whose section-B material index is absent (sentinel) render
+    // with a subdued vegetation tint instead of glaring white.
+    let veg_fallback_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.32, 0.38, 0.28),
+        cull_mode: None,
+        perceptual_roughness: 0.9,
+        ..Default::default()
+    });
+for ((type_idx, _, _), (mesh_data, mat_idx)) in world.veg_type_geoms.iter().zip(world.veg_objects.iter()) {
         let hide_veg = hidden_world_category("veg");
-        let handle = match world.prop_materials.get(*mat_idx) {
+        let branch = match world.prop_materials.get(*mat_idx) {
+        Some(d) if d.texture.is_some() => "textured",
+        Some(_) => "tint",
+        None => "fallback",
+    };
+    if std::env::var_os("CRYOXIDE_STATIC_DEBUG").is_some() {
+        let nearest = world
+            .veg_typed_instances
+            .iter()
+            .filter(|(t, _, _, _)| t == type_idx)
+            .map(|(_, q, _, _)| {
+                ((q[0] - world.centre[0]).powi(2) + (q[2] - world.centre[1]).powi(2)).sqrt()
+            })
+            .fold(f32::INFINITY, f32::min);
+        if nearest < 40.0 {
+            eprintln!("cryoxide: veg type {type_idx} mat {mat_idx} branch {branch} nearest {nearest:.1} m");
+        }
+    }
+    let handle = match world.prop_materials.get(*mat_idx) {
             Some(def) if def.texture.is_some() => {
                 let tex = def.texture.as_ref().map(|t| make_image(images, t, true));
                 let p = &def.params;
@@ -5303,7 +5331,7 @@ fn spawn_static_scene(
                   ..Default::default()
               })
           }
-          None => prop_mat.clone(),
+          None => veg_fallback_mat.clone(),
         };
     let spawned = commands.spawn((
             SceneMesh,
@@ -5755,6 +5783,13 @@ fn setup(
             // The initial facing was computed for the old spawn;
             // re-aim downhill from the cleared position.
             face_downhill(&mut view, &terrain.0, spawn);
+            // Rebuild the patch around the final spawn so the streamed
+            // world (and its centre) matches where the player stands.
+            drop(world);
+            world = build_world_meshes(
+                &terrain.0, &level, game_dir, shift.0, &world_materials,
+                [spawn.x, spawn.z], water_level.0,
+            );
         }
     }
     eprintln!(
