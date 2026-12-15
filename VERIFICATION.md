@@ -4,6 +4,27 @@ All results below are from commands run in this workspace on
 2026-12-13 (Fedora 45 container, rustc/cargo 1.100.1). Re-run them
 with the commands shown; do not trust this file without re-running.
 
+## Gameplay performance fix (2026-12-15, latest)
+
+- **Symptom (audited):** after starting a game, frames took the 250 ms
+  `max_delta` clamp (FPS log showed exactly 4.0 fps) while menus ran
+  at 60-72 fps.
+- **Attribution:** `CRYOXIDE_SIM_PROFILE=1` (per-tick timer around
+  `Simulation::step`) reported `38.03 ms/tick avg over 60 ticks`
+  steadily. Inspection located `let terrain = self.terrain.clone();`
+  in `step_inner` (island heightfield = 4096² f32 = 67 MB per tick).
+- **Fix:** `Simulation.terrain` is `Option<Arc<Heightfield>>`, so the
+  borrow-checker workaround clone is O(1). `set_terrain` wraps,
+  `terrain()` returns `as_deref()`, snapshot capture clones the inner
+  heightfield and restore re-wraps in `Arc`.
+- **Measured after:** `sim profile 0.02 ms/tick` and `fps 71.9`
+  (vsync-capped) for the same scripted session.
+- **Regression:** `cargo test --workspace` → **519 passed, 0 failed**.
+- **Runtime audit tool:** `tools/runtime_audit.py` with fixed,
+  documented thresholds appends to `analysis/runtime_audit.json`;
+  this session: performance_pct=100, stability_pct=100, visual
+  checks pending calibration.
+
 ## Test suite
 
 ```text
