@@ -23,7 +23,40 @@ LEVELS = {"missing": 0, "inferred": 1, "implemented": 2, "tested": 3, "verified"
 # reconstruction we wrote, against an independent runtime, or formally.
 # Historical snapshots without the field are version 1 and are NOT
 # comparable on the independent metric (the denominator/classes changed).
-CRITERIA_VERSION = 2
+CRITERIA_VERSION = 3
+
+# Non-compensatory dimension model (criteria v3, 2026-12-15). A
+# subsystem's accepted fidelity is its LOWEST applicable dimension; the
+# project's is the lowest required subsystem. Unknown behavior earns
+# zero credit, so an unmeasured applicable dimension caps acceptance at
+# 0 until it is measured. The four dimensions below are the only ones
+# currently measured by this generator (from per-item evidence); the
+# rest are listed in UNMEASURED_DIMENSIONS and reported as zero credit.
+MEASURED_DIMENSIONS = (
+    "implementation_completeness",  # items >= implemented
+    "test_coverage",                # items >= tested
+    "behavioral_fidelity",          # items >= verified (differential)
+    "independent_verification",     # INDEPENDENT_RUNTIME/FORMAL items
+)
+UNMEASURED_DIMENSIONS = (
+    "decompilation_analysis",
+    "structural_understanding",
+    "visual_fidelity",
+    "audio_fidelity",
+    "asset_compatibility",
+    "numerical_fidelity",
+    "physics_fidelity",
+    "temporal_fidelity",
+    "animation_fidelity",
+    "runtime_integration",
+    "gameplay_completeness",
+    "mutation_testing",
+    "edge_cases",
+    "quirks",
+    "performance",
+    "stability",
+)
+THRESHOLDS = (0, 10, 25, 50, 75, 90, 95, 100)
 
 EVIDENCE_CLASSES = ("SELF_ORACLE", "RECONSTRUCTED_PARITY",
                     "INDEPENDENT_RUNTIME", "FORMAL")
@@ -268,6 +301,17 @@ def build():
                 for n, lvl, _ in items
             ],
         }
+        # Non-compensatory: the lowest MEASURED dimension. Unmeasured
+        # applicable dimensions are zero credit, so this is an upper
+        # bound on acceptance, not an accepted score.
+        sub["accepted_upper_bound_pct"] = min(
+            sub["completeness_pct"],
+            sub["tested_pct"],
+            sub["fidelity_pct"],
+            sub["independent_pct"],
+        )
+        sub["accepted_pct"] = 0.0
+        sub["unmeasured_dimensions"] = list(UNMEASURED_DIMENSIONS)
         subs.append(sub)
         wsum += weight
         overall_fid += weight * sub["fidelity_pct"]
@@ -295,12 +339,40 @@ def build():
                    "counts only items whose evidence class is "
                    "INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and "
                    "RECONSTRUCTED_PARITY are reported separately and never "
-                   "counted as independent."),
+                   "counted as independent. criteria_version 3 (2026-12-15) is "
+                   "non-compensatory: a subsystem's accepted fidelity is its "
+                   "LOWEST applicable dimension and the project's is the lowest "
+                   "required subsystem; unknown/unmeasured dimensions earn zero "
+                   "credit; weighted averages are historical only and never "
+                   "qualify a milestone. Milestones also require a passing "
+                   "runtime acceptance gate."),
         "overall": {
+            # HISTORICAL ONLY (criteria v1/v2): weighted averages are
+            # kept for continuity but never qualify a milestone under
+            # criteria v3.
             "weight_total": wsum,
             "completeness_pct": round(overall_comp / wsum, 1),
             "fidelity_pct": round(overall_fid / wsum, 1),
             "independent_pct": round(overall_ind / wsum, 1),
+            "non_compensatory": {
+                "accepted_pct": 0.0,
+                "accepted_milestone": 0,
+                "project_upper_bound_pct": min(x["accepted_upper_bound_pct"] for x in subs),
+                "milestone_upper_bound": max(
+                    t for t in THRESHOLDS if t <= min(x["accepted_upper_bound_pct"] for x in subs)
+                ),
+                "unmeasured_dimensions": list(UNMEASURED_DIMENSIONS),
+                "runtime_gate_required": True,
+                "note": ("Accepted fidelity = lowest applicable dimension per "
+                         "subsystem, project = lowest required subsystem. "
+                         "Unmeasured applicable dimensions are unknown -> zero "
+                         "credit, so accepted stays 0 until every dimension is "
+                         "measured and all runtime acceptance gates pass; the "
+                         "upper bound assumes unmeasured dimensions would pass. "
+                         "Milestones additionally require a passing runtime gate "
+                         "(launch + inspect the executable), recorded per "
+                         "snapshot."),
+            },
         },
         "coverage": cov,
         "mutation_score": None,
@@ -345,6 +417,21 @@ def main():
     lines.append("")
     lines.append(data["method"])
     lines.append("")
+    nc = o["non_compensatory"]
+    lines.append("## Non-compensatory acceptance (criteria v3, authoritative)")
+    lines.append("")
+    lines.append(f"- **Accepted project fidelity: {nc['accepted_pct']}% "
+                 f"(qualified milestone: {nc['accepted_milestone']}%)**")
+    lines.append(f"- Upper bound if every unmeasured dimension passed: "
+                 f"{nc['project_upper_bound_pct']}% (provisional milestone "
+                 f"{nc['milestone_upper_bound']}%)")
+    lines.append(f"- Unmeasured applicable dimensions (zero credit): "
+                 f"{', '.join(nc['unmeasured_dimensions'])}")
+    lines.append("- Runtime acceptance gate (launch + inspect the executable) is "
+                 "mandatory for every milestone and recorded per snapshot.")
+    lines.append("")
+    lines.append("### Historical metrics (criteria v1/v2; never qualify a milestone)")
+    lines.append("")
     lines.append(f"- **Overall completeness (implemented+): {o['completeness_pct']}%**")
     lines.append(f"- **Overall fidelity (verified level, any evidence): {o['fidelity_pct']}%**")
     lines.append(f"- **Overall independent verification: {o['independent_pct']}%**")
@@ -357,8 +444,8 @@ def main():
     lines.append("")
     lines.append("## Per-subsystem matrix")
     lines.append("")
-    lines.append("| subsystem | weight | items | completeness | tested+ | fidelity (verified level) | independent | largest gap |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| subsystem | weight | items | completeness | tested+ | fidelity (verified level) | independent | accepted upper bound | largest gap |")
+    lines.append("|---|---|---|---|---|---|---|---|---|")
     gap_of = {
         "simulation-core": "none major", "character-controller": "slope projection, swept capsule",
         "camera": "recoil/shake, camera replay", "physics-rigid-bodies": "none missing; fidelity limited by self-oracle only",
@@ -372,7 +459,8 @@ def main():
     for s in data["subsystems"]:
         lines.append(f"| {s['name']} | {s['weight']} | {s['total_items']} | "
                      f"{s['completeness_pct']}% | {s['tested_pct']}% | {s['fidelity_pct']}% | "
-                     f"{s['independent_pct']}% | {gap_of.get(s['name'],'')} |")
+                     f"{s['independent_pct']}% | "
+                     f"{s['accepted_upper_bound_pct']}% | {gap_of.get(s['name'],'')} |")
     lines.append("")
     lines.append("## Approved divergences (not penalized)")
     lines.append("")

@@ -8110,6 +8110,53 @@ mod tests {
                     assert_eq!(got, want, "script {}", t[1]);
                     checked += 1;
                 }
+                "hud" => {
+                    let health: f32 = t[1].parse().unwrap();
+                    let max: f32 = t[2].parse().unwrap();
+                    let med: u32 = t[3].parse().unwrap();
+                    let gre: u32 = t[4].parse().unwrap();
+                    let dash: u64 = t[5].parse().unwrap();
+                    let surge: u64 = t[6].parse().unwrap();
+                    let vehicle = if t[7] == "none" {
+                        String::new()
+                    } else {
+                        t[7].replace('~', " ")
+                    };
+                    let want = t[8].replace('~', " ");
+                    assert_eq!(hud_line(health, max, med, gre, dash, surge, &vehicle), want, "hud");
+                    checked += 1;
+                }
+                "input" => {
+                    let f = |i: usize| t[i].parse::<f32>().unwrap();
+                    let eq = EquipmentKeys {
+                        medkit: t[9] == "1",
+                        grenade: t[10] == "1",
+                        dash: t[11] == "1",
+                        surge: t[12] == "1",
+                        throttle: f(13),
+                        steer: f(14),
+                        brake: t[15] == "1",
+                        enter_vehicle: t[16] == "1",
+                        exit_vehicle: t[17] == "1",
+                        fire: t[5] == "1",
+                        aim: CoreVec3::new(f(6), f(7), f(8)),
+                    };
+                    let fr = build_input_frame(CoreVec3::new(f(1), f(2), f(3)), t[4] == "1", eq);
+                    let bit = |b: bool| if b { 1.0 } else { 0.0 };
+                    let got = [
+                        fr.accel.x, fr.accel.y, fr.accel.z, bit(fr.jump), fr.damage,
+                        bit(fr.fire), fr.aim.x, fr.aim.y, fr.aim.z, bit(fr.use_medkit),
+                        bit(fr.throw_grenade), bit(fr.dash), bit(fr.surge),
+                        fr.vehicle_throttle, fr.vehicle_steer, bit(fr.vehicle_brake),
+                        bit(fr.enter_vehicle), bit(fr.exit_vehicle),
+                    ];
+                    let want: Vec<f32> = t[18..].iter().map(|x| x.parse().unwrap()).collect();
+                    assert_eq!(want.len(), 18, "input record width");
+                    for k in 0..18 {
+                        close(got[k], want[k], "input frame");
+                    }
+                    checked += 1;
+                }
                 other => panic!("unknown frontend record {other}"),
             }
         }

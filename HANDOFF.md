@@ -3,6 +3,12 @@
 Read with `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md` at
 session start (see `AGENTS.md`).
 
+**Fidelity model v3 (2026-12-15):** milestones are now non-compensatory
+(accepted = lowest applicable dimension per subsystem; project = lowest
+subsystem; unknown = zero credit; runtime gate required). All earlier
+percentage claims are historical records only. Current authoritative state in
+`FIDELITY.md` (accepted 0.0%, upper bound 12.5%).
+
 ## Where things stand
 
 - Workspace lives in `cryoxide/` (4 crates). Everything builds and

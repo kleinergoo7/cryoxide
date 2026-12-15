@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independent animation oracle, audio D1/D2/D5 fixes, shadow-caster exclusion, Helena enemy skinning, collision-proxy brush skip; 491 tests green; fidelity snapshot #115: independent 35.2%).
 
+**Fidelity model v3 (2026-12-15):** milestones are now non-compensatory
+(accepted = lowest applicable dimension per subsystem; project = lowest
+subsystem; unknown = zero credit; runtime gate required). All earlier
+percentage claims are historical records only. Current authoritative state in
+`FIDELITY.md` (accepted 0.0%, upper bound 12.5%).
+
 ## Done and verified
 
 - **25% pass complete (2026-12-15) 🔄** — three new independent

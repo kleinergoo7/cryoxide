@@ -183,6 +183,27 @@ def latest(slots):
     return max(readable)[1] if readable else None
 
 
+def hud_line(health, max_health, medkits, grenades, dash, surge, vehicle):
+    """HUD text spec: rounded HP, item counts, cooldown-or-ready,
+    optional vehicle status appended after ' | '."""
+    def ready(rem):
+        return "ready" if rem == 0 else f"CD {rem}"
+
+    base = (
+        f"HP {health:.0f}/{max_health:.0f} | [1] Medkit x{medkits}  [G] Grenade x{grenades} | "
+        f"[Shift] Dash {ready(dash)}  [Q] Surge {ready(surge)}"
+    )
+    return base if vehicle == "" else f"{base} | {vehicle}"
+
+
+def input_frame(accel, jump, fire, aim, medkit, grenade, dash, surge,
+                throttle, steer, brake, enter, exit_):
+    """InputFrame mapping spec: every gameplay flag copied to its
+    documented field, damage always 0 (projectiles set it)."""
+    return [accel[0], accel[1], accel[2], jump, 0.0, fire, aim[0], aim[1], aim[2],
+            medkit, grenade, dash, surge, throttle, steer, brake, enter, exit_]
+
+
 def script_keys(text):
     m = {
         "up": "ArrowUp", "down": "ArrowDown", "left": "ArrowLeft",
@@ -277,6 +298,41 @@ def main():
         keys = script_keys(text)
         enc = text.replace(" ", "~") if text else "empty"
         lines.append(f"script {enc} {' '.join(keys) if keys else 'none'}")
+    # HUD line formatting (spaces encoded as ~; none = no vehicle).
+    hud_cases = [
+        (87.4, 100.0, 2, 1, 0, 12, ""),
+        (100.0, 100.0, 0, 0, 35, 0, ""),
+        (0.4, 100.0, 99, 99, 1200, 7, "Vehicle speed 12.3 m/s"),
+    ]
+    for health, mx, med, gre, dash, surge, veh in hud_cases:
+        exp = hud_line(health, mx, med, gre, dash, surge, veh)
+        lines.append(
+            f"hud {fmt(health)} {fmt(mx)} {med} {gre} {dash} {surge} "
+            f"{veh.replace(' ', '~') or 'none'} {exp.replace(' ', '~')}"
+        )
+    # Input-frame mapping (1 = true; expected 18 values).
+    input_cases = [
+        ((0.0, 0.0, 0.0), 0, dict(fire=0, aim=(0.0, 0.0, 0.0), medkit=0, grenade=0,
+                                 dash=0, surge=0, throttle=0.0, steer=0.0, brake=0,
+                                 enter=0, exit=0)),
+        ((3.0, 0.0, -1.5), 1, dict(fire=1, aim=(0.6, 0.0, -0.8), medkit=1, grenade=1,
+                                 dash=1, surge=1, throttle=0.5, steer=-0.25, brake=1,
+                                 enter=1, exit=0)),
+        ((0.0, 0.0, 0.0), 0, dict(fire=0, aim=(-1.0, 0.2, 0.3), medkit=0, grenade=1,
+                                 dash=0, surge=1, throttle=-1.0, steer=1.0, brake=0,
+                                 enter=0, exit=1)),
+    ]
+    for accel, jump, c in input_cases:
+        exp = input_frame(accel, jump, c["fire"], c["aim"], c["medkit"], c["grenade"],
+                          c["dash"], c["surge"], c["throttle"], c["steer"], c["brake"],
+                          c["enter"], c["exit"])
+        lines.append(
+            f"input {fmt(accel[0])} {fmt(accel[1])} {fmt(accel[2])} {jump} "
+            f"{c['fire']} {fmt(c['aim'][0])} {fmt(c['aim'][1])} {fmt(c['aim'][2])} "
+            f"{c['medkit']} {c['grenade']} {c['dash']} {c['surge']} "
+            f"{fmt(c['throttle'])} {fmt(c['steer'])} {c['brake']} {c['enter']} {c['exit']} "
+            f"{' '.join(fmt(v) for v in exp)}"
+        )
     dest = "analysis/fixtures/frontend_oracle.txt"
     with open(dest, "w") as f:
         f.write("\n".join(lines) + "\n")

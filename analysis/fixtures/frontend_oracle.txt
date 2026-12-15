@@ -78,3 +78,9 @@ script down,down,enter,escape,tab,bogus,space,right,left,up ArrowDown ArrowDown 
 script ~Down~,~DOWN~,~return~,~Esc~ ArrowDown ArrowDown Enter Escape
 script empty none
 script enter,, Enter
+hud 87.4 100 2 1 0 12 none HP~87/100~|~[1]~Medkit~x2~~[G]~Grenade~x1~|~[Shift]~Dash~ready~~[Q]~Surge~CD~12
+hud 100 100 0 0 35 0 none HP~100/100~|~[1]~Medkit~x0~~[G]~Grenade~x0~|~[Shift]~Dash~CD~35~~[Q]~Surge~ready
+hud 0.4 100 99 99 1200 7 Vehicle~speed~12.3~m/s HP~0/100~|~[1]~Medkit~x99~~[G]~Grenade~x99~|~[Shift]~Dash~CD~1200~~[Q]~Surge~CD~7~|~Vehicle~speed~12.3~m/s
+input 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+input 3 0 -1.5 1 1 0.6 0 -0.8 1 1 1 1 0.5 -0.25 1 1 0 3 0 -1.5 1 0 1 0.6 0 -0.8 1 1 1 1 0.5 -0.25 1 1 0
+input 0 0 0 0 0 -1 0.2 0.3 0 1 0 1 -1 1 0 0 1 0 0 0 0 0 0 -1 0.2 0.3 0 1 0 1 -1 1 0 0 1

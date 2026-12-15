@@ -1,13 +1,39 @@
 {
   "schema": 2,
-  "criteria_version": 2,
+  "criteria_version": 3,
   "generated_by": "tools/fidelity.py",
-  "method": "Percentages derive from per-item evidence levels (missing<inferred<implemented<tested<verified); fidelity = verified/total per subsystem, weighted overall. Unknown/untested behavior is never counted as matched. Approved Linux/x86-64/Vulkan divergences are listed separately and do not reduce scores. criteria_version 2 adds evidence classes: independent_pct counts only items whose evidence class is INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and RECONSTRUCTED_PARITY are reported separately and never counted as independent.",
+  "method": "Percentages derive from per-item evidence levels (missing<inferred<implemented<tested<verified); fidelity = verified/total per subsystem, weighted overall. Unknown/untested behavior is never counted as matched. Approved Linux/x86-64/Vulkan divergences are listed separately and do not reduce scores. criteria_version 2 adds evidence classes: independent_pct counts only items whose evidence class is INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and RECONSTRUCTED_PARITY are reported separately and never counted as independent. criteria_version 3 (2026-12-15) is non-compensatory: a subsystem's accepted fidelity is its LOWEST applicable dimension and the project's is the lowest required subsystem; unknown/unmeasured dimensions earn zero credit; weighted averages are historical only and never qualify a milestone. Milestones also require a passing runtime acceptance gate.",
   "overall": {
     "weight_total": 116.0,
     "completeness_pct": 92.6,
     "fidelity_pct": 52.6,
-    "independent_pct": 37.6
+    "independent_pct": 37.6,
+    "non_compensatory": {
+      "accepted_pct": 0.0,
+      "accepted_milestone": 0,
+      "project_upper_bound_pct": 12.5,
+      "milestone_upper_bound": 10,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
+      ],
+      "runtime_gate_required": true,
+      "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+    }
   },
   "coverage": {
     "tool": "cargo-llvm-cov v0.9.4",
@@ -142,6 +168,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 22.2,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -207,6 +253,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 60.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -252,6 +318,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 66.7,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -327,6 +413,26 @@
           "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         }
+      ],
+      "accepted_upper_bound_pct": 83.3,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -382,6 +488,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 25.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -457,6 +583,26 @@
           "level": "missing",
           "class": "NONE"
         }
+      ],
+      "accepted_upper_bound_pct": 33.3,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -512,6 +658,26 @@
           "level": "missing",
           "class": "NONE"
         }
+      ],
+      "accepted_upper_bound_pct": 50.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -567,6 +733,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 75.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -662,6 +848,26 @@
           "level": "inferred",
           "class": "NONE"
         }
+      ],
+      "accepted_upper_bound_pct": 25.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -777,6 +983,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 30.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -872,6 +1098,26 @@
           "level": "inferred",
           "class": "NONE"
         }
+      ],
+      "accepted_upper_bound_pct": 25.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -977,6 +1223,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 44.4,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -1102,6 +1368,26 @@
           "level": "tested",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 18.2,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -1167,6 +1453,26 @@
           "level": "inferred",
           "class": "NONE"
         }
+      ],
+      "accepted_upper_bound_pct": 20.0,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     },
     {
@@ -1262,6 +1568,26 @@
           "level": "verified",
           "class": "SELF_ORACLE"
         }
+      ],
+      "accepted_upper_bound_pct": 12.5,
+      "accepted_pct": 0.0,
+      "unmeasured_dimensions": [
+        "decompilation_analysis",
+        "structural_understanding",
+        "visual_fidelity",
+        "audio_fidelity",
+        "asset_compatibility",
+        "numerical_fidelity",
+        "physics_fidelity",
+        "temporal_fidelity",
+        "animation_fidelity",
+        "runtime_integration",
+        "gameplay_completeness",
+        "mutation_testing",
+        "edge_cases",
+        "quirks",
+        "performance",
+        "stability"
       ]
     }
   ],
@@ -4552,6 +4878,60 @@
         "completeness_pct": 92.6,
         "fidelity_pct": 52.6,
         "independent_pct": 37.6
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 25.0
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 3,
+      "trigger": "NON-COMPENSATORY MODEL ADOPTED (criteria v3) - all earlier milestone claims invalidated as historical records only. Authoritative accepted project fidelity 0.0% (unmeasured applicable dimensions earn zero credit); upper bound 12.5% if every unmeasured dimension passed (provisional 10%). Historical weighted metrics kept for continuity: completeness 92.6%, fidelity 52.6%, independent 37.6%. Runtime gate: executable launched and inspected 2026-12-15 (sky gradient, horizon, terrain, water coherent). Subagent oracle for world mesh builders landed (240 records); terrain patch (49) and frontend (83 incl. HUD/input) oracles differential-tested in the app.",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 52.6,
+        "independent_pct": 37.6,
+        "non_compensatory": {
+          "accepted_pct": 0.0,
+          "accepted_milestone": 0,
+          "project_upper_bound_pct": 12.5,
+          "milestone_upper_bound": 10,
+          "unmeasured_dimensions": [
+            "decompilation_analysis",
+            "structural_understanding",
+            "visual_fidelity",
+            "audio_fidelity",
+            "asset_compatibility",
+            "numerical_fidelity",
+            "physics_fidelity",
+            "temporal_fidelity",
+            "animation_fidelity",
+            "runtime_integration",
+            "gameplay_completeness",
+            "mutation_testing",
+            "edge_cases",
+            "quirks",
+            "performance",
+            "stability"
+          ],
+          "runtime_gate_required": true,
+          "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+        }
       },
       "per_subsystem_fidelity": {
         "simulation-core": 44.4,

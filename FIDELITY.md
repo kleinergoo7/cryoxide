@@ -6,7 +6,16 @@
 
 ## Method
 
-Percentages derive from per-item evidence levels (missing<inferred<implemented<tested<verified); fidelity = verified/total per subsystem, weighted overall. Unknown/untested behavior is never counted as matched. Approved Linux/x86-64/Vulkan divergences are listed separately and do not reduce scores. criteria_version 2 adds evidence classes: independent_pct counts only items whose evidence class is INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and RECONSTRUCTED_PARITY are reported separately and never counted as independent.
+Percentages derive from per-item evidence levels (missing<inferred<implemented<tested<verified); fidelity = verified/total per subsystem, weighted overall. Unknown/untested behavior is never counted as matched. Approved Linux/x86-64/Vulkan divergences are listed separately and do not reduce scores. criteria_version 2 adds evidence classes: independent_pct counts only items whose evidence class is INDEPENDENT_RUNTIME or FORMAL; SELF_ORACLE and RECONSTRUCTED_PARITY are reported separately and never counted as independent. criteria_version 3 (2026-12-15) is non-compensatory: a subsystem's accepted fidelity is its LOWEST applicable dimension and the project's is the lowest required subsystem; unknown/unmeasured dimensions earn zero credit; weighted averages are historical only and never qualify a milestone. Milestones also require a passing runtime acceptance gate.
+
+## Non-compensatory acceptance (criteria v3, authoritative)
+
+- **Accepted project fidelity: 0.0% (qualified milestone: 0%)**
+- Upper bound if every unmeasured dimension passed: 12.5% (provisional milestone 10%)
+- Unmeasured applicable dimensions (zero credit): decompilation_analysis, structural_understanding, visual_fidelity, audio_fidelity, asset_compatibility, numerical_fidelity, physics_fidelity, temporal_fidelity, animation_fidelity, runtime_integration, gameplay_completeness, mutation_testing, edge_cases, quirks, performance, stability
+- Runtime acceptance gate (launch + inspect the executable) is mandatory for every milestone and recorded per snapshot.
+
+### Historical metrics (criteria v1/v2; never qualify a milestone)
 
 - **Overall completeness (implemented+): 92.6%**
 - **Overall fidelity (verified level, any evidence): 52.6%**
@@ -17,23 +26,23 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 
 ## Per-subsystem matrix
 
-| subsystem | weight | items | completeness | tested+ | fidelity (verified level) | independent | largest gap |
-|---|---|---|---|---|---|---|---|
-| simulation-core | 10 | 9 | 100.0% | 100.0% | 44.4% | 22.2% | none major |
-| character-controller | 8 | 5 | 100.0% | 100.0% | 60.0% | 60.0% | slope projection, swept capsule |
-| camera | 4 | 3 | 100.0% | 100.0% | 66.7% | 66.7% | recoil/shake, camera replay |
-| physics-rigid-bodies | 10 | 6 | 100.0% | 100.0% | 83.3% | 83.3% | none missing; fidelity limited by self-oracle only |
-| combat-interaction | 8 | 4 | 100.0% | 100.0% | 25.0% | 25.0% | none major |
-| ai-navigation | 8 | 6 | 83.3% | 83.3% | 33.3% | 33.3% | .bai hide/net/verts |
-| vehicles | 5 | 4 | 75.0% | 75.0% | 50.0% | 50.0% | full 3D orientation |
-| environment | 5 | 4 | 100.0% | 100.0% | 75.0% | 75.0% | destruction propagation |
-| terrain-heightmap | 8 | 8 | 75.0% | 75.0% | 37.5% | 25.0% | tail semantics, footer floats |
-| rendering-presentation | 10 | 10 | 100.0% | 100.0% | 30.0% | 30.0% | CGF material params |
-| animation-data | 8 | 8 | 75.0% | 75.0% | 62.5% | 25.0% | euler convention, morph chunks |
-| audio | 8 | 9 | 100.0% | 100.0% | 77.8% | 44.4% | Vorbis decode, audibility |
-| legacy-assets | 12 | 11 | 100.0% | 100.0% | 72.7% | 18.2% | 0x18 other-class internals |
-| decompilation-targets | 6 | 5 | 80.0% | 80.0% | 40.0% | 20.0% | generic pseudo-C equivalence |
-| app-executable | 6 | 8 | 87.5% | 87.5% | 25.0% | 12.5% | human feel verification |
+| subsystem | weight | items | completeness | tested+ | fidelity (verified level) | independent | accepted upper bound | largest gap |
+|---|---|---|---|---|---|---|---|---|
+| simulation-core | 10 | 9 | 100.0% | 100.0% | 44.4% | 22.2% | 22.2% | none major |
+| character-controller | 8 | 5 | 100.0% | 100.0% | 60.0% | 60.0% | 60.0% | slope projection, swept capsule |
+| camera | 4 | 3 | 100.0% | 100.0% | 66.7% | 66.7% | 66.7% | recoil/shake, camera replay |
+| physics-rigid-bodies | 10 | 6 | 100.0% | 100.0% | 83.3% | 83.3% | 83.3% | none missing; fidelity limited by self-oracle only |
+| combat-interaction | 8 | 4 | 100.0% | 100.0% | 25.0% | 25.0% | 25.0% | none major |
+| ai-navigation | 8 | 6 | 83.3% | 83.3% | 33.3% | 33.3% | 33.3% | .bai hide/net/verts |
+| vehicles | 5 | 4 | 75.0% | 75.0% | 50.0% | 50.0% | 50.0% | full 3D orientation |
+| environment | 5 | 4 | 100.0% | 100.0% | 75.0% | 75.0% | 75.0% | destruction propagation |
+| terrain-heightmap | 8 | 8 | 75.0% | 75.0% | 37.5% | 25.0% | 25.0% | tail semantics, footer floats |
+| rendering-presentation | 10 | 10 | 100.0% | 100.0% | 30.0% | 30.0% | 30.0% | CGF material params |
+| animation-data | 8 | 8 | 75.0% | 75.0% | 62.5% | 25.0% | 25.0% | euler convention, morph chunks |
+| audio | 8 | 9 | 100.0% | 100.0% | 77.8% | 44.4% | 44.4% | Vorbis decode, audibility |
+| legacy-assets | 12 | 11 | 100.0% | 100.0% | 72.7% | 18.2% | 18.2% | 0x18 other-class internals |
+| decompilation-targets | 6 | 5 | 80.0% | 80.0% | 40.0% | 20.0% | 20.0% | generic pseudo-C equivalence |
+| app-executable | 6 | 8 | 87.5% | 87.5% | 25.0% | 12.5% | 12.5% | human feel verification |
 
 ## Approved divergences (not penalized)
 
@@ -176,3 +185,4 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 - 2026-12-15: completeness 92.6%, fidelity 30.9%
 - 2026-12-15: completeness 92.6%, fidelity 44.5%
 - 2026-12-15: completeness 92.6%, fidelity 50.2%
+- 2026-12-15: completeness 92.6%, fidelity 52.6%

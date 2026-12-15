@@ -30,6 +30,22 @@ A mini-goal is complete only when:
 6. The executable still launches (no mini-goal may leave the tree
    unbuildable).
 
+## Fidelity model (criteria v3, non-compensatory)
+
+A subsystem's accepted fidelity is its **lowest applicable dimension**; the
+project's accepted fidelity is the **lowest required subsystem**. Dimensions:
+implementation completeness, decompilation analysis, structural understanding,
+behavioral, visual, audio, asset compatibility, numerical, physics, temporal,
+animation, runtime integration, gameplay completeness, test coverage, mutation
+testing, independent verification, edge cases, quirks, performance, stability.
+Unknown/unmeasured behavior earns **zero** credit; averages never qualify a
+milestone. A threshold (10/25/50/75/90/95/100%) is reached only when every
+applicable dimension of every required subsystem reaches it **and** the runtime
+acceptance gate (launch + inspect the executable: screenshots, telemetry,
+differential tests) passes. Non-applicable dimensions need a documented
+justification. `tools/fidelity.py` computes the authoritative accepted score and
+the upper bound; `fidelity.json` keeps historical snapshots untoched.
+
 ## Priority order
 
 Major behavioral/visual discrepancies and highest-impact subsystems
