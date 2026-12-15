@@ -6,7 +6,7 @@
   "overall": {
     "weight_total": 116.0,
     "completeness_pct": 92.6,
-    "fidelity_pct": 30.9,
+    "fidelity_pct": 50.2,
     "independent_pct": 35.2
   },
   "coverage": {
@@ -150,12 +150,12 @@
       "items": [
         {
           "name": "AABB collision + step-up + ramps",
-          "level": "tested",
+          "level": "verified",
           "evidence": "1020-tick differential vs independent Python oracle (tools/controller_oracle.py): wall swept-clamp + step-up scenarios match per-tick (ramps unit-tested only)"
         },
         {
           "name": "terrain heightfield collision",
-          "level": "tested",
+          "level": "verified",
           "evidence": "slope scenario vs independent Python oracle: terrain snap/stick/slide trajectories match per-tick"
         },
         {
@@ -165,7 +165,7 @@
         },
         {
           "name": "slope velocity projection + tangential gravity",
-          "level": "tested",
+          "level": "verified",
           "evidence": "independent Python oracle slope scenario (stick at rest, downhill slide) matches per-tick + ramp slide/climb-resistance differentials + analytic normals"
         },
         {
@@ -177,19 +177,19 @@
       "total_items": 5,
       "completeness_pct": 100.0,
       "tested_pct": 100.0,
-      "fidelity_pct": 0.0,
-      "verified_items": 0,
+      "fidelity_pct": 60.0,
+      "verified_items": 3,
       "independent_verified_items": 3,
       "independent_pct": 60.0,
       "items_with_class": [
         {
           "name": "AABB collision + step-up + ramps",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "terrain heightfield collision",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -199,7 +199,7 @@
         },
         {
           "name": "slope velocity projection + tangential gravity",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -215,12 +215,12 @@
       "items": [
         {
           "name": "CameraRig smoothing/FOV/bob",
-          "level": "tested",
+          "level": "verified",
           "evidence": "600-tick differential vs independent float64 Python oracle (tools/camera_oracle.py): smoothing/FOV/bob/eye trajectories match"
         },
         {
           "name": "recoil + trauma shake + landing dip",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle (SplitMix64 spec reimplementation): recoil decay, trauma shake, landing dip match per-tick"
         },
         {
@@ -232,19 +232,19 @@
       "total_items": 3,
       "completeness_pct": 100.0,
       "tested_pct": 100.0,
-      "fidelity_pct": 0.0,
-      "verified_items": 0,
+      "fidelity_pct": 66.7,
+      "verified_items": 2,
       "independent_verified_items": 2,
       "independent_pct": 66.7,
       "items_with_class": [
         {
           "name": "CameraRig smoothing/FOV/bob",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "recoil + trauma shake + landing dip",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -265,12 +265,12 @@
         },
         {
           "name": "rotation + contact-friction spin-up",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle: angular velocity + quaternion trajectories match per-tick"
         },
         {
           "name": "sleeping/wake",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle sleepwake scenario: sleep flags match per-tick (rest -> sleep -> hard-hit wake)"
         },
         {
@@ -280,20 +280,20 @@
         },
         {
           "name": "swept-TOI CCD vs statics/ground",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle ccd scenario (300 m/s vs 0.15 m wall beyond substep cap) + beyond-cap thin-wall differential"
         },
         {
           "name": "body-body swept CCD",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle pair/sleepwake scenarios + analytic sphere-sphere TOI + beyond-cap pebble differential; impulse mirrored from contact phase"
         }
       ],
       "total_items": 6,
       "completeness_pct": 100.0,
       "tested_pct": 100.0,
-      "fidelity_pct": 16.7,
-      "verified_items": 1,
+      "fidelity_pct": 83.3,
+      "verified_items": 5,
       "independent_verified_items": 5,
       "independent_pct": 83.3,
       "items_with_class": [
@@ -304,12 +304,12 @@
         },
         {
           "name": "rotation + contact-friction spin-up",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "sleeping/wake",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -319,12 +319,12 @@
         },
         {
           "name": "swept-TOI CCD vs statics/ground",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "body-body swept CCD",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         }
       ]
@@ -335,7 +335,7 @@
       "items": [
         {
           "name": "raycasts (statics/ramps/terrain/bodies/entities)",
-          "level": "tested",
+          "level": "verified",
           "evidence": "400-ray differential vs independent Python oracle (tools/raycast_oracle.py): slab AABB + bilinear terrain bisection + ground plane all match (statics/terrain/ground in fixture; bodies/entities covered by unit tests)"
         },
         {
@@ -357,14 +357,14 @@
       "total_items": 4,
       "completeness_pct": 100.0,
       "tested_pct": 100.0,
-      "fidelity_pct": 0.0,
-      "verified_items": 0,
+      "fidelity_pct": 25.0,
+      "verified_items": 1,
       "independent_verified_items": 1,
       "independent_pct": 25.0,
       "items_with_class": [
         {
           "name": "raycasts (statics/ramps/terrain/bodies/entities)",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -465,7 +465,7 @@
       "items": [
         {
           "name": "planar bicycle model",
-          "level": "tested",
+          "level": "verified",
           "evidence": "1200-tick differential vs independent float64 Python oracle (tools/vehicle_oracle.py): slew/accel/brake/drag/clamp/bicycle yaw match per-tick"
         },
         {
@@ -475,7 +475,7 @@
         },
         {
           "name": "surface snap",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle: surface_y steps snap y exactly per-tick"
         },
         {
@@ -487,14 +487,14 @@
       "total_items": 4,
       "completeness_pct": 75.0,
       "tested_pct": 75.0,
-      "fidelity_pct": 0.0,
-      "verified_items": 0,
+      "fidelity_pct": 50.0,
+      "verified_items": 2,
       "independent_verified_items": 2,
       "independent_pct": 50.0,
       "items_with_class": [
         {
           "name": "planar bicycle model",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "name": "surface snap",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -520,17 +520,17 @@
       "items": [
         {
           "name": "destructible colliders + debris",
-          "level": "tested",
+          "level": "verified",
           "evidence": "independent Python oracle (tools/environment_oracle.py): damage sequence + index-derived debris spawn + 400-tick debris trajectories match"
         },
         {
           "name": "water buoyancy",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle: sink/drag/clamp/swim-up trajectory matches over 600 ticks"
         },
         {
           "name": "vegetation trampling",
-          "level": "tested",
+          "level": "verified",
           "evidence": "same Python oracle: entity trample rates/boundaries/destruction match over 300 ticks (vehicle trample unit-tested)"
         },
         {
@@ -542,24 +542,24 @@
       "total_items": 4,
       "completeness_pct": 100.0,
       "tested_pct": 100.0,
-      "fidelity_pct": 0.0,
-      "verified_items": 0,
+      "fidelity_pct": 75.0,
+      "verified_items": 3,
       "independent_verified_items": 3,
       "independent_pct": 75.0,
       "items_with_class": [
         {
           "name": "destructible colliders + debris",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "water buoyancy",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "vegetation trampling",
-          "level": "tested",
+          "level": "verified",
           "class": "INDEPENDENT_RUNTIME"
         },
         {
@@ -4478,6 +4478,62 @@
         "ai-navigation": 33.3,
         "vehicles": 0.0,
         "environment": 0.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 2,
+      "trigger": "evidence reclassification: independent Python-oracle differentials (controller, camera, raycast, vehicle, environment) re-run green and promoted from tested to verified. character-controller 0->60, camera 0->66.7, combat 0->25, vehicles 0->40, environment 0->75. Every subsystem now at or above the 10% fidelity floor except those still missing independent evidence. 516 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 44.5,
+        "independent_pct": 35.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 16.7,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 10.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 2,
+      "trigger": "25% pass: physics oracle scenarios (spin, sleepwake, ccd, pair) re-run green; rotation/spin-up, sleeping/wake, swept-TOI CCD and body-body CCD promoted to verified (joints stay tested: not in the oracle). physics 16.7->83.3. 516 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 50.2,
+        "independent_pct": 35.2
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
         "terrain-heightmap": 37.5,
         "rendering-presentation": 10.0,
         "animation-data": 62.5,

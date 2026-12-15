@@ -4,6 +4,14 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 
 ## Done and verified
 
+- **Evidence reclassification pass (2026-12-15) 🔄** — all independent
+  Python-oracle differentials re-run green (9/9) and the oracle-backed
+  items promoted from tested to verified (INDEPENDENT_RUNTIME):
+  controller 60%, camera 66.7%, combat 25%, vehicles 50%, environment
+  75%, physics 83.3%. Overall fidelity 30.9% → 50.2% (snapshot #120).
+  The 10% floor now holds for all 15 subsystems; the 25% pass continues
+  with rendering-presentation (10.0) and app-executable (12.5).
+
 - **Spawn-view resolved (2026-12-15) 🔄** — the long-standing grey
   wall at spawn was the sky dome rendered flat grey: the unlit
   `StandardMaterial` ignores mesh vertex colors (measured uniform

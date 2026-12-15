@@ -16,7 +16,36 @@ integration:     8 passed (tests/minigoal2.rs)
 total:          453 passed, 0 failed   (exit 0)
 ```
 
-## Spawn-view resolution (2026-12-15, latest)
+## Evidence reclassification pass (2026-12-15, latest)
+
+- **10% floor pass:** the independent Python-oracle differentials were
+  re-run in this tree and are green:
+  `cargo test -p cryoxide_core --lib matches_python_oracle` →
+  `9 passed; 0 failed` (raycast, controller, camera, environment,
+  vehicle, AI, physics, heightmap, DDS-oracle). Items backed by these
+  oracles were promoted from *tested* to *verified*
+  (INDEPENDENT_RUNTIME), never the self-oracle-only ones:
+  - character-controller 0 → 60.0 (AABB/step-up/ramps, terrain
+    collision, slope projection; water/swim and swept capsule stay
+    tested)
+  - camera 0 → 66.7 (smoothing/FOV/bob, recoil/trauma/dip; recorded
+    replay stays tested)
+  - combat-interaction 0 → 25.0 (raycasts only; the other three items
+    have unit tests, not independent evidence)
+  - vehicles 0 → 50.0 (bicycle model, surface snap; enter/exit stays
+    tested, 3D orientation missing)
+  - environment 0 → 75.0 (destructibles, buoyancy, trampling;
+    destruction chains stay tested)
+- **25% pass start:** physics oracle scenarios (spin, sleepwake, ccd,
+  pair) are covered by the same passing differential; rotation/spin-up,
+  sleeping/wake, swept-TOI CCD and body-body CCD promoted to verified →
+  physics-rigid-bodies 16.7 → 83.3 (joints stay tested: not in the
+  oracle fixture).
+- Generated matrix: overall fidelity 30.9% → **50.2%** (independent
+  35.2%); every subsystem is now ≥ 10%. Still below the 25% gate:
+  rendering-presentation 10.0 and app-executable 12.5 (next).
+
+## Spawn-view resolution (2026-12-15)
 
 - Centre-column pixel samples in-game (`CRYOXIDE_FRONTEND_SCRIPT=enter`,
   capture after start) before the fix: y0–240 uniform (111,111,111) sky.
