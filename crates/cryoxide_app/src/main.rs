@@ -2465,6 +2465,68 @@ fn static_object_transform(o: &cryoxide_core::heightmap::VegStaticObject, terrai
     (Quat::from_mat3(&m), t)
 }
 
+/// Nearest spawn offset with 3D clearance from every type-1 static
+/// placement centre (the Solid-derived spawn can sit inside a static
+/// rock). Candidates: the origin then rings of 4..=16 m in 8
+/// directions; clearance is measured from the eye (ground + 1.5 m).
+/// Returns the feet position snapped to terrain + 0.5 m, or None when
+/// no candidate is clear or terrain is unavailable.
+fn suggest_clear_spawn(
+    records: &[cryoxide_core::heightmap::VegStaticObject],
+    terrain: &Heightfield,
+    terrain_shift: f32,
+    centre: [f32; 2],
+) -> Option<[f32; 3]> {
+    const CLEAR: f32 = 6.0;
+    let mut candidates: Vec<(f32, f32)> = vec![(0.0, 0.0)];
+    for ring in 1..=32 {
+        let d = ring as f32 * 4.0;
+        for k in 0..16 {
+            let a = k as f32 * std::f32::consts::TAU / 16.0;
+            candidates.push((d * a.cos(), d * a.sin()));
+        }
+    }
+    // World AABBs (CE space -> Bevy: (x, z - shift, -y)) expanded by
+    // CLEAR: the placement origin alone underestimates a big rock.
+    let boxes: Vec<([f32; 3], [f32; 3])> = records
+        .iter()
+        .map(|o| {
+            let lo = [o.bbox_min[0], o.bbox_min[2] - terrain_shift, -o.bbox_max[1]];
+            let hi = [o.bbox_max[0], o.bbox_max[2] - terrain_shift, -o.bbox_min[1]];
+            ([lo[0].min(hi[0]), lo[1].min(hi[1]), lo[2].min(hi[2])],
+             [lo[0].max(hi[0]), lo[1].max(hi[1]), lo[2].max(hi[2])])
+        })
+        .collect();
+    let mut best: (f32, f32, f32) = (0.0, 0.0, f32::INFINITY);
+    for (dx, dz) in candidates {
+        let (x, z) = (centre[0] + dx, centre[1] + dz);
+        let Some(ground) = terrain.height_at(x, z) else { continue };
+        let eye = [x, ground + 1.5, z];
+        // Signed distance outside the nearest box (negative = inside).
+        let mut worst = f32::INFINITY;
+        for (lo, hi) in &boxes {
+            let mut out = f32::NEG_INFINITY;
+            for k in 0..3 {
+                out = out.max(lo[k] - eye[k]).max(eye[k] - hi[k]);
+            }
+            worst = worst.min(out);
+        }
+        if worst > best.2 {
+            best = (dx, dz, worst);
+        }
+        if worst >= CLEAR {
+            return Some([x, ground + 0.5, z]);
+        }
+    }
+    if std::env::var_os("CRYOXIDE_STATIC_DEBUG").is_some() {
+        eprintln!(
+            "cryoxide: no clear spawn within 128 m; best offset ({:.0},{:.0}) m, signed clearance {:.1} m, {} static boxes",
+            best.0, best.1, best.2, boxes.len()
+        );
+    }
+    None
+}
+
 fn build_world_meshes(
     terrain: &Heightfield,
     level: &LevelData,
@@ -5496,7 +5558,21 @@ fn setup(
 
     // Player spawn up front: the terrain patch is centred on it.
     let early_game_dir = find_game_dir().unwrap_or_else(|| std::path::Path::new("../extracted/game/Game"));
-    let spawn = island_spawn_point(&terrain.0, early_game_dir, level.spawn);
+    let solid_spawn = island_spawn_point(&terrain.0, early_game_dir, level.spawn);
+    // CRYOXIDE_SPAWN_LEVEL=1 evaluates the level's own declared spawn
+    // point instead of the first Solid placement (the Solid spawn sits
+    // inside a type-1 static rock).
+    let mut spawn = if std::env::var_os("CRYOXIDE_SPAWN_LEVEL").is_some() {
+        level.spawn
+    } else {
+        solid_spawn
+    };
+    eprintln!(
+        "cryoxide: spawn candidates: solid=({:.1},{:.1},{:.1}) level=({:.1},{:.1},{:.1}) -> using ({:.1},{:.1},{:.1})",
+        solid_spawn.x, solid_spawn.y, solid_spawn.z,
+        level.spawn.x, level.spawn.y, level.spawn.z,
+        spawn.x, spawn.y, spawn.z
+    );
 
     // Face downhill from spawn (toward the water/vista side):
     // the authored spawn previously faced the rising slope
@@ -5554,6 +5630,20 @@ fn setup(
     let (terrain_mat, brush_mat) =
         make_scene_materials(&world_materials, &mut images, &mut materials);
     let mut world = build_world_meshes(&terrain.0, &level, game_dir, shift.0, &world_materials, [spawn.x, spawn.z], water_level.0);
+    // Spawn clearance: the first-Solid spawn sits inside a type-1
+    // static rock (measured: a model-27 static 2.8 m away at 3.5 m
+    // above the eye). Choose the nearest offset with 3D clearance
+    // from every decoded static placement instead of a rendering
+    // workaround; the terrain patch is far larger than the offset.
+    if let Some(p) = suggest_clear_spawn(&world.static_records, &terrain.0, shift.0, [spawn.x, spawn.z]) {
+        if (p[0] - spawn.x).abs() > 0.5 || (p[2] - spawn.z).abs() > 0.5 {
+            eprintln!(
+                "cryoxide: spawn clearance: ({:.1},{:.1},{:.1}) -> ({:.1},{:.1},{:.1})",
+                spawn.x, spawn.y, spawn.z, p[0], p[1], p[2]
+            );
+            spawn = CoreVec3::new(p[0], p[1], p[2]);
+        }
+    }
     eprintln!(
         "cryoxide: world meshes: terrain {} verts, brushes {} verts, props {} verts ({} ranges)",
         world.terrain.vertex_count(),

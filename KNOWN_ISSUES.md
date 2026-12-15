@@ -61,21 +61,17 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
-- **Spawn view (2026-12-15, root cause found):** in-game the whole view is
-  filled by a type-1 static object the spawn point is embedded in. Evidence
-  from Bevy's own screenshot API (added as `CRYOXIDE_SCREENSHOT` +
-  `CRYOXIDE_SCREENSHOT_AT`, immune to window stacking): the menu frame
-  renders the scene (blue sky, terrain), the in-game frame is uniform grey;
-  hiding the `statics` category restores the scene, hiding any other
-  category does not; the `CRYOXIDE_STATIC_DEBUG=1` probe lists a model-27
-  static 2.8 m from the spawn centre at y=108 (eye 104.5) and more at
-  6.5 m/y=116.2, i.e. the camera is inside a large static rock. The earlier
-  "grey wall" bisects were unreliable because captures were composites of
-  overlapping desktop windows (also true: other windows do overlap the
-  Cryoxide window). The sky vertex-colour issue was real and is fixed
-  (gradient baked into a 2x64 texture). NEXT: choose a spawn point with
-  clearance from type-1 statics (the level's own spawn point is the
-  fallback today and should be evaluated first) instead of rendering hacks.
+- **Spawn view (2026-12-15, FIXED):** the in-game view was filled by type-1
+  static objects the spawn point was embedded in. Fixed by a clearance search
+  over the decoded static world AABBs (CE->Bevy converted, 6 m margin, rings up
+  to 128 m, terrain-snapped): the spawn moves from (1451.7,103.4,-2104.6) to
+  (1468.7,120.9,-2087.6) and the frame shows blue sky (53,100,181) instead of
+  uniform grey. Verified with Bevy's own screenshot API
+  (`CRYOXIDE_SCREENSHOT`/`_AT`, immune to window stacking). Remaining visual
+  noise: grey surfaces still visible in the lower half (other statics/water
+  plane) - next visual pass. The `CRYOXIDE_STATIC_DEBUG` probe and the
+  `CRYOXIDE_SPAWN_LEVEL` comparison hook stay as diagnostics.
+
 
 
 - Audio playback uses Bevy spatial sinks (stereo panning only,
