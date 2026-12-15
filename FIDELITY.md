@@ -12,7 +12,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 
 - **Accepted project fidelity: 0.0% (qualified milestone: 0%)**
 - Upper bound if every unmeasured dimension passed: 18.2% (provisional milestone 10%)
-- Unmeasured applicable dimensions (zero credit): decompilation_analysis, structural_understanding, visual_fidelity, audio_fidelity, asset_compatibility, numerical_fidelity, physics_fidelity, temporal_fidelity, animation_fidelity, runtime_integration, gameplay_completeness, mutation_testing, edge_cases, quirks, performance, stability
+- Unmeasured applicable dimensions (zero credit): animation_fidelity, asset_compatibility, audio_fidelity, decompilation_analysis, edge_cases, gameplay_completeness, mutation_testing, numerical_fidelity, physics_fidelity, quirks, runtime_integration, structural_understanding, temporal_fidelity, visual_fidelity
 - Runtime acceptance gate (launch + inspect the executable) is mandatory for every milestone and recorded per snapshot.
 
 ### Historical metrics (criteria v1/v2; never qualify a milestone)
@@ -187,3 +187,4 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 - 2026-12-15: completeness 92.6%, fidelity 50.2%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%
+- 2026-12-15: completeness 92.6%, fidelity 53.2%

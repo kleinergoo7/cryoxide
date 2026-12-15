@@ -14,23 +14,25 @@
       "project_upper_bound_pct": 18.2,
       "milestone_upper_bound": 10,
       "unmeasured_dimensions": [
-        "decompilation_analysis",
-        "structural_understanding",
-        "visual_fidelity",
-        "audio_fidelity",
-        "asset_compatibility",
-        "numerical_fidelity",
-        "physics_fidelity",
-        "temporal_fidelity",
         "animation_fidelity",
-        "runtime_integration",
+        "asset_compatibility",
+        "audio_fidelity",
+        "decompilation_analysis",
+        "edge_cases",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
+        "numerical_fidelity",
+        "physics_fidelity",
         "quirks",
-        "performance",
-        "stability"
+        "runtime_integration",
+        "structural_understanding",
+        "temporal_fidelity",
+        "visual_fidelity"
       ],
+      "runtime_measured_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "runtime_gate_required": true,
       "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
     }
@@ -169,6 +171,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 22.2,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -185,9 +191,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -254,6 +258,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 60.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -270,9 +278,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -319,6 +325,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 66.7,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -335,9 +345,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -414,6 +422,10 @@
           "class": "INDEPENDENT_RUNTIME"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 83.3,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -430,9 +442,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -489,6 +499,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -505,9 +519,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -584,6 +596,10 @@
           "class": "NONE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 33.3,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -600,9 +616,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -659,6 +673,10 @@
           "class": "NONE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 50.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -675,9 +693,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -734,6 +750,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 75.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -750,9 +770,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -849,6 +867,10 @@
           "class": "NONE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -865,9 +887,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -984,12 +1004,16 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0,
+        "visual_fidelity": 80.0
+      },
       "accepted_upper_bound_pct": 30.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
         "structural_understanding",
-        "visual_fidelity",
         "audio_fidelity",
         "asset_compatibility",
         "numerical_fidelity",
@@ -1000,9 +1024,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -1099,6 +1121,10 @@
           "class": "NONE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -1115,9 +1141,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -1224,6 +1248,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 44.4,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -1240,9 +1268,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -1369,6 +1395,10 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 18.2,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -1385,9 +1415,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -1454,6 +1482,10 @@
           "class": "NONE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0
+      },
       "accepted_upper_bound_pct": 20.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
@@ -1470,9 +1502,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     },
     {
@@ -1569,12 +1599,16 @@
           "class": "SELF_ORACLE"
         }
       ],
+      "runtime_dimensions": {
+        "performance": 100.0,
+        "stability": 100.0,
+        "visual_fidelity": 80.0
+      },
       "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
         "structural_understanding",
-        "visual_fidelity",
         "audio_fidelity",
         "asset_compatibility",
         "numerical_fidelity",
@@ -1585,9 +1619,7 @@
         "gameplay_completeness",
         "mutation_testing",
         "edge_cases",
-        "quirks",
-        "performance",
-        "stability"
+        "quirks"
       ]
     }
   ],
@@ -4983,6 +5015,62 @@
             "performance",
             "stability"
           ],
+          "runtime_gate_required": true,
+          "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+        }
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 37.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 3,
+      "trigger": "runtime dimensions folded into the non-compensatory table: performance 100 (71.9 fps median), stability 100 (no panics, clean lifecycle), visual 80 for rendering-presentation/app-executable (4/5 checks: sky gradient, ground contrast, variance, no grey placeholder pass; horizon heuristic fails at 0.268h due to hillside relief - documented, not loosened). 14 dimensions remain unmeasured; accepted stays 0 by the strict rule.",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 53.2,
+        "independent_pct": 38.2,
+        "non_compensatory": {
+          "accepted_pct": 0.0,
+          "accepted_milestone": 0,
+          "project_upper_bound_pct": 18.2,
+          "milestone_upper_bound": 10,
+          "unmeasured_dimensions": [
+            "animation_fidelity",
+            "asset_compatibility",
+            "audio_fidelity",
+            "decompilation_analysis",
+            "edge_cases",
+            "gameplay_completeness",
+            "mutation_testing",
+            "numerical_fidelity",
+            "physics_fidelity",
+            "quirks",
+            "runtime_integration",
+            "structural_understanding",
+            "temporal_fidelity",
+            "visual_fidelity"
+          ],
+          "runtime_measured_dimensions": {
+            "performance": 100.0,
+            "stability": 100.0
+          },
           "runtime_gate_required": true,
           "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
         }

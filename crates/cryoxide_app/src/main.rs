@@ -5579,23 +5579,7 @@ fn setup(
     // head-on, clipping the camera into the hillside (every
     // spawn screenshot). Gradient from the heightfield in the
     // Bevy XZ plane; yaw convention forward=(sin,0,-cos).
-    {
-        let e = 8.0f32;
-        let hx = terrain.0.height_at(spawn.x + e, spawn.z).unwrap_or(spawn.y)
-            - terrain.0.height_at(spawn.x - e, spawn.z).unwrap_or(spawn.y);
-        let hz = terrain.0.height_at(spawn.x, spawn.z + e).unwrap_or(spawn.y)
-            - terrain.0.height_at(spawn.x, spawn.z - e).unwrap_or(spawn.y);
-        let (dx, dz) = (-hx, -hz);
-        if dx * dx + dz * dz > 1e-6 {
-            let want_yaw = dx.atan2(-dz);
-            let delta = want_yaw - view.rig.target_yaw();
-            let sens = view.rig.config().sensitivity;
-            if sens > 0.0 && delta.is_finite() {
-                view.rig.add_mouse(delta / sens, 0.0);
-                view.rig.update(10.0, 0.0, true);
-            }
-        }
-    }
+    face_downhill(&mut view, &terrain.0, spawn);
 
     // Sky clear color (screenshot showed a black void without it).
     commands.insert_resource(ClearColor(Color::srgb(0.45, 0.65, 0.9)));
@@ -5642,6 +5626,9 @@ fn setup(
                 spawn.x, spawn.y, spawn.z, p[0], p[1], p[2]
             );
             spawn = CoreVec3::new(p[0], p[1], p[2]);
+            // The initial facing was computed for the old spawn;
+            // re-aim downhill from the cleared position.
+            face_downhill(&mut view, &terrain.0, spawn);
         }
     }
     eprintln!(
@@ -6565,6 +6552,27 @@ fn latest_populated_slot(slots: &[SlotInfo]) -> Option<u32> {
         .filter(|s| s.tick.is_some())
         .max_by_key(|s| s.tick)
         .map(|s| s.slot)
+}
+
+/// Aim the camera downhill from `spawn` (yaw only): gradient of the
+/// heightfield in the Bevy XZ plane, forward convention
+/// (sin(yaw), 0, -cos(yaw)). No-op on flat ground or bad sensitivity.
+fn face_downhill(view: &mut PlayerView, terrain: &Heightfield, spawn: CoreVec3) {
+    let e = 8.0f32;
+    let hx = terrain.height_at(spawn.x + e, spawn.z).unwrap_or(spawn.y)
+        - terrain.height_at(spawn.x - e, spawn.z).unwrap_or(spawn.y);
+    let hz = terrain.height_at(spawn.x, spawn.z + e).unwrap_or(spawn.y)
+        - terrain.height_at(spawn.x, spawn.z - e).unwrap_or(spawn.y);
+    let (dx, dz) = (-hx, -hz);
+    if dx * dx + dz * dz > 1e-6 {
+        let want_yaw = dx.atan2(-dz);
+        let delta = wrap_delta_angle(want_yaw - view.rig.target_yaw());
+        let sens = view.rig.config().sensitivity;
+        if sens > 0.0 && delta.is_finite() {
+            view.rig.add_mouse(delta / sens, 0.0);
+            view.rig.update(10.0, 0.0, true);
+        }
+    }
 }
 
 fn wrap_delta_angle(mut d: f32) -> f32 {

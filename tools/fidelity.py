@@ -272,7 +272,21 @@ def pct(num, den):
     return round(100.0 * num / den, 1) if den else 0.0
 
 
+def load_runtime_audit():
+    """Latest session from analysis/runtime_audit.json (tools/
+    runtime_audit.py) or None: measured visual/performance/stability."""
+    path = os.path.join(ROOT, "analysis", "runtime_audit.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        sessions = json.load(open(path)).get("sessions", [])
+    except Exception:
+        return None
+    return sessions[-1] if sessions else None
+
+
 def build():
+    runtime = load_runtime_audit()
     subs = []
     wsum = 0.0
     overall_fid = 0.0
@@ -302,17 +316,27 @@ def build():
                 for n, lvl, _ in items
             ],
         }
+        # Runtime-measured dimensions (tools/runtime_audit.py):
+        # visually inspected frames, FPS telemetry and lifecycle checks.
+        runtime_dims = {}
+        if runtime is not None:
+            runtime_dims["performance"] = runtime.get("performance_pct", 0.0)
+            runtime_dims["stability"] = runtime.get("stability_pct", 0.0)
+            if name in ("rendering-presentation", "app-executable"):
+                runtime_dims["visual_fidelity"] = runtime.get("visual_pct", 0.0)
+        sub["runtime_dimensions"] = runtime_dims
         # Non-compensatory: the lowest MEASURED dimension. Unmeasured
         # applicable dimensions are zero credit, so this is an upper
         # bound on acceptance, not an accepted score.
         sub["accepted_upper_bound_pct"] = min(
-            sub["completeness_pct"],
-            sub["tested_pct"],
-            sub["fidelity_pct"],
-            sub["independent_pct"],
+            [sub["completeness_pct"], sub["tested_pct"], sub["fidelity_pct"],
+             sub["independent_pct"]]
+            + list(runtime_dims.values())
         )
         sub["accepted_pct"] = 0.0
-        sub["unmeasured_dimensions"] = list(UNMEASURED_DIMENSIONS)
+        sub["unmeasured_dimensions"] = [
+            d for d in UNMEASURED_DIMENSIONS if d not in runtime_dims
+        ]
         subs.append(sub)
         wsum += weight
         overall_fid += weight * sub["fidelity_pct"]
@@ -362,7 +386,12 @@ def build():
                 "milestone_upper_bound": max(
                     t for t in THRESHOLDS if t <= min(x["accepted_upper_bound_pct"] for x in subs)
                 ),
-                "unmeasured_dimensions": list(UNMEASURED_DIMENSIONS),
+                "unmeasured_dimensions": sorted(
+                    {d for x in subs for d in x["unmeasured_dimensions"]}
+                ),
+                "runtime_measured_dimensions": (
+                    subs[0]["runtime_dimensions"] if subs else {}
+                ),
                 "runtime_gate_required": True,
                 "note": ("Accepted fidelity = lowest applicable dimension per "
                          "subsystem, project = lowest required subsystem. "
