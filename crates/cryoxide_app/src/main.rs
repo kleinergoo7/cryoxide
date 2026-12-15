@@ -3716,7 +3716,13 @@ fn build_dynamic_mesh(
     helena: Option<&PosedHarry>,
     sim: &cryoxide_core::sim::Simulation,
     lip_weights: Option<(f32, f32)>,
-    anim_phases: &mut std::collections::HashMap<u64, cryoxide_core::anim::ProceduralAnim>,
+    anim_phases: &mut std::collections::HashMap<
+        u64,
+        (
+            cryoxide_core::anim::ProceduralAnim,
+            cryoxide_core::anim::AnimStateMachine,
+        ),
+    >,
     anim_dt: f32,
 ) -> world_mesh::MeshData {
     let mut data = world_mesh::MeshData::default();
@@ -3724,7 +3730,9 @@ fn build_dynamic_mesh(
         if let Some(e) = sim.entity(agent.entity_id) {
             if e.alive {
                 let speed = (e.velocity.x * e.velocity.x + e.velocity.z * e.velocity.z).sqrt();
-                let state = cryoxide_core::anim::anim_state_for(speed, e.grounded);
+                // Stateful locomotion state with hysteresis (per agent),
+                // so the clip blend does not flap at speed thresholds.
+                let state = anim_state_latch(anim_phases, agent.entity_id, speed, e.grounded);
                 // Integrated skeletal animation: skin the Helena
                 // full-body skeleton per agent with speed-blended
                 // clips (idle/walk/run) when the posed character
@@ -3736,13 +3744,16 @@ fn build_dynamic_mesh(
                 // Distance-driven locomotion phase per agent (dt from
                 // the frame clock; the sampler is deterministic).
                 let phase = {
-                    let a = anim_phases.entry(agent.entity_id).or_insert_with(|| {
-                        cryoxide_core::anim::ProceduralAnim::new(
-                            cryoxide_core::anim::AnimConfig::default(),
+                    let a = &mut anim_phases.entry(agent.entity_id).or_insert_with(|| {
+                        (
+                            cryoxide_core::anim::ProceduralAnim::new(
+                                cryoxide_core::anim::AnimConfig::default(),
+                            ),
+                            cryoxide_core::anim::AnimStateMachine::new(),
                         )
                     });
-                    a.step(anim_dt, speed, e.grounded);
-                    a.phase
+                    a.0.step(anim_dt, speed, e.grounded);
+                    a.0.phase
                 };
                 let skinned = helena.map(|h| {
                     let weights = cryoxide_core::anim::clip_blend_weights(state, speed);
@@ -6792,6 +6803,31 @@ fn latest_populated_slot(slots: &[SlotInfo]) -> Option<u32> {
         .map(|s| s.slot)
 }
 
+/// Update and return an agent's hysteresis locomotion state (the state
+/// machine lives with its per-agent animation phase).
+fn anim_state_latch(
+    phases: &mut std::collections::HashMap<
+        u64,
+        (
+            cryoxide_core::anim::ProceduralAnim,
+            cryoxide_core::anim::AnimStateMachine,
+        ),
+    >,
+    id: u64,
+    speed: f32,
+    grounded: bool,
+) -> cryoxide_core::anim::AnimState {
+    let entry = phases.entry(id).or_insert_with(|| {
+        (
+            cryoxide_core::anim::ProceduralAnim::new(
+                cryoxide_core::anim::AnimConfig::default(),
+            ),
+            cryoxide_core::anim::AnimStateMachine::new(),
+        )
+    });
+    entry.1.update(speed, grounded)
+}
+
 /// Map a locomotion phase (radians, wrapped) onto a clip timeline of
 /// `max_tick` frames: phase 0 = first frame, phase TAU = first frame
 /// again. Negative phases wrap; a zero-length clip maps to 0.
@@ -6807,7 +6843,15 @@ fn clip_tick_from_phase(phase: f32, max_tick: u32) -> u32 {
 /// skeletal clip frame, so limb motion matches each agent's speed
 /// instead of a shared global tick.
 #[derive(Resource, Default)]
-struct AgentAnimPhases(std::collections::HashMap<u64, cryoxide_core::anim::ProceduralAnim>);
+struct AgentAnimPhases(
+    std::collections::HashMap<
+        u64,
+        (
+            cryoxide_core::anim::ProceduralAnim,
+            cryoxide_core::anim::AnimStateMachine,
+        ),
+    >,
+);
 
 /// Aim the camera downhill from `spawn` (yaw only): gradient of the
 /// heightfield in the Bevy XZ plane, forward convention
