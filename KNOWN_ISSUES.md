@@ -61,78 +61,22 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
-- **Spawn view (2026-12-15):** the earlier "grey wall" evidence came from
-  window captures taken while other windows were stacked over the
-  Cryoxide window (the X window tree shows a second game window and a
-  terminal overlapping it), so the captured pixels were a composite,
-  not the game's render. The bisect runs that "showed no change" shared
-  that flaw. What remains true and fixed: the sky dome's gradient was
-  not visible because the unlit material ignored vertex colors; it is
-  now baked into a 2x64 texture (in-game pixels (33,83,177) at the
-  zenith to (48,97,180) at the horizon when the window is unobscured).
-  The spawn-view probe toggles (`CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`,
-  `CRYOXIDE_HIDE_WORLD`, the forward eye raycast) stay as diagnostics.
-  BLOCKER for further visual measurement: a capture path that guarantees
-  the game window is unobscured (WM stacking is currently not
-  controllable reliably from automation; the desktop has several
-  overlapping windows).
-- Scene transitions cover exactly two scenes (island + the
-  level1/procedural demo). Transition rebuilds the target scene
-  from scratch (fresh sim; only player health/inventory carry
-  over — world state such as destroyed colliders, decals, and
-  enemy state does not persist across scenes). Mission flow
-  and decal raycasts are island-gated (no-ops in demo).
-- Island vegetation is PARTIALLY decoded: (a) ground-cover
-  triple sectors (6,610 instances, spawned in-patch as
-  frozen-nicegrass cover); (b) octree stream of typed records
-  (38,387 type-2 instances across 111 S1 types — trees, bushes,
-  rocks — spawned per-type in-patch with authored scale;
-  nearest typed instance to spawn is 6 m — an earlier
-  node_min-add decode misplaced them all; corrected
-  2026-12-14, see VERIFICATION). Still unresolved:
-  type-14 cloud records decode in core and spawn as soft-blend
-  quads (27 island clouds; billboard orientation provisional);
-  per-instance rotation source
-  unidentified (flags@+0x24 is per-type, not yaw — hash yaw
-  used; type-9 decals decoded + spawned (1,101 island-wide,
-  562 in spawn patch); type-1 static objects decoded +
-  spawned (1,774 island-wide, 640 in spawn patch; row-vector
-  affine convention bbox-verified, LOD-level bbox residuals
-  up to ~15 m on the largest models); type-12 shoreline
-  strips decoded in core (24 records, 976 entries); ribbon
-  presentation now differential-verified against the entry
-  stream's own triangle-strip topology (244 quads island-wide;
-  CWaterWaveRenderNode setters decompiled: +43 is the registry
-  id, tail111 = struct floats 3..13 feeding the wave shader —
-  CPU-side geometry is the verified ribbon, UV generation
-  from local coords remains provisional). Type-1/9/12 layers stream with the terrain patch
-  (490 ms combined hitch measured); field32 = view distance
-  solved for types 1/12/14 (0.3×byte40×recordBboxDiag) and
-  type 2 (0.155×byte40×scale×S1tail6×CGFheaderBboxDiag);
-  type-9 field32 approximate-only (editor diagonal lost in
-  AABB padding) — raw.
-  The runtime additionally presents three
-  spawn-relative demo instances (banana tree + 2 bushes, real
-  CGF models, trampleable) instead — provisional placement, not
-  the authored island vegetation. Multi-group tree models
-  render group 0 only under their largest subset's material
-  (trunk tint mismatch possible).
-- Audio audibility is unverified by a human (no listener in
-  this environment): cue samples now LOAD (asset-path bug
-  fixed; 0 "Path not found"), devices exist (`/dev/snd`,
-  PipeWire), cues spawn with measured vol/pan and no cpal
-  errors — but perceived quality/loudness/panning correctness
-  needs a human session. The 2026-12-14 audit fixes (single
-  attenuation owner via SpatialScale 0.1 + core base_volume,
-  target-resolved ProjectileHit, cursor resync on load) remove
-  the measured −20 dB-at-5 m double-falloff defect; distant-cue
-  loudness still needs human confirmation. Bundled cue samples
-  are generated placeholders, not extracted game audio.
-- Human movement/camera *feel* verification is blocked (no
-  human): scripted synthetic input corroborates integration
-  (W+Space → Jump/Land cues, visible translation) but synthetic
-  mouse-look is unreliable (pitch corruption under xdotool
-  relative motion) and cannot judge feel.
+- **Spawn view (2026-12-15, root cause found):** in-game the whole view is
+  filled by a type-1 static object the spawn point is embedded in. Evidence
+  from Bevy's own screenshot API (added as `CRYOXIDE_SCREENSHOT` +
+  `CRYOXIDE_SCREENSHOT_AT`, immune to window stacking): the menu frame
+  renders the scene (blue sky, terrain), the in-game frame is uniform grey;
+  hiding the `statics` category restores the scene, hiding any other
+  category does not; the `CRYOXIDE_STATIC_DEBUG=1` probe lists a model-27
+  static 2.8 m from the spawn centre at y=108 (eye 104.5) and more at
+  6.5 m/y=116.2, i.e. the camera is inside a large static rock. The earlier
+  "grey wall" bisects were unreliable because captures were composites of
+  overlapping desktop windows (also true: other windows do overlap the
+  Cryoxide window). The sky vertex-colour issue was real and is fixed
+  (gradient baked into a 2x64 texture). NEXT: choose a spawn point with
+  clearance from type-1 statics (the level's own spawn point is the
+  fallback today and should be evaluated first) instead of rendering hacks.
+
 
 - Audio playback uses Bevy spatial sinks (stereo panning only,
   no HRTF) with four bundled generated samples; audibility is

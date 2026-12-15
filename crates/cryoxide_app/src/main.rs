@@ -2362,6 +2362,18 @@ fn build_static_object_mesh(
         .iter()
         .filter(|o| o.model_idx == model_idx && o.material_idx == material_idx)
     {
+        // CRYOXIDE_STATIC_DEBUG=1: statics close to the patch centre
+        // (diagnosing a static object filling the in-game view).
+        if std::env::var_os("CRYOXIDE_STATIC_DEBUG").is_some() {
+            let (_, tr) = static_object_transform(o, terrain_shift);
+            let dxz = ((tr.x - centre[0]).powi(2) + (tr.z - centre[1]).powi(2)).sqrt();
+            if dxz < 40.0 {
+                eprintln!(
+                    "cryoxide: static object model {model_idx} mat {material_idx} at {dxz:.1} m from centre: pos ({:.1},{:.1},{:.1}) scale {:.2}",
+                    tr.x, tr.y, tr.z, o.scale
+                );
+            }
+        }
         let p = o.position;
         if (p[0] - centre[0]).abs() > VEG_PATCH_HALF || (-p[1] - centre[1]).abs() > VEG_PATCH_HALF {
             continue;
@@ -6504,6 +6516,45 @@ struct FrontendInputParams<'w, 's> {
     script: ResMut<'w, FrontendScript>,
 }
 
+/// In-app screenshot hook for reproducible runtime evidence:
+/// `CRYOXIDE_SCREENSHOT=<prefix>` + `CRYOXIDE_SCREENSHOT_AT="0.5,4,9"`
+/// (seconds after loading finishes) captures the primary window
+/// through Bevy's own screenshot API, so the image is exactly what the
+/// renderer produced and cannot be contaminated by other windows or the
+/// compositor (the earlier window-capture composites could).
+fn capture_screenshots(
+    time: Res<Time>,
+    load: Res<LoadState>,
+    windows: Query<Entity, With<PrimaryWindow>>,
+    mut commands: Commands,
+    mut state: Local<Option<(String, Vec<f32>, usize, f32)>>,
+) {
+    let st = state.get_or_insert_with(|| {
+        (
+            std::env::var("CRYOXIDE_SCREENSHOT").unwrap_or_default(),
+            std::env::var("CRYOXIDE_SCREENSHOT_AT")
+                .map(|s| s.split(',').filter_map(|t| t.trim().parse::<f32>().ok()).collect())
+                .unwrap_or_else(|_| vec![0.5, 4.0, 9.0]),
+            0,
+            0.0f32,
+        )
+    });
+    if st.0.is_empty() || !load.done {
+        return;
+    }
+    st.3 += time.delta_secs();
+    while st.2 < st.1.len() && st.3 >= st.1[st.2] {
+        if let Ok(win) = windows.single() {
+            let path = format!("{}_{}.png", st.0, st.2);
+            eprintln!("cryoxide: capturing screenshot {path} at {:.1}s", st.3);
+            commands
+                .spawn(bevy::render::view::window::screenshot::Screenshot::window(win))
+                .observe(bevy::render::view::window::screenshot::save_to_disk(path));
+        }
+        st.2 += 1;
+    }
+}
+
 /// Presentation bisect for the spawn-view diagnosis
 /// (`CRYOXIDE_HIDE_WORLD=props,veg,statics,decals,strips,ocean,dynamic,
 /// viewmodel`): skips spawning the listed presentation categories.
@@ -7597,6 +7648,7 @@ fn main() {
             animate_harry,
             animate_chicken,
             (frontend_input, update_frontend_ui).chain(),
+            capture_screenshots,
             frontend_gate,
             settings_input,
             apply_settings,
