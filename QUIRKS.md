@@ -81,7 +81,7 @@ Evidence: `docs/legacy-assets.md` (`.bai` sections),
 | Q-BAI-1 | FNav header word1 is **signed** (ascension: −21), unlike surrounding count words. | Reproduced (signed `i32` header words) |
 | Q-BAI-2 | Modifier-section sequential index word runs 0..N−1 across mixed record types (index is positional, not per-type). | Reproduced (exposed raw as `word33`) |
 
-| Q-CAF-1 | 6 of 1,552 old-generation CAF track bone CRCs match no name in the file's own `0xCCCC0005` list (crab phys bones ×3, mp_flags ×3); the names list also contains duplicates (`MASTER`, `R_leg04` twice in crab). | Documented-only (tracks parse; `bone_name`/`bone_index` stay `None`) |
+| Q-CAF-1 | 6 of 1,552 old-generation CAF track bone CRCs match no name in the file's own `0xCCCC0005` list (crab phys bones ×3, mp_flags ×3); the names list also contains duplicates (`MASTER`, `R_leg04` twice in crab). | Corrected (CRC join populates `bone_name`/`bone_index`: 1,546/1,552 fleet tracks joined, `real_old_caf_fleet_and_chicken`; the 6 unmatched CRCs are absent from the file's own list and stay `None` by design) |
 
 ## Profiles summary
 
@@ -93,7 +93,7 @@ Evidence: `docs/legacy-assets.md` (`.bai` sections),
   rejection (Q-CGF-1).
 - **Documented-only**: (DDS pitch/trailing bytes Q-DDS-1..2 are now Corrected - see above),
   heightmap anomaly (Q-HM-1), material/GlobalRange constants
-  (Q-CGF-3..4), unjoined old-CAF tracks (Q-CAF-1).
+  (Q-CGF-3..4). (Q-CAF-1 is resolved: tracks join by CRC where the name exists.)
 
 New quirks discovered during differential testing should be added
 here with evidence pointers before any reproduction is attempted;
