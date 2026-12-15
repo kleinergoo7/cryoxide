@@ -65,6 +65,47 @@ struct HudText;
 #[derive(Component)]
 struct CrosshairRoot;
 
+/// Top-right FPS readout.
+#[derive(Component)]
+struct HudFps;
+
+/// Smoothed frame-rate meter for the HUD (0.5 s windows).
+#[derive(Resource, Default)]
+struct FpsMeter {
+    acc: f32,
+    frames: u32,
+    shown: f32,
+}
+
+/// HUD label for a measured frame rate (`--` before the first window).
+fn fps_label(fps: f32) -> String {
+    if fps.is_finite() && fps > 0.0 {
+        format!("FPS {:.0}", fps)
+    } else {
+        "FPS --".to_string()
+    }
+}
+
+fn update_fps_hud(
+    time: Res<Time>,
+    mut meter: ResMut<FpsMeter>,
+    mut text: Query<&mut Text, With<HudFps>>,
+) {
+    meter.acc += time.delta_secs();
+    meter.frames += 1;
+    if meter.acc >= 0.5 {
+        meter.shown = meter.frames as f32 / meter.acc;
+        meter.acc = 0.0;
+        meter.frames = 0;
+    }
+    if let Ok(mut t) = text.single_mut() {
+        let label = fps_label(meter.shown);
+        if t.0 != label {
+            t.0 = label;
+        }
+    }
+}
+
 #[derive(Component)]
 struct MenuRoot;
 
@@ -6501,6 +6542,20 @@ fn setup(
                 });
         });
 
+    // Top-right FPS readout (smoothed 0.5 s windows).
+    commands.spawn((
+        HudFps,
+        Text::new(fps_label(0.0)),
+        TextFont { font_size: 15.0, ..Default::default() },
+        TextColor(Color::srgba(0.85, 0.95, 0.85, 0.9)),
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(12.0),
+            top: Val::Px(10.0),
+            ..Default::default()
+        },
+    ));
+
     // HUD line (health/items/cooldowns), refreshed from sim state.
     commands.spawn((
         HudText,
@@ -8165,6 +8220,7 @@ fn main() {
     .insert_resource(FrontendScript::default())
     .insert_resource(AgentAnimPhases::default())
     .insert_resource(DeathHandled::default())
+    .insert_resource(FpsMeter::default())
     .insert_resource(PendingSlotLoad::default())
     .insert_resource(PreparedTransition::default())
     .insert_resource(VegStreamData::empty())
@@ -8212,7 +8268,7 @@ fn main() {
             (console_input, console_execute, update_console_ui).chain(),
         ),
     )
-    .add_systems(Update, (debug_damage, handle_player_death, update_crosshair));
+    .add_systems(Update, (debug_damage, handle_player_death, update_crosshair, update_fps_hud));
 
     // Drive Bevy's FixedUpdate schedule at the simulation tick rate so
     // one FixedUpdate == one authoritative sim tick.
@@ -10086,5 +10142,14 @@ mod tests {
         assert!(!auto_fire_due(true, 5, 6));
         assert!(!auto_fire_due(false, 6, 6), "released");
         assert!(!auto_fire_due(true, 6, 0), "zero interval disables");
+    }
+
+    #[test]
+    fn fps_label_formats_and_guards() {
+        assert_eq!(fps_label(71.9), "FPS 72");
+        assert_eq!(fps_label(0.4), "FPS 0");
+        assert_eq!(fps_label(0.0), "FPS --");
+        assert_eq!(fps_label(-3.0), "FPS --");
+        assert_eq!(fps_label(f32::NAN), "FPS --");
     }
 }
