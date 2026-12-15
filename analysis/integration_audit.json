@@ -1,0 +1,55 @@
+{
+  "timestamp": "2026-12-15T04:08:44",
+  "criteria_version": 3,
+  "script": "enter,tab,down,enter,down,enter,enter",
+  "checks": {
+    "window_created": {
+      "value": true,
+      "threshold": "in-app screenshot written",
+      "pass": true
+    },
+    "assets_loaded": {
+      "value": [
+        true,
+        true
+      ],
+      "threshold": "island terrain and mission entities in the log",
+      "pass": true
+    },
+    "frames_presented": {
+      "value": 27,
+      "threshold": ">= 3 FPS windows",
+      "pass": true
+    },
+    "input_to_sim": {
+      "value": 17,
+      "threshold": "sim tick > 0 after scripted Start",
+      "pass": true
+    },
+    "save_load_round": {
+      "value": [
+        true,
+        true
+      ],
+      "threshold": "saved and loaded in-session",
+      "pass": true
+    },
+    "no_panic": {
+      "value": 0,
+      "threshold": "0",
+      "pass": true
+    },
+    "fuzz_parsers": {
+      "value": "fuzz complete: seed=7 iterations=2000 accepted_inputs=3 panics=0",
+      "threshold": "panics=0",
+      "pass": true
+    },
+    "integration_suite": {
+      "value": "8 passed / 0 failed",
+      "threshold": "all pass",
+      "pass": true
+    }
+  },
+  "runtime_integration_pct": 100.0,
+  "edge_cases_pct": 100.0
+}

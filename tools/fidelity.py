@@ -298,9 +298,22 @@ def load_determinism_audit():
         return None
 
 
+def load_integration_audit():
+    """analysis/integration_audit.json (tools/integration_audit.py):
+    runtime integration and edge-case measurements, or None."""
+    path = os.path.join(ROOT, "analysis", "integration_audit.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        return json.load(open(path))
+    except Exception:
+        return None
+
+
 def build():
     runtime = load_runtime_audit()
     determinism = load_determinism_audit()
+    integration = load_integration_audit()
     subs = []
     wsum = 0.0
     overall_fid = 0.0
@@ -338,6 +351,9 @@ def build():
             runtime_dims["stability"] = runtime.get("stability_pct", 0.0)
             if name in ("rendering-presentation", "app-executable"):
                 runtime_dims["visual_fidelity"] = runtime.get("visual_pct", 0.0)
+        if integration is not None:
+            runtime_dims["runtime_integration"] = integration.get("runtime_integration_pct", 0.0)
+            runtime_dims["edge_cases"] = integration.get("edge_cases_pct", 0.0)
         if determinism is not None:
             # Deterministic replay applies engine-wide; numerical
             # agreement only where an independent oracle exists.

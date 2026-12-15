@@ -18,18 +18,18 @@
         "asset_compatibility",
         "audio_fidelity",
         "decompilation_analysis",
-        "edge_cases",
         "gameplay_completeness",
         "mutation_testing",
         "physics_fidelity",
         "quirks",
-        "runtime_integration",
         "structural_understanding",
         "visual_fidelity"
       ],
       "runtime_measured_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -174,6 +174,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -187,10 +189,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -261,6 +261,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -274,10 +276,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -328,6 +328,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -341,10 +343,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -425,6 +425,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -438,10 +440,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -502,6 +502,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -515,10 +517,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -599,6 +599,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -612,10 +614,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -676,6 +676,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -689,10 +691,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -753,6 +753,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -766,10 +768,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -870,6 +870,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -883,10 +885,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -1008,6 +1008,8 @@
         "performance": 100.0,
         "stability": 100.0,
         "visual_fidelity": 80.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -1020,10 +1022,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -1124,6 +1124,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -1137,10 +1139,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -1251,6 +1251,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -1264,10 +1266,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -1398,6 +1398,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -1411,10 +1413,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -1485,6 +1485,8 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -1498,10 +1500,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     },
@@ -1603,6 +1603,8 @@
         "performance": 100.0,
         "stability": 100.0,
         "visual_fidelity": 80.0,
+        "runtime_integration": 100.0,
+        "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0
       },
@@ -1615,10 +1617,8 @@
         "asset_compatibility",
         "physics_fidelity",
         "animation_fidelity",
-        "runtime_integration",
         "gameplay_completeness",
         "mutation_testing",
-        "edge_cases",
         "quirks"
       ]
     }
@@ -5180,6 +5180,62 @@
           "runtime_measured_dimensions": {
             "performance": 100.0,
             "stability": 100.0,
+            "temporal_fidelity": 100.0,
+            "numerical_fidelity": 100.0
+          },
+          "runtime_gate_required": true,
+          "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+        }
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 37.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 3,
+      "trigger": "runtime integration and edge cases measured (tools/integration_audit.py): window created, island assets loaded, 27 fps windows, scripted input advanced the sim (save tick 17), checkpoint saved+reloaded in-session, no panic -> runtime 100; parser fuzz 2000 iterations panics=0 and minigoal2 suite 8/8 -> edge cases 100. Remaining unmeasured dimensions keep accepted at 0 by the strict rule.",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 53.2,
+        "independent_pct": 38.2,
+        "non_compensatory": {
+          "accepted_pct": 0.0,
+          "accepted_milestone": 0,
+          "project_upper_bound_pct": 18.2,
+          "milestone_upper_bound": 10,
+          "unmeasured_dimensions": [
+            "animation_fidelity",
+            "asset_compatibility",
+            "audio_fidelity",
+            "decompilation_analysis",
+            "gameplay_completeness",
+            "mutation_testing",
+            "physics_fidelity",
+            "quirks",
+            "structural_understanding",
+            "visual_fidelity"
+          ],
+          "runtime_measured_dimensions": {
+            "performance": 100.0,
+            "stability": 100.0,
+            "runtime_integration": 100.0,
+            "edge_cases": 100.0,
             "temporal_fidelity": 100.0,
             "numerical_fidelity": 100.0
           },
