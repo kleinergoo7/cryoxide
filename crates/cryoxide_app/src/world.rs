@@ -1784,10 +1784,11 @@ pub(crate) fn populate_scene_sim(
     game_dir: &std::path::Path,
     water_y: f32,
     carry: &CarryState,
+    load_brushes: bool,
 ) -> (EntityId, Vec<VegSpec>) {
     sim.0.set_scene_id(scene_id_of(kind));
     register_level_boxes(&mut sim.0, level);
-    if kind == SceneKind::Island {
+    if load_brushes && kind == SceneKind::Island {
         let _ = load_brush_colliders(sim, game_dir, shift);
     }
     build_nav_grid(&mut sim.0);

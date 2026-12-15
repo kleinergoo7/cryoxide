@@ -23,6 +23,16 @@ Progress:
   (main.rs 10,980 lines; setup/frontend_input/transitions are the
   coupling knots; all direct-sim writes catalogued) both recorded
   in this file's seams notes.
+- Phase 2 batches 2–8 (done): state.rs, hud.rs, settings.rs,
+  console.rs, audio.rs, capture.rs, characters.rs, input.rs,
+  materials.rs, world.rs, dynmesh.rs, transitions.rs, camera.rs,
+  loading.rs, mission.rs extracted; main.rs 10,980 -> ~2,750
+  lines (setup composition + main() + tests + small helpers).
+  Batch 12 (done): setup's duplicated sim population replaced by
+  shared `populate_scene_sim` (new `load_brushes` flag preserves
+  staged brush loading at startup). NOTE: one slice-script mishap
+  during batch 12 corrupted main.rs; restored from HEAD and redone
+  with verified indices — diff re-checked clean before commit.
 - Phase 2 batch 1 (done): `src/tex.rs` (shared image upload) and
   `src/frontend.rs` extracted (screens/items/scripted input,
   menu textures + bg-video player, slot core, SceneKind block,
@@ -72,9 +82,13 @@ Continuation (exact next steps):
    `src/frontend.rs`; keep `main.rs` as composition root. Verify:
    build both profiles, full tests, scripted frontend walk +
    Main/Shutdown screenshots, architecture_check green.
-3. Phase 2 batch 2: HUD + console + screenshot hooks modules.
-4. Phase 2/3/4: scene/world-build + materials modules; single
-   asset-resolution owner (no repeated pak opens in app paths).
+3. Phase 2 batches 2–8: DONE (see above). Remaining Phase 2:
+   decompose `setup` into sub-spawns (lights/camera/audio init/
+   overlays), delete or justify legacy dead `toggle_menu`/
+   `update_menu`, move tests with their modules where practical.
+4. Phase 3/4: single-open pak handling in material/prop
+   resolution paths (decode closures currently reopen Textures.pak
+   per call — measure, then cache the archive handle).
 5. Phase 6: decompose `sim.rs` behind the `Simulation` facade.
 6. Phases 5/7/8/9 as batches allow; keep playability-first.
 

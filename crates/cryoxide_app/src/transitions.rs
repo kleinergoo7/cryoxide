@@ -95,7 +95,7 @@ pub(crate) fn prepare_scene_transition(
     let mut fresh = SimWorld(cryoxide_core::sim::Simulation::new(sim.0.config().clone()));
     fresh.0.set_terrain(terrain.clone());
     let (new_player, veg_specs) = populate_scene_sim(
-        &mut fresh, target, &level, &terrain, spawn, shift_v, &game_dir, water_y, &carry,
+        &mut fresh, target, &level, &terrain, spawn, shift_v, &game_dir, water_y, &carry, true,
     );
     let fallback_mats = WorldMaterials::empty();
     let mats_ref: &WorldMaterials = match target {

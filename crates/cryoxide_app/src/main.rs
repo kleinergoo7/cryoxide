@@ -313,75 +313,25 @@ fn setup(
     // Staged startup state (heavy loading runs in Update stages).
     commands.insert_resource(LoadState::new());
 
-    // Level boxes: visual is part of the terrain mesh above; Bevy/sim
-    // only keeps the authoritative collider.
-    register_level_boxes(&mut sim.0, &level);
-    build_nav_grid(&mut sim.0);
-
-    // Player in the authoritative simulation (feet position; spawn was
-    // computed above so the terrain patch could centre on it).
-    let player_id = sim.0.spawn(spawn, 100.0).expect("spawn player");
-    // Starting equipment (authoritative state, snapshot-recorded).
-    sim.0.give_item(player_id, ItemKind::Medkit, 2).expect("give medkits");
-    sim.0.give_item(player_id, ItemKind::Grenade, 2).expect("give grenades");
+    // Authoritative scene population is shared with scene
+    // transitions (`populate_scene_sim`); startup differs only in
+    // brush colliders arriving via the staged loader (load_brushes
+    // = false) plus the presentation spawns below.
+    let carry = CarryState { health: 100.0, medkits: 2, grenades: 2 };
+    let (player_id, veg_specs) = populate_scene_sim(
+        &mut sim, SceneKind::Island, &level, &terrain.0, spawn, shift.0, game_dir,
+        water_level.0, &carry, false,
+    );
+    let bush_specs: Vec<(cryoxide_core::sim::VegetationKind, f32, f32, f32, f32, f32)> = veg_specs
+        .iter()
+        .map(|s| (s.kind, 0.0, 0.0, s.radius, s.health, s.yaw))
+        .collect();
     commands.insert_resource(PlayerId(player_id));
-
-    // AI enemies: authoritative entities + agents, follower meshes.
-    spawn_enemies_for(&mut sim.0, spawn, &terrain.0);
     commands.spawn((
         SimEntity(player_id),
         Transform::from_xyz(spawn.x, spawn.y, spawn.z),
     ));
-
-    // Demo vehicle (authoritative driving in core; E to enter/exit).
-    spawn_demo_vehicle_for(&mut sim.0, &terrain.0, spawn);
-
-    // Swim pool water volume + translucent visual (surface y=1.2).
-    let pool = cryoxide_core::math::Aabb::new(
-        CoreVec3::new(3.0, 0.0, 6.0),
-        CoreVec3::new(7.0, 1.2, 10.0),
-    );
-    if let Err(e) = sim.0.add_water_region(pool) {
-        eprintln!("cryoxide: water region failed ({e})");
-    }
-    // Island ocean volume: everything below the water level over
-    // the full terrain extent swims (buoyancy/swim-up in core).
-    if water_level.0.is_finite() {
-        let t = &terrain.0;
-        let ocean_region = cryoxide_core::math::Aabb::new(
-            CoreVec3::new(t.origin_x, -50.0, t.origin_z),
-            CoreVec3::new(
-                t.origin_x + (t.width as f32 - 1.0) * t.cell_size,
-                water_level.0,
-                t.origin_z + (t.depth as f32 - 1.0) * t.cell_size,
-            ),
-        );
-        if let Err(e) = sim.0.add_water_region(ocean_region) {
-            eprintln!("cryoxide: ocean water region failed ({e})");
-        }
-    }
-    // Water is drawn by the translucent Bevy water mesh.
-
-    // Vegetation: two bushes + one banana tree near spawn
-    // (trampleable; real CGF models, health-scaled). Offsets are
-    // spawn-relative — the previous absolute specs sat near the
-    // world origin, ~2 km from the player. Full island vegetation
-    // layers await heightmap instance decoding (documented gap).
-    let bush_specs = [
-        (cryoxide_core::sim::VegetationKind::Bush, 1.8_f32, -7.5_f32, 0.8_f32, 10.0_f32, 0.7_f32),
-        (cryoxide_core::sim::VegetationKind::Bush, -6.5, -4.0, 0.8, 10.0, 2.4),
-        (cryoxide_core::sim::VegetationKind::Tree, -4.5, -8.5, 1.0, 30.0, 1.3),
-    ];
-    let mut veg_yaws: Vec<f32> = Vec::new();
-    for (kind, dx, dz, radius, health, yaw) in bush_specs {
-        let x = spawn.x + dx;
-        let z = spawn.z + dz;
-        let pos = CoreVec3::new(x, surface_y(&terrain.0, x, z), z);
-        match sim.0.spawn_vegetation(kind, pos, radius, health) {
-            Ok(_) => veg_yaws.push(yaw),
-            Err(e) => eprintln!("cryoxide: vegetation spawn failed ({e})"),
-        }
-    }
+    let veg_yaws: Vec<f32> = veg_specs.iter().map(|s| s.yaw).collect();
     {
         let mut resolver = prop_materials::PropMaterialResolver::new(game_dir);
         let objects = cryoxide_core::pak::PakArchive::open_file(&game_dir.join("Objects.pak"));
@@ -1938,7 +1888,7 @@ mod tests {
         let carry0 = CarryState { health: 100.0, medkits: 2, grenades: 2 };
         let (pid_a, veg_a) = populate_scene_sim(
             &mut sim_a, SceneKind::Island, &level, &tf, level.spawn, 0.0,
-            std::path::Path::new("/nonexistent"), f32::NEG_INFINITY, &carry0,
+            std::path::Path::new("/nonexistent"), f32::NEG_INFINITY, &carry0, true,
         );
         assert_eq!(veg_a.len(), 3);
         assert_eq!(sim_a.0.vegetation().len(), 3);
@@ -1958,7 +1908,7 @@ mod tests {
         sim_b.0.set_terrain(tf.clone());
         let (pid_b, veg_b) = populate_scene_sim(
             &mut sim_b, SceneKind::Demo, &level, &tf, level.spawn, 0.0,
-            std::path::Path::new("/nonexistent"), f32::NEG_INFINITY, &carry,
+            std::path::Path::new("/nonexistent"), f32::NEG_INFINITY, &carry, true,
         );
         let eb = sim_b.0.entity(pid_b).expect("player in demo scene");
         assert_eq!(eb.health, 70.0);
