@@ -4757,6 +4757,81 @@ fn apply_settings(
     *last = Some(settings.clone());
 }
 
+/// Death recovery: once the player entity is dead, reload the latest
+/// checkpoint (Continue target) or restart the scene when none exists.
+/// Runs once per death (`DeathHandled` resets on respawn).
+#[derive(Resource, Default)]
+struct DeathHandled(bool);
+
+#[allow(clippy::too_many_arguments)]
+fn handle_player_death(
+    started: Res<Started>,
+    player_id: Option<Res<PlayerId>>,
+    mut sim: ResMut<SimWorld>,
+    scene: Res<CurrentScene>,
+    mut scene_request: ResMut<SceneTransitionRequest>,
+    mut restart: ResMut<SceneRestartRequest>,
+    mut pending: ResMut<PendingSlotLoad>,
+    mut notice: ResMut<MenuNotice>,
+    mut handled: ResMut<DeathHandled>,
+) {
+    let Some(pid) = player_id else { return };
+    let dead = sim.0.entity(pid.0).map(|e| !e.alive).unwrap_or(false);
+    if !started.0 || !dead {
+        if !dead {
+            handled.0 = false;
+        }
+        return;
+    }
+    if handled.0 {
+        return;
+    }
+    handled.0 = true;
+    let slots = list_slots(&slot_dir());
+    match latest_populated_slot(&slots) {
+        Some(slot) => {
+            match request_slot_load(slot, &mut sim.0, scene.0, &mut scene_request, &mut pending) {
+                Ok(msg) => {
+                    eprintln!("cryoxide: player died - {msg}");
+                    notice.0 = format!("YOU DIED - {msg}");
+                }
+                Err(e) => {
+                    eprintln!("cryoxide: player died - {e}");
+                    notice.0 = format!("YOU DIED - {e}");
+                }
+            }
+        }
+        None => {
+            eprintln!("cryoxide: player died - no checkpoint, restarting the scene");
+            notice.0 = "YOU DIED - restarting".to_string();
+            restart.0 = true;
+            scene_request.0 = Some(scene.0);
+        }
+    }
+}
+
+/// Debug damage injection through the sanctioned InputFrame path
+/// (`CRYOXIDE_DEBUG_DAMAGE=<amount>`, applied once after loading):
+/// lets the death/respawn path be exercised at runtime.
+fn debug_damage(
+    load: Res<LoadState>,
+    mut queue: ResMut<InputQueue>,
+    mut applied: Local<bool>,
+) {
+    if *applied || !load.done {
+        return;
+    }
+    if let Some(amount) = std::env::var("CRYOXIDE_DEBUG_DAMAGE")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| *v > 0.0 && v.is_finite())
+    {
+        eprintln!("cryoxide: injecting {amount} debug damage through InputFrame");
+        queue.0.push_back(cryoxide_core::sim::InputFrame { damage: amount, ..Default::default() });
+    }
+    *applied = true;
+}
+
 /// Hold the simulation paused while the start menu is up (the pause
 /// menu takes over once started).
 fn frontend_gate(started: Res<Started>, mut paused: ResMut<SimPaused>) {
@@ -8034,6 +8109,7 @@ fn main() {
     .insert_resource(FrontendDebug(std::env::var_os("CRYOXIDE_FRONTEND_DEBUG").is_some_and(|v| v != "0")))
     .insert_resource(FrontendScript::default())
     .insert_resource(AgentAnimPhases::default())
+    .insert_resource(DeathHandled::default())
     .insert_resource(PendingSlotLoad::default())
     .insert_resource(PreparedTransition::default())
     .insert_resource(VegStreamData::empty())
@@ -8080,7 +8156,8 @@ fn main() {
             update_audio_hooks,
             (console_input, console_execute, update_console_ui).chain(),
         ),
-    );
+    )
+    .add_systems(Update, (debug_damage, handle_player_death));
 
     // Drive Bevy's FixedUpdate schedule at the simulation tick rate so
     // one FixedUpdate == one authoritative sim tick.
