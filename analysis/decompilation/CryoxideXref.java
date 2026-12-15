@@ -1,19 +1,21 @@
-// CryoxideXref.java - decompile functions referencing given data addresses.
-// Usage: CryoxideXref.java <outPrefix> <addr1> [addr2 ...]
+// CryoxideXref.java - bounded string-xref evidence export for CryOxide.
+// Finds up to 4 occurrences of each ASCII needle, lists the references to
+// them, then decompiles (max 12) functions containing those references.
+// Usage: CryoxideXref.java <outPrefix> <needle> [needle2 ...]
 //@category Cryoxide
 
 import java.io.BufferedWriter;
 import java.io.FileWriter;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.listing.Function;
-import ghidra.program.model.listing.Instruction;
+import ghidra.program.model.mem.Memory;
 import ghidra.program.model.symbol.Reference;
 
 public class CryoxideXref extends GhidraScript {
@@ -21,56 +23,57 @@ public class CryoxideXref extends GhidraScript {
     @Override
     public void run() throws Exception {
         String[] args = getScriptArgs();
-        String outPrefix = args.length > 0 ? args[0] : "/tmp/opencode/decompiled/xref";
-        Map<Address, Function> funcs = new LinkedHashMap<>();
-
-        try (BufferedWriter w = new BufferedWriter(new FileWriter(outPrefix + "-xref-refs.tsv"))) {
-            w.write("data_addr\tref_from\tfunction_addr\tfunction_name\tfunction_size\n");
-            for (int i = 1; i < args.length; i++) {
-                Address dataAddr = toAddr(args[i]);
-                for (Reference r : currentProgram.getReferenceManager().getReferencesTo(dataAddr)) {
-                    Address from = r.getFromAddress();
-                    Function f = currentProgram.getFunctionManager().getFunctionContaining(from);
-                    String faddr = f != null ? f.getEntryPoint().toString() : "";
-                    String fname = f != null ? f.getName() : "";
-                    long size = f != null ? f.getBody().getNumAddresses() : 0;
-                    w.write(dataAddr + "\t" + from + "\t" + faddr + "\t" + fname + "\t" + size + "\n");
-                    if (f != null) {
-                        funcs.put(f.getEntryPoint(), f);
+        String prefix = args.length > 0 ? args[0] : "/tmp/opencode/xref";
+        DecompInterface dec = new DecompInterface();
+        dec.openProgram(currentProgram);
+        Memory mem = currentProgram.getMemory();
+        Set<Function> fns = new LinkedHashSet<>();
+        try (BufferedWriter out = new BufferedWriter(new FileWriter(prefix + "-xrefs.txt"))) {
+            for (int a = 1; a < args.length; a++) {
+                byte[] needle = args[a].getBytes(StandardCharsets.US_ASCII);
+                Address addr = mem.findBytes(currentProgram.getMinAddress(), needle,
+                        null, true, monitor);
+                int found = 0;
+                while (addr != null && found < 4) {
+                    out.write("NEEDLE " + args[a] + " at " + addr + "\n");
+                    for (Reference ref : currentProgram.getReferenceManager()
+                            .getReferencesTo(addr)) {
+                        Function f = currentProgram.getFunctionManager()
+                                .getFunctionContaining(ref.getFromAddress());
+                        out.write("  ref from " + ref.getFromAddress() + " fn "
+                                + (f == null ? "?" : f.getName()) + "\n");
+                        if (f != null) {
+                            fns.add(f);
+                        }
                     }
+                    addr = mem.findBytes(addr.add(1), needle, null, true, monitor);
+                    found++;
                 }
             }
-        }
-
-        DecompInterface decomp = new DecompInterface();
-        decomp.openProgram(currentProgram);
-        int ok = 0;
-        try (BufferedWriter wc = new BufferedWriter(new FileWriter(outPrefix + "-decompiled.c"));
-             BufferedWriter wa = new BufferedWriter(new FileWriter(outPrefix + "-asm.txt"))) {
-            for (Function f : funcs.values()) {
-                wc.write("// ==== " + f.getEntryPoint() + " " + f.getName()
-                        + " size=" + f.getBody().getNumAddresses() + " ====\n");
-                DecompileResults res = decomp.decompileFunction(f, 120, monitor);
-                if (res != null && res.getDecompiledFunction() != null) {
-                    wc.write(res.getDecompiledFunction().getC());
-                    ok++;
-                } else {
-                    wc.write("// decompilation failed\n");
+            // Callers of the matched functions (the dispatch switch
+            // that selects a chunk handler lives one level up).
+            Set<Function> withCallers = new LinkedHashSet<>(fns);
+            for (Function f : fns) {
+                for (Function caller : f.getCallingFunctions(monitor)) {
+                    withCallers.add(caller);
                 }
-                wc.write("\n");
-                wa.write("// ==== " + f.getEntryPoint() + " " + f.getName() + " ====\n");
-                AddressIterator it = f.getBody().getAddresses(true);
-                while (it.hasNext()) {
-                    Address a = it.next();
-                    Instruction ins = currentProgram.getListing().getInstructionAt(a);
-                    if (ins != null) {
-                        wa.write(a + ": " + ins.toString() + "\n");
-                    }
-                }
-                wa.write("\n");
             }
+            fns = withCallers;
+            int done = 0;
+            for (Function f : fns) {
+                if (done >= 12) {
+                    out.write("\n// (bounded: more functions omitted)\n");
+                    break;
+                }
+                out.write("\n// ==== " + f.getEntryPoint() + " " + f.getName() + " ====\n");
+                DecompileResults r = dec.decompileFunction(f, 90, monitor);
+                if (r != null && r.getDecompiledFunction() != null) {
+                    out.write(r.getDecompiledFunction().getC());
+                }
+                done++;
+            }
+            println("CryoxideXref: functions=" + fns.size() + " decompiled=" + done
+                    + " prefix=" + prefix);
         }
-        decomp.dispose();
-        println("CryoxideXref: functions=" + funcs.size() + " decompiled_ok=" + ok);
     }
 }

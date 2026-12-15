@@ -5,6 +5,22 @@ unchanged at repo root). This file records what evidence exists, where
 it lives, and what remains unknown. No behavioral equivalence with any
 external title is claimed anywhere in this project without evidence.
 
+### CGF/heightmap field hunt (2026-12-15)
+
+- Wrote `analysis/decompilation/CryoxideXref.java` (bounded string-xref export:
+  finds needles, lists references, decompiles containing functions + callers,
+  max 12). Ghidra 12.2 headless on `Cry3DEngine.dll` (3,175 functions).
+- `SBrushTypeChunk` is referenced only from `FUN_300816b0`; that function has
+  no Ghidra-visible callers, no absolute pointer to it exists in the file
+  (VA or RVA scan), and no direct `call` targets it - the chunk dispatch is
+  runtime-indirect, so pinning the `0x0E` consumer needs a dedicated session
+  (data-flow on the dispatch table or dynamic tracing), not more xref work.
+- `MtlFlags` anchors the .mtl parser (`FUN_30109000`, `FUN_3010a4e0`), not the
+  CGF material chunk reader; `SubMtl` has no direct string xref.
+- Earlier probes: `Q-HM-1` word is not the terrain max height (decoded maxima
+  1021.4 m island / 11.2 m fleet), and the material +276 word correlates with
+  the word0 class but remains unpinned.
+
 ## Evidence inventory
 
 | Kind | Artifact | Location |
