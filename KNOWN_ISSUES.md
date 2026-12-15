@@ -61,18 +61,21 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
-- **Spawn view (RESOLVED 2026-12-15):** the "grey wall" at spawn was the
-  sky dome rendered flat grey: the unlit `StandardMaterial` ignores the
-  mesh's vertex colors (measured uniform (111,111,111)). The zenith/
-  horizon gradient is now baked into a 2x64 texture sampled through the
-  dome's v coordinate (zenith (33,83,177) -> horizon (48,97,180),
-  measured in-game). Diagnosis trail: eye/yaw/pitch were already correct
-  (FPS log), a forward eye raycast hit nothing closer than 27 m, and
-  bisect toggles (`CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`,
-  `CRYOXIDE_HIDE_WORLD`, vegetation caps, collision-proxy skip) showed
-  no geometry occluder. The toggles and the `CRYOXIDE_FRONTEND_DEBUG`
-  spawn-view probe stay as diagnostic scaffolding (env-gated, default
-  off).
+- **Spawn view (2026-12-15):** the earlier "grey wall" evidence came from
+  window captures taken while other windows were stacked over the
+  Cryoxide window (the X window tree shows a second game window and a
+  terminal overlapping it), so the captured pixels were a composite,
+  not the game's render. The bisect runs that "showed no change" shared
+  that flaw. What remains true and fixed: the sky dome's gradient was
+  not visible because the unlit material ignored vertex colors; it is
+  now baked into a 2x64 texture (in-game pixels (33,83,177) at the
+  zenith to (48,97,180) at the horizon when the window is unobscured).
+  The spawn-view probe toggles (`CRYOXIDE_NO_FOG`, `CRYOXIDE_NO_SKY`,
+  `CRYOXIDE_HIDE_WORLD`, the forward eye raycast) stay as diagnostics.
+  BLOCKER for further visual measurement: a capture path that guarantees
+  the game window is unobscured (WM stacking is currently not
+  controllable reliably from automation; the desktop has several
+  overlapping windows).
 - Scene transitions cover exactly two scenes (island + the
   level1/procedural demo). Transition rebuilds the target scene
   from scratch (fresh sim; only player health/inventory carry
