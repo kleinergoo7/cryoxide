@@ -57,7 +57,7 @@ Evidence: `docs/legacy-assets.md` (heightmap section), `KNOWN_ISSUES.md`.
 
 | ID | Quirk | Status |
 |---|---|---|
-| Q-HM-1 | Fleet anomaly: **max-height word is 0** while the following reserved word holds **1000** (fleet only; the other 10 levels have 1024/0). Measured 2026-12-15: header word7 = `WaterLevel` matches `leveldata.xml` on 11/11; word8 is 1024 on ten levels, but the XML disagrees on core (XML 256) and fleet (XML 1024) as well, so the word cannot be trusted as MaxHeight for every level and `1000` stays unexplained. | Documented-only (exposed raw; cause unresolved - use `leveldata.xml` MaxHeight) Decode check 2026-12-15: the actual terrain maximum from the afterB leaf walk is 1021.4 m on island (consistent with its 1024 header), 11.2 m on fleet and ~0 on core, so fleet's `1000` is NOT the terrain max height either; the field stays unexplained. |
+| Q-HM-1 | **Resolved (SDK source, 2026-12-15):** the engine height scale is `fHeightmapZRatio` (header word6; `SetHeightMapMaxHeight`: ratio = maxHeight/65536). Words 8/9 sit past `STerrainChunkHeader` (32 bytes: version, chunk size, `STerrainInfo`×6) and are never read as height parameters by the loader (`terrain_load.cpp`); fleet's 0/1000 word pair is an inert compiler artifact. Our parser already samples with word6 (`height_scale`); `max_height` field retained raw for diagnostics. |
 
 ## CGF container and chunks
 
@@ -68,8 +68,8 @@ Evidence: `docs/legacy-assets.md` (CGF section), `VERIFICATION.md`
 |---|---|---|
 | Q-CGF-1 | Several skeleton-carrying files (`Alien_tubePose_01`, `reef_fish01`, `trooper_idleVert_01_brush`, `Badowsky`, `nk_soldier_camp_cover_light_05_*`) have **chunk directory entries disagreeing with their repeated chunk headers**. | Corrected (strict parser rejects with `HeaderMismatch`; documented discrepancy, not silently tolerated) |
 | Q-CGF-2 | `0x18` physics payload word0 is **self-referential**: `word0 = payload_len − 24` in every sampled payload. | Reproduced as reported invariant in `physics_chunk_infos()` (not enforced) |
-| Q-CGF-3 | Material payload word at +276 (1.0/0.0 across 1,507 sampled `0x14` chunks) is exposed raw as `trailing_f32`. Measured 2026-12-15 over 8,494 chunks: 1.0 for word0=18 (6,697, e.g. grass/Body/Head) and word0=16 (217, reef_fish), 0.0 for word0=1 roots (1,266) and word0=2 placeholders (293), with rare exceptions (five word0=2 at 1.0, two at 0.5) - class-correlated but the meaning is still unpinned. | Documented-only (exposed raw as `trailing_f32`) |
-| Q-CGF-4 | `0x0E` "GlobalRange" chunk field map (measured 2026-12-15 over 1,997 real chunks): lead f32 = exactly **1/4800** (1,997/1,997), word1 = **160** (1,997/1,997), name always the literal `GlobalRange`, tail words `(0, 100, 0)` on 1,663 with tail1 taking per-object values (30, 65, 148, 230, 300, ...) and tail0 occasionally `-1`; tail2 always 0. tail1 is most likely the object view distance in metres, but the meaning of 1/4800 and 160 is unpinned. | Documented-only (exposed raw via `global_range()`) Decompilation note 2026-12-15: no shipped binary in `Bin32/` references the literal `GlobalRange` (strings scan of all dll/exe), so the name lives only in the asset payload and the consumer must key on chunk type `0x0E`; pinning the numeric fields needs loader constant analysis. |
+| Q-CGF-3 | **Resolved (SDK source, 2026-12-15):** material chunk is `MTL_NAME_CHUNK_DESC_0800` (`CryHeaders.h`): word0=`nFlags` (1 multi-root, 2 sub-material, 0x10 SH-ambient), word34=`nPhysicalizeType`, word35=submaterial count, word68=advanced-data chunk id, and the f32 at +276 is **`sh_opacity`** (spherical-harmonics opacity; 1.0 on ambient/sub leaves, 0.0 on roots/placeholders). Implemented as `MaterialInfo::sh_opacity`/`physicalize_type`/`advanced_data_chunk_id` with the 408-byte layout arithmetic (8+128+4+4+32·4+4+4+32·4) verified against samples. |
+| Q-CGF-4 | **Resolved (SDK source, 2026-12-15):** chunk `0x0E` is `TIMING_CHUNK_DESC_0918`: `SecsPerTick`=1/4800 (Max 4800 tps), `TicksPerFrame`=160 (4800/30), `RANGE_ENTITY{name[32],start,end}` tick range, `nSubRanges`. Implemented as `TimingInfo` (`global_range()` API kept, `GlobalRangeInfo` alias retained). The neighbouring `0x18` chunk is `MESH_PHYSICS_DATA_CHUNK_DESC_0800` (`nDataSize`==word0, `nFlags`, tetrahedra size/id, reserved[2] — now exposed on `PhysicsChunkInfo`); its payload is serialized physicalized-mesh data consumed by `CLoaderCGF::LoadPhysicsDataChunk`. |
 
 ## Navigation data (`.bai`)
 
@@ -92,8 +92,9 @@ Evidence: `docs/legacy-assets.md` (`.bai` sections),
 - **Corrected profile** (deviate deliberately): CGF header-mismatch
   rejection (Q-CGF-1).
 - **Documented-only**: (DDS pitch/trailing bytes Q-DDS-1..2 are now Corrected - see above),
-  heightmap anomaly (Q-HM-1), material/GlobalRange constants
-  (Q-CGF-3..4). (Q-CAF-1 is resolved: tracks join by CRC where the name exists.)
+  (Q-CGF-3..4 and Q-HM-1 resolved from SDK source 2026-12-15 —
+  see rows above.) (Q-CAF-1 is resolved: tracks join by CRC where
+  the name exists.)
 
 New quirks discovered during differential testing should be added
 here with evidence pointers before any reproduction is attempted;

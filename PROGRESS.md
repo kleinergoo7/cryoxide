@@ -10,6 +10,26 @@ percentage claims are historical records only. Current authoritative state in
 
 ## Done and verified
 
+- **SDK-source re-derivation begins (2026-12-15) 🔄** — user-supplied
+  `crysis1.7z` extracted to `/mnt/hdd/Games/ce2sdk-work`: the full
+  CryENGINE2 engine + Crysis/Warhead GameDll sources (19,265 files).
+  Adopted as primary evidence (ADR-13, `ANALYSIS.md`): semantics are
+  reimplemented idiomatically in Rust and verified with the existing
+  independent-oracle differentials; the working engine is corrected
+  incrementally, not rewritten wholesale. First resolutions, all
+  previously documented-only blockers: **Q-CGF-3** material word+276
+  = `sh_opacity` (`MTL_NAME_CHUNK_DESC_0800`, 408B layout verified);
+  **Q-CGF-4** chunk 0x0E = `TIMING_CHUNK_DESC_0918`
+  (`SecsPerTick` 1/4800, `TicksPerFrame` 160, RANGE_ENTITY ticks) and
+  0x18 = `MESH_PHYSICS_DATA_CHUNK_DESC_0800` header fields exposed;
+  **Q-HM-1** height scale = `fHeightmapZRatio` (words 8/9 inert in
+  the loader). `MaterialInfo`/`TimingInfo`/`PhysicsChunkInfo`
+  updated with SDK semantics; 532 tests green. Next in dependency
+  order: FlowGraph node semantics from `GameDll/FlowGraphNodes`,
+  controller/physics constants from `CryPhysics` + actor code,
+  vehicle model from `GameDll/Vehicle.cpp`.
+
+
 - **Architecture Phase 2 batch 1 (2026-12-15) 🔄** — modular
   decomposition begun on the verified baseline (`e2b8db7` +
   `4cb936e`): new `crates/cryoxide_app/src/tex.rs` (shared image

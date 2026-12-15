@@ -38,6 +38,16 @@ external title is claimed anywhere in this project without evidence.
   different descriptor layout. An exact match to the reconstruction has not
   been found, so the Unicorn differential needs the original binary build or
   a re-derivation of the reconstruction from the current DLL.
+- **SDK source adopted as primary evidence (2026-12-15, ADR-13):**
+  `crysis1.7z` extracted to `/mnt/hdd/Games/ce2sdk-work` (CryENGINE2
+  engine + Crysis/Warhead GameDll sources). Resolved from source:
+  CGF chunk enum (`CryHeaders.h`: 0x0E=Timing, 0x18=MeshPhysicsData,
+  material chunk `MTL_NAME_CHUNK_DESC_0800` with `sh_opacity` at
+  +276 = Q-CGF-3), timing chunk `TIMING_CHUNK_DESC_0918` (Q-CGF-4),
+  mesh physics header `MESH_PHYSICS_DATA_CHUNK_DESC_0800`, and the
+  heightmap scale (`fHeightmapZRatio`, Q-HM-1). The stale-address
+  Ghidra artifacts remain historical; function-level claims now
+  cite SDK file:line where available.
 - Fresh Ghidra analysis of the same extracted CryRenderD3D10.dll: 6,370 functions vs 5,596 in the stored TSV, with only 351 common addresses - the stored decompilation artifacts were made on a DIFFERENT binary revision. Function addresses in older reconstruction notes (e.g. `0x381c86c0`) are therefore stale; the adopt code is inlined inside FUN_381c8230 in the current binary. Re-generating the stored artifacts from the current DLL is required before further address-based RE. (The Rust ports remain independently oracle-tested, so their correctness does not depend on the stale addresses.)
 - Unicorn 2.1.4 installed (user site) and a PE-mapping differential harness
   written (`tools/unicorn_diff.py`: maps CryRenderD3D10.dll at its own image

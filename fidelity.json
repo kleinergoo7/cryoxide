@@ -11,8 +11,8 @@
     "non_compensatory": {
       "accepted_pct": 0.0,
       "accepted_milestone": 0,
-      "project_upper_bound_pct": 0.0,
-      "milestone_upper_bound": 0,
+      "project_upper_bound_pct": 18.2,
+      "milestone_upper_bound": 10,
       "unmeasured_dimensions": [
         "animation_fidelity",
         "asset_compatibility",
@@ -872,14 +872,13 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
-        "quirks": 0.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0,
         "asset_compatibility": 100.0
       },
-      "accepted_upper_bound_pct": 0.0,
+      "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
@@ -889,7 +888,8 @@
         "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
-        "mutation_testing"
+        "mutation_testing",
+        "quirks"
       ]
     },
     {
@@ -1400,7 +1400,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
-        "quirks": 50.0,
+        "quirks": 100.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,

@@ -71,6 +71,16 @@ RNG. Known leak to fix in Phase 5/7: `EngineConfig` presentation
 fields (window/vsync/shadows) are silently dropped by snapshot
 restore — document or version explicitly, never silently.
 
+SDK evidence (2026-12-15, ADR-13): source tree at
+`/mnt/hdd/Games/ce2sdk-work/SDK/CryENGINE2/Main/Code` (CryEngine +
+Crysis/GameDll + Warhead). Q-CGF-3/4 + Q-HM-1 resolved from it.
+Next SDK re-derivation order: (1) FlowGraphNodes sources vs our
+subset; (2) character-controller constants/integrator
+(CryPhysics pe_player + GameDll actor); (3) vehicle model
+(GameDll/Vehicle.cpp); (4) heightmap/vegetation readers
+(terrain_load.cpp) vs our octree decoders; (5) AI perception/
+navigation (CryAISystem). Keep oracle-differential method.
+
 Continuation (exact next steps):
 1. Read the two audit reports (subagent sessions from
    2026-12-15); confirm extraction order.

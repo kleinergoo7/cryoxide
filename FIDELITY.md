@@ -11,7 +11,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 ## Non-compensatory acceptance (criteria v3, authoritative)
 
 - **Accepted project fidelity: 0.0% (qualified milestone: 0%)**
-- Upper bound if every unmeasured dimension passed: 0.0% (provisional milestone 0%)
+- Upper bound if every unmeasured dimension passed: 18.2% (provisional milestone 10%)
 - Unmeasured applicable dimensions (zero credit): animation_fidelity, asset_compatibility, audio_fidelity, decompilation_analysis, gameplay_completeness, mutation_testing, physics_fidelity, quirks, structural_understanding, visual_fidelity
 - Runtime acceptance gate (launch + inspect the executable) is mandatory for every milestone and recorded per snapshot.
 
@@ -36,7 +36,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 | ai-navigation | 8 | 6 | 83.3% | 83.3% | 33.3% | 33.3% | 33.3% | .bai hide/net/verts |
 | vehicles | 5 | 4 | 75.0% | 75.0% | 50.0% | 50.0% | 50.0% | full 3D orientation |
 | environment | 5 | 4 | 100.0% | 100.0% | 75.0% | 75.0% | 75.0% | destruction propagation |
-| terrain-heightmap | 8 | 8 | 75.0% | 75.0% | 37.5% | 25.0% | 0.0% | tail semantics, footer floats |
+| terrain-heightmap | 8 | 8 | 75.0% | 75.0% | 37.5% | 25.0% | 25.0% | tail semantics, footer floats |
 | rendering-presentation | 10 | 10 | 100.0% | 100.0% | 30.0% | 30.0% | 30.0% | CGF material params |
 | animation-data | 8 | 8 | 75.0% | 75.0% | 62.5% | 25.0% | 25.0% | euler convention, morph chunks |
 | audio | 8 | 9 | 100.0% | 100.0% | 77.8% | 44.4% | 44.4% | Vorbis decode, audibility |
@@ -187,6 +187,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 - 2026-12-15: completeness 92.6%, fidelity 50.2%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%
+- 2026-12-15: completeness 92.6%, fidelity 53.2%
 - 2026-12-15: completeness 92.6%, fidelity 53.2%
 - 2026-12-15: completeness 92.6%, fidelity 53.2%
 - 2026-12-15: completeness 92.6%, fidelity 53.2%

@@ -175,3 +175,22 @@ for measured constants and documented deviations. The background
 video is the genuine `bg.sfd` frame sequence (native 29.97 fps)
 repacked by `tools/extract_menu_bg.py`, not a generated stand-in
 (the generated backdrop remains only as a missing-asset fallback).
+
+## ADR-13: CryENGINE2 SDK source adopted as primary evidence (2026-12-15)
+
+Decision: the user-provided CryENGINE2 SDK source tree
+(`crysis1.7z`, extracted outside the repo) becomes the primary
+evidence base for 1:1 reimplementation, superseding decompilation-
+only inference where the two conflict. Method unchanged in spirit:
+read the source semantics, reimplement idiomatically in Rust from
+understood behaviour (no verbatim source copying, no proprietary
+code at runtime), and verify with independent Python oracles +
+Rust differentials against the authorized assets. First results:
+Q-CGF-3 (`sh_opacity`), Q-CGF-4 (Timing chunk + MeshPhysicsData
+header) and Q-HM-1 (height scale = `fHeightmapZRatio`, words 8/9
+inert) resolved directly from `CryHeaders.h`/`terrain_load.cpp`.
+The existing verified engine is retained and corrected
+incrementally — a wholesale rewrite was rejected (ADR-11
+playability-first constraint): every subsystem is now re-derived
+against SDK semantics in dependency order (CGF/heightmap first,
+then FlowGraph nodes, controller/physics constants, vehicles, AI).

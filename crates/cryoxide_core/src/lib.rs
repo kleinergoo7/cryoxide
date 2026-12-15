@@ -64,7 +64,7 @@ pub use cgf::{
     BoneRecord,
     BoneRecordsInfo,
     CafRotationKey, CafTrack, ChrRestBone, CgfChunk, CgfError, CgfFile,
-    ChunkDInfo, ChunkDRecord, GlobalRangeInfo, MaterialInfo, MeshGroup, MeshInfo, PhysicsChunkInfo,
+    ChunkDInfo, ChunkDRecord, GlobalRangeInfo, MaterialInfo, MeshGroup, MeshInfo, PhysicsChunkInfo, TimingInfo,
     SkeletonBone, SkinList, SkinWeights, SourceInfo, VertexStream, CHUNK_BONE_NAMES,
     CHUNK_BONE_RECORDS,
     CHUNK_CAF_TRACK, CHUNK_CHR_BONE_NAMES, CHUNK_CHR_BONE_RECORDS, CHUNK_D, CHUNK_GLOBAL_RANGE,

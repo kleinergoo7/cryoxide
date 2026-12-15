@@ -213,11 +213,17 @@ pub struct MeshGroup {
     pub object_name: Option<String>,
 }
 
-/// One `0x14` material chunk: leading words (uninterpreted
-/// beyond observation) + name string at payload+8. Payloads are
-/// a fixed 408 bytes in all 1507 sampled chunks; the f32 at
-/// payload+276 (word 69) is 1.0 or 0.0 across samples (flag-like,
-/// semantics unpinned).
+/// One `0x14` material chunk (`MTL_NAME_CHUNK_DESC_0800` in the
+/// CryENGINE2 SDK, CryHeaders.h): `nFlags` (word0: 1=multi-material
+/// root, 2=sub-material, 0x10=SH ambient, 0x12=sub+ambient),
+/// `nFlags2` (word1), name in a 128-byte field at +8,
+/// `nPhysicalizeType` (physicalize_type, +136), submaterial count (word35)
+/// + chunk ids (words 36.., capacity 32), advanced-data chunk id
+/// (word68, +272) and `sh_opacity` (f32 at +276, word69: the
+/// spherical-harmonics opacity — 1.0 on ambient/sub leaves, 0.0 on
+/// roots/placeholders; measured 8,494 chunks). Payloads are a
+/// fixed 408 bytes (16B chunk header excluded here: 8+128+4+4+
+/// 128+4+4+128 = 408).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MaterialInfo {
     pub word0: u32,
@@ -227,10 +233,13 @@ pub struct MaterialInfo {
     /// `submaterial_ids` / `effective_material_names`).
     pub chunk_id: u32,
     pub name: String,
-    pub trailing_f32: f32,
-    /// Word 34 raw (0 on multi-material roots; −1 on some leaf
-    /// materials, 0 on others — semantics unpinned).
-    pub word34: u32,
+    /// Spherical-harmonics opacity (`sh_opacity`, f32 at +276).
+    pub sh_opacity: f32,
+    /// `nPhysicalizeType` (physicalize_type at +136): how the material's
+    /// geometry is physicalized (0 on roots; −1 on some leaves).
+    pub physicalize_type: u32,
+    /// Advanced-data chunk id (word68 at +272; 0 when absent).
+    pub advanced_data_chunk_id: u32,
     /// Submaterial chunk ids for multi-material roots
     /// (word0 == 1): word35 holds the count n, words 36..36+n
     /// the non-root material chunk ids in order (word0=18
@@ -249,14 +258,23 @@ pub struct MaterialInfo {
 /// at +40/+44/+48 whose semantics are unpinned (+44 ranges
 /// 1..6000 with mode 100; +48 is 0 in samples).
 #[derive(Debug, Clone, PartialEq)]
-pub struct GlobalRangeInfo {
-    pub lead_f32: f32,
-    pub word1: u32,
+pub struct TimingInfo {
+    /// Seconds per tick (`SecsPerTick`).
+    pub secs_per_tick: f32,
+    /// Ticks per frame (`TicksPerFrame`).
+    pub ticks_per_frame: i32,
+    /// Global range name (32-byte field; `"GlobalRange"` in samples).
     pub name: String,
-    pub tail_word0: u32,
-    pub tail_word1: u32,
-    pub tail_word2: u32,
+    /// Range start tick.
+    pub range_start: i32,
+    /// Range end tick.
+    pub range_end: i32,
+    /// Number of sub-range records following the header chunk.
+    pub sub_ranges: i32,
 }
+
+/// Backwards-compatible alias for the timing chunk info.
+pub type GlobalRangeInfo = TimingInfo;
 
 /// Verified header facts about one `0x18` physics chunk.
 /// Universal across all sampled payloads: word0 =
@@ -277,6 +295,18 @@ pub struct PhysicsChunkInfo {
     pub payload_len: usize,
     /// Payload word0 (equals `payload_len - 24` in samples).
     pub size_word: u32,
+    /// `MESH_PHYSICS_DATA_CHUNK_DESC_0800` fields (SDK
+    /// CryHeaders.h): physics payload size in bytes following
+    /// the 24-byte post-header struct (`nDataSize` == word0).
+    pub n_data_size: u32,
+    /// Header `nFlags` (word1; 0 in samples).
+    pub n_flags: u32,
+    /// Header `nTetrahedraDataSize` (word2; 0 in samples).
+    pub n_tetrahedra_data_size: u32,
+    /// Header `nTetrahedraChunkId` (word3; 0 in samples).
+    pub n_tetrahedra_chunk_id: u32,
+    /// Header `reserved[2]` (words4..5; 0 in samples).
+    pub reserved: [u32; 2],
     /// The minimal payload class: exactly 228 bytes.
     pub is_minimal_228: bool,
     /// Word at payload+224 for minimal payloads (always 1 in
@@ -1543,13 +1573,14 @@ impl CgfFile {
             };
             let rest = &payload[8..];
             let end = rest.iter().position(|b| *b == 0).unwrap_or(rest.len());
-            let trailing_f32 = if payload.len() >= 280 {
+            let sh_opacity = if payload.len() >= 280 {
                 f32::from_le_bytes([payload[276], payload[277], payload[278], payload[279]])
             } else {
                 0.0
             };
             let word0 = word(0);
-            let word34 = if payload.len() >= 140 { word(34) } else { 0 };
+            let physicalize_type = if payload.len() >= 140 { word(34) } else { 0 };
+            let advanced_data_chunk_id = if payload.len() >= 276 { word(68) } else { 0 };
             let submaterial_ids = if word0 == 1 && payload.len() >= 144 {
                 let count = word(35) as usize;
                 if (36 + count) * 4 > payload.len() {
@@ -1564,8 +1595,9 @@ impl CgfFile {
                 word1: word(1),
                 chunk_id: chunk.id,
                 name: String::from_utf8_lossy(&rest[..end]).into_owned(),
-                trailing_f32,
-                word34,
+                sh_opacity,
+                physicalize_type,
+                advanced_data_chunk_id,
                 submaterial_ids,
             });
         }
@@ -1659,15 +1691,10 @@ impl CgfFile {
         Ok(None)
     }
 
-    /// "GlobalRange" info from the first `0x0E` chunk.
-    /// Payload layout (52 bytes in all 797 sampled models):
-    /// f32 at +0 (constant 1/4800 in samples), u32 at +4
-    /// (160 in samples), NUL-terminated name in a 32-byte
-    /// field at +8 (the literal `"GlobalRange"` in samples),
-    /// then u32s at +40/+44/+48 (semantics unpinned; +44
-    /// ranges 1..6000 with mode 100, +48 is 0 in samples).
+    /// Timing info from the first `0x0E` chunk
+    /// (`TIMING_CHUNK_DESC_0918`); see `TimingInfo`.
     /// `None` when the file has no such chunk (e.g. brushes).
-    pub fn global_range(&self, bytes: &[u8]) -> Result<Option<GlobalRangeInfo>, CgfError> {
+    pub fn global_range(&self, bytes: &[u8]) -> Result<Option<TimingInfo>, CgfError> {
         for (idx, chunk) in self.chunks.iter().enumerate() {
             if chunk.chunk_type != CHUNK_GLOBAL_RANGE {
                 continue;
@@ -1682,13 +1709,13 @@ impl CgfFile {
             let name_field = &payload[8..40];
             let end = name_field.iter().position(|b| *b == 0).unwrap_or(name_field.len());
             let name = String::from_utf8_lossy(&name_field[..end]).into_owned();
-            return Ok(Some(GlobalRangeInfo {
-                lead_f32: f32::from_bits(word(0)),
-                word1: word(4),
+            return Ok(Some(TimingInfo {
+                secs_per_tick: f32::from_bits(word(0)),
+                ticks_per_frame: word(4) as i32,
                 name,
-                tail_word0: word(40),
-                tail_word1: word(44),
-                tail_word2: word(48),
+                range_start: word(40) as i32,
+                range_end: word(44) as i32,
+                sub_ranges: word(48) as i32,
             }));
         }
         Ok(None)
@@ -1837,9 +1864,26 @@ impl CgfFile {
                     }
                 }
             }
+            let hdr_word = |i: usize| -> u32 {
+                if payload.len() >= 4 * (i + 1) {
+                    u32::from_le_bytes([
+                        payload[4 * i],
+                        payload[4 * i + 1],
+                        payload[4 * i + 2],
+                        payload[4 * i + 3],
+                    ])
+                } else {
+                    0
+                }
+            };
             out.push(PhysicsChunkInfo {
                 payload_len: payload.len(),
                 size_word,
+                n_data_size: size_word,
+                n_flags: hdr_word(1),
+                n_tetrahedra_data_size: hdr_word(2),
+                n_tetrahedra_chunk_id: hdr_word(3),
+                reserved: [hdr_word(4), hdr_word(5)],
                 is_minimal_228: payload.len() == 228,
                 minimal_tail_word,
                 embedded_offset,
@@ -2858,7 +2902,7 @@ mod tests {
         let mut info_payload = vec![0u8; 52];
         info_payload[20..24].copy_from_slice(&6u32.to_le_bytes());
         info_payload[28..32].copy_from_slice(&4u32.to_le_bytes());
-        // Material chunk (root class word0=1): name@+8, word34 raw,
+        // Material chunk (root class word0=1): name@+8, physicalize_type raw,
         // count@140 + submaterial ids@144.., trailing f32@276.
         let mut mat_payload = vec![0u8; 408];
         mat_payload[0..4].copy_from_slice(&1u32.to_le_bytes());
@@ -2885,9 +2929,9 @@ mod tests {
         assert_eq!(cgf.material_names(&bytes).unwrap(), vec!["mat/test".to_string()]);
         let mats = cgf.materials(&bytes).unwrap();
         assert_eq!(mats[0].word0, 1);
-        assert_eq!(mats[0].word34, 77);
+        assert_eq!(mats[0].physicalize_type, 77);
         assert_eq!(mats[0].submaterial_ids, vec![7, 9]);
-        assert_eq!(mats[0].trailing_f32, 1.0);
+        assert_eq!(mats[0].sh_opacity, 1.0);
         // No 0x17 chunk -> None.
         let plain = synthetic(&[0xCCCC_0016], &[&tan_payload]);
         let plain_cgf = parse_cgf(&plain).unwrap();
@@ -2970,7 +3014,7 @@ mod tests {
         assert_eq!(mats.len(), 1);
         assert_eq!(mats[0].word0, 18);
         assert_eq!(mats[0].name, "mat/widget");
-        assert_eq!(mats[0].trailing_f32, 0.0); // short payload: no word69 field
+        assert_eq!(mats[0].sh_opacity, 0.0); // short payload: no word69 field
         // Absent chunks yield None / empty.
         let plain = synthetic(&[0xCCCC_0016], &[b"aaaaaaaaaaaaaaaaaaaaaaaa"]);
         let plain_cgf = parse_cgf(&plain).unwrap();
@@ -3143,7 +3187,7 @@ mod tests {
         let mats = cgf.materials(&data).unwrap();
         assert_eq!(mats.len(), 1);
         assert_eq!(mats[0].word0, 0);
-        assert_eq!(mats[0].trailing_f32, 1.0);
+        assert_eq!(mats[0].sh_opacity, 1.0);
         assert_eq!(cgf.object_name(&data).unwrap().as_deref(), Some("Merged"));
         // Single mesh group spanning declaration..name chunk.
         let groups = cgf.mesh_groups(&data).unwrap();
@@ -3185,10 +3229,10 @@ mod tests {
         let bytes = synthetic(&[0xCCCC_000E], &[&payload]);
         let cgf = parse_cgf(&bytes).unwrap();
         let g = cgf.global_range(&bytes).unwrap().unwrap();
-        assert_eq!(g.lead_f32.to_bits(), (1.0f32 / 4800.0).to_bits());
-        assert_eq!(g.word1, 160);
+        assert_eq!(g.secs_per_tick.to_bits(), (1.0f32 / 4800.0).to_bits());
+        assert_eq!(g.ticks_per_frame, 160);
         assert_eq!(g.name, "GlobalRange");
-        assert_eq!((g.tail_word0, g.tail_word1, g.tail_word2), (u32::MAX, 110, 0));
+        assert_eq!((g.range_start, g.range_end, g.sub_ranges), (-1, 110, 0));
         // Absent chunk -> None; short payload -> typed error.
         let bytes = synthetic(&[0xCCCC_0016], &[b"aaaaaaaaaaaaaaaaaaaaaaaa"]);
         let cgf = parse_cgf(&bytes).unwrap();
@@ -3212,10 +3256,10 @@ mod tests {
         let data = pak.extract("Objects/Library/Architecture/Fleet/Plane.cgf").unwrap();
         let cgf = parse_cgf(&data).unwrap();
         let g = cgf.global_range(&data).unwrap().unwrap();
-        assert_eq!(g.lead_f32.to_bits(), (1.0f32 / 4800.0).to_bits());
-        assert_eq!(g.word1, 160);
+        assert_eq!(g.secs_per_tick.to_bits(), (1.0f32 / 4800.0).to_bits());
+        assert_eq!(g.ticks_per_frame, 160);
         assert_eq!(g.name, "GlobalRange");
-        assert_eq!((g.tail_word0, g.tail_word1, g.tail_word2), (0, 110, 0));
+        assert_eq!((g.range_start, g.range_end, g.sub_ranges), (0, 110, 0));
         // Island brushes have no 0x0E chunk.
         let pak_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../extracted/game/Game/Levels/island/level.pak");
@@ -3251,7 +3295,7 @@ mod tests {
         let cgf = parse_cgf(&bytes).unwrap();
         let infos = cgf.physics_chunk_infos(&bytes).unwrap();
         assert_eq!(infos.len(), 2);
-        assert_eq!(infos[0], PhysicsChunkInfo { payload_len: 228, size_word: 204, is_minimal_228: true, minimal_tail_word: Some(1), embedded_offset: None, embedded_vertex_count: 0, embedded_trailer_len: None, embedded_trailer_triples: Vec::new(), quaternion: Some([0.0, 0.0, 0.0, 1.0]), minimal_words8_10: Some([1.0, 2.0, 3.0]), minimal_center: Some([4.0, 5.0, 6.0]), minimal_word18: Some(42.5), class_word23: Some(0), subheader: None, dedup_remap: Vec::new(), tri_permutation: Vec::new(), post_ab_offset: None });
+        assert_eq!(infos[0], PhysicsChunkInfo { payload_len: 228, size_word: 204, n_data_size: 204, n_flags: 0, n_tetrahedra_data_size: 0, n_tetrahedra_chunk_id: 0, reserved: [0, 0], is_minimal_228: true, minimal_tail_word: Some(1), embedded_offset: None, embedded_vertex_count: 0, embedded_trailer_len: None, embedded_trailer_triples: Vec::new(), quaternion: Some([0.0, 0.0, 0.0, 1.0]), minimal_words8_10: Some([1.0, 2.0, 3.0]), minimal_center: Some([4.0, 5.0, 6.0]), minimal_word18: Some(42.5), class_word23: Some(0), subheader: None, dedup_remap: Vec::new(), tri_permutation: Vec::new(), post_ab_offset: None });
         assert_eq!(infos[1].minimal_words8_10, None);
         // Identity quaternion: world tensor = diag(words8..10).
         assert_eq!(infos[0].inertia_tensor_world(), Some([1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0]));
@@ -3309,7 +3353,7 @@ mod tests {
         let data = pak.extract("brush/crouch_solid_{a3bbd61d-e70e-4e2a-aa39-29bf0295190d}.cgf").unwrap();
         let cgf = parse_cgf(&data).unwrap();
         let infos = cgf.physics_chunk_infos(&data).unwrap();
-        assert_eq!(infos, vec![PhysicsChunkInfo { payload_len: 228, size_word: 204, is_minimal_228: true, minimal_tail_word: Some(1), embedded_offset: None, embedded_vertex_count: 0, embedded_trailer_len: None, embedded_trailer_triples: Vec::new(), quaternion: Some([0.0, 0.0, 0.0, 1.0]), minimal_words8_10: infos[0].minimal_words8_10, minimal_center: infos[0].minimal_center, minimal_word18: infos[0].minimal_word18, class_word23: infos[0].class_word23, subheader: infos[0].subheader, dedup_remap: infos[0].dedup_remap.clone(), tri_permutation: infos[0].tri_permutation.clone(), post_ab_offset: infos[0].post_ab_offset }]);
+        assert_eq!(infos, vec![PhysicsChunkInfo { payload_len: 228, size_word: 204, n_data_size: 204, n_flags: 0, n_tetrahedra_data_size: 0, n_tetrahedra_chunk_id: 0, reserved: [0, 0], is_minimal_228: true, minimal_tail_word: Some(1), embedded_offset: None, embedded_vertex_count: 0, embedded_trailer_len: None, embedded_trailer_triples: Vec::new(), quaternion: Some([0.0, 0.0, 0.0, 1.0]), minimal_words8_10: infos[0].minimal_words8_10, minimal_center: infos[0].minimal_center, minimal_word18: infos[0].minimal_word18, class_word23: infos[0].class_word23, subheader: infos[0].subheader, dedup_remap: infos[0].dedup_remap.clone(), tri_permutation: infos[0].tri_permutation.clone(), post_ab_offset: infos[0].post_ab_offset }]);
         // Words 15..17 equal the 0x00 bounding-box center.
         let (bmin, bmax) = cgf.bounding_box(&data).unwrap().unwrap();
         let center = infos[0].minimal_center.unwrap();
