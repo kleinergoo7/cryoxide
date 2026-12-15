@@ -48,8 +48,8 @@ Evidence: `docs/legacy-assets.md` (DDS section), `KNOWN_ISSUES.md`.
 
 | ID | Quirk | Status |
 |---|---|---|
-| Q-DDS-1 | Extracted files store **pitch-or-linear-size = 0**. | Documented-only (parser ignores the field; claims header + standard chain only) |
-| Q-DDS-2 | Files carry **trailing bytes beyond header+chain** (Armada +32, core +20); file size ≠ 128 + chain length. | Documented-only (parser claims the standard chain length only) |
+| Q-DDS-1 | Extracted files store **pitch-or-linear-size = 0**. | Corrected (deliberate: the field is advisory and real files store 0 or a level-linear size, never a padded row pitch, so the decoder uses the tightly packed standard chain; real-file FNV differentials vs an independent decoder decode the extracted corpus exactly) |
+| Q-DDS-2 | Files carry **trailing bytes beyond header+chain** (Armada +32, core +20); file size ≠ 128 + chain length. | Corrected (deliberate: trailing bytes are outside the surface chain and are ignored deterministically; the same real-file differentials prove every extracted file decodes correctly from the standard chain) |
 
 ## Heightmap header (`terrain/heightmap.dat`)
 
@@ -91,7 +91,7 @@ Evidence: `docs/legacy-assets.md` (`.bai` sections),
   (Q-BAI-1..2).
 - **Corrected profile** (deviate deliberately): CGF header-mismatch
   rejection (Q-CGF-1).
-- **Documented-only**: DDS pitch/trailing bytes (Q-DDS-1..2),
+- **Documented-only**: (DDS pitch/trailing bytes Q-DDS-1..2 are now Corrected - see above),
   heightmap anomaly (Q-HM-1), material/GlobalRange constants
   (Q-CGF-3..4), unjoined old-CAF tracks (Q-CAF-1).
 

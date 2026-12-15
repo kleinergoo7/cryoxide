@@ -37,7 +37,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 | vehicles | 5 | 4 | 75.0% | 75.0% | 50.0% | 50.0% | 50.0% | full 3D orientation |
 | environment | 5 | 4 | 100.0% | 100.0% | 75.0% | 75.0% | 75.0% | destruction propagation |
 | terrain-heightmap | 8 | 8 | 75.0% | 75.0% | 37.5% | 25.0% | 0.0% | tail semantics, footer floats |
-| rendering-presentation | 10 | 10 | 100.0% | 100.0% | 30.0% | 30.0% | 0.0% | CGF material params |
+| rendering-presentation | 10 | 10 | 100.0% | 100.0% | 30.0% | 30.0% | 30.0% | CGF material params |
 | animation-data | 8 | 8 | 75.0% | 75.0% | 62.5% | 25.0% | 0.0% | euler convention, morph chunks |
 | audio | 8 | 9 | 100.0% | 100.0% | 77.8% | 44.4% | 44.4% | Vorbis decode, audibility |
 | legacy-assets | 12 | 11 | 100.0% | 100.0% | 72.7% | 18.2% | 18.2% | 0x18 other-class internals |
@@ -187,6 +187,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 - 2026-12-15: completeness 92.6%, fidelity 50.2%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%
+- 2026-12-15: completeness 92.6%, fidelity 53.2%
 - 2026-12-15: completeness 92.6%, fidelity 53.2%
 - 2026-12-15: completeness 92.6%, fidelity 53.2%
 - 2026-12-15: completeness 92.6%, fidelity 53.2%
