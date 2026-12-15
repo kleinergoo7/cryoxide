@@ -28,6 +28,16 @@ external title is claimed anywhere in this project without evidence.
   891 B) -> deeper chunk reader (not yet identified; each layer so far is a
   wrapper). Continuing requires a dedicated session with data-flow on the
   reader class or dynamic tracing.
+- Mode-descriptor cluster located in the CURRENT CryRenderD3D10.dll by
+  constant scan (0x280/0x1e0 co-occurrence) and decompiled:
+  `0x3816e070..0x3816ecb0` (seeder-like `FUN_3816ea10`: defaults
+  0x280/0x1e0/0x1c then client-rect override; adopt-like `FUN_3816eb10`:
+  memset 0x5c, flag-gated field copies). The flag-to-field mapping differs
+  from the stored reconstruction (e.g. flags offset 0x10 gates index 0xf,
+  not 0x12), again consistent with a different binary revision and a
+  different descriptor layout. An exact match to the reconstruction has not
+  been found, so the Unicorn differential needs the original binary build or
+  a re-derivation of the reconstruction from the current DLL.
 - Fresh Ghidra analysis of the same extracted CryRenderD3D10.dll: 6,370 functions vs 5,596 in the stored TSV, with only 351 common addresses - the stored decompilation artifacts were made on a DIFFERENT binary revision. Function addresses in older reconstruction notes (e.g. `0x381c86c0`) are therefore stale; the adopt code is inlined inside FUN_381c8230 in the current binary. Re-generating the stored artifacts from the current DLL is required before further address-based RE. (The Rust ports remain independently oracle-tested, so their correctness does not depend on the stale addresses.)
 - Unicorn 2.1.4 installed (user site) and a PE-mapping differential harness
   written (`tools/unicorn_diff.py`: maps CryRenderD3D10.dll at its own image
