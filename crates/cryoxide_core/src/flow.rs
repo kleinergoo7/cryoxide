@@ -216,6 +216,10 @@ pub struct FlowGraphRuntime {
     once_fired: std::collections::BTreeSet<u32>,
     /// Logic:All nodes and the input ports received so far.
     all_seen: BTreeMap<u32, std::collections::BTreeSet<String>>,
+    /// Logic:Gate closed state (initial value from Inputs Closed).
+    gate_closed: BTreeMap<u32, bool>,
+    /// Math:SetNumber stored values.
+    numbers: BTreeMap<u32, f32>,
 }
 
 /// Hard bound on events processed per `step` (loop protection).
@@ -232,6 +236,11 @@ impl FlowGraphRuntime {
 
     pub fn tokens(&self) -> &BTreeMap<String, String> {
         &self.tokens
+    }
+
+    /// Stored `Math:SetNumber` value for a node.
+    pub fn number(&self, node: u32) -> Option<f32> {
+        self.numbers.get(&node).copied()
     }
 
     pub fn token(&self, name: &str) -> Option<&str> {
@@ -484,6 +493,45 @@ impl FlowGraphRuntime {
             // (edges into A/B are signals, not values — documented
             // limitation). Emits lowercase "true"/"false" (the port
             // names on the real Math:Less -> SetGameToken edge).
+            // Gate: Open/Close set the state (initial from Inputs
+            // Closed, default open); any other input passes to "Out"
+            // while open. Ports measured on the island mission:
+            // In/Open/Close -> Out (31/31/31 -> 32 edges).
+            "Logic:Gate" => {
+                let closed = *self.gate_closed.entry(node).or_insert_with(|| {
+                    n.input("Closed").map(|v| v != "0").unwrap_or(false)
+                });
+                match in_port {
+                    "Open" => {
+                        self.gate_closed.insert(node, false);
+                    }
+                    "Close" => {
+                        self.gate_closed.insert(node, true);
+                    }
+                    _ => {
+                        if !closed {
+                            self.emit(graph, node, "Out");
+                        }
+                    }
+                }
+            }
+            // SetNumber: store the numeric value from the "in" port
+            // (edge value, seeded value, or static Inputs) and emit it
+            // on "out". Values do not propagate along edges
+            // (documented limitation), but the stored number is
+            // readable via `number()`.
+            "Math:SetNumber" => {
+                let v = self
+                    .inbox
+                    .get(&(node, "in".to_string()))
+                    .map(|s| s.as_str())
+                    .or_else(|| self.port_values.get(&(node, "in".to_string())).map(|s| s.as_str()))
+                    .or_else(|| n.input("in"))
+                    .and_then(|s| s.parse::<f32>().ok())
+                    .unwrap_or(0.0);
+                self.numbers.insert(node, v);
+                self.emit_value(graph, node, "out", Some(format!("{v}")));
+            }
             "Math:Less" | "Math:Greater" | "Math:Equal" => {
                 let read = |rt: &Self, k: &str| -> f32 {
                     rt.inbox
@@ -941,5 +989,38 @@ mod tests {
         let ev = rt.step(g);
         let ports: Vec<(u32, &str)> = ev.iter().map(|e| (e.node, e.port.as_str())).collect();
         assert_eq!(ports, vec![(3, "out"), (2, "out")]);
+    }
+
+    #[test]
+    fn gate_passes_only_when_open_and_setnumber_stores() {
+        const G: &str = r#"<FlowGraph Group="T" enabled="1">
+ <Nodes>
+  <Node Id="1" Class="Logic:Gate" pos="0,0,0"><Inputs Closed="0"/></Node>
+  <Node Id="2" Class="Math:SetNumber" pos="0,0,0"><Inputs in="2.5"/></Node>
+ </Nodes>
+ <Edges/>
+</FlowGraph>"#;
+        let graphs = parse_flow_graphs(G).unwrap();
+        let g = &graphs[0];
+        let mut rt = FlowGraphRuntime::new();
+        let ports = |ev: &[FlowEvent]| -> Vec<(u32, String)> {
+            ev.iter().map(|e| (e.node, e.port.clone())).collect()
+        };
+        // Closed="0" -> open: In passes.
+        rt.trigger(1, "In");
+        assert_eq!(ports(&rt.step(g)), vec![(1, "Out".to_string())]);
+        rt.trigger(1, "Close");
+        rt.step(g);
+        rt.trigger(1, "In");
+        assert!(rt.step(g).is_empty(), "closed gate blocks");
+        rt.trigger(1, "Open");
+        rt.step(g);
+        rt.trigger(1, "In");
+        assert_eq!(ports(&rt.step(g)), vec![(1, "Out".to_string())], "reopened gate passes");
+        // SetNumber stores the static value and emits it.
+        rt.trigger(2, "set");
+        let ev = rt.step(g);
+        assert_eq!(rt.number(2), Some(2.5));
+        assert_eq!(ports(&ev), vec![(2, "out".to_string())]);
     }
 }
