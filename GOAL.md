@@ -46,6 +46,20 @@ differential tests) passes. Non-applicable dimensions need a documented
 justification. `tools/fidelity.py` computes the authoritative accepted score and
 the upper bound; `fidelity.json` keeps historical snapshots untoched.
 
+## Architectural objectives (mandatory, 2026-12-15)
+
+CryOxide is developed as a modular, deterministic, independently
+testable engine (see `ARCHITECTURE.md` for the authoritative spec):
+authoritative simulation runs without Bevy/window/GPU/audio; Bevy
+is presentation + input collection + scheduling glue only. Every
+mini-goal additionally requires: subsystem boundaries respected,
+explicit fixed-step ordering, typed cross-boundary interfaces
+(commands/events/projections), centralized asset management, and
+`tools/architecture_check.py` green. Architecture work proceeds in
+the 10-phase sequence there, in verified batches combined with
+playable-runtime improvements — never as documentation-only passes
+and never at the expense of the playability-first priority below.
+
 ## Priority order
 
 Major behavioral/visual discrepancies and highest-impact subsystems

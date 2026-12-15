@@ -9,6 +9,41 @@ subsystem; unknown = zero credit; runtime gate required). All earlier
 percentage claims are historical records only. Current authoritative state in
 `FIDELITY.md` (accepted 0.0%, upper bound 12.5%).
 
+## Architectural restructuring (mandatory, started 2026-12-15)
+
+Baseline checkpoint `e2b8db7` (retail menu, 532 tests green).
+Authoritative spec: `ARCHITECTURE.md`; rules in `AGENTS.md`;
+objectives in `GOAL.md`; phases in `ROADMAP.md`; ADR-11/12 in
+`DECISIONS.md`. Enforcement: `python3 tools/architecture_check.py`
+(delivered, green).
+
+Progress:
+- Phase 1 (audit): in flight via parallel read-only subagents
+  (app main.rs inventory; core/sim.rs inventory). Integrate their
+  reports into the Phase 2/6 extraction order.
+- Phase 10 (enforcement): `tools/architecture_check.py` delivered
+  and passing (core zero-dep + no-bevy, dep direction, guide hash,
+  FPS1/FPSR magics). Extend as modules move (e.g. app-module
+  import rules) in the same batches that move code.
+- Phases 2–9: pending below, in order, each as verified batches
+  (debug+release build, full tests, replay/snapshot sanity,
+  launched-binary screenshot, checkpoint commit).
+
+Continuation (exact next steps):
+1. Read the two audit reports (subagent sessions from
+   2026-12-15); confirm extraction order.
+2. Phase 2 batch 1: extract the frontend/UI module from
+   `crates/cryoxide_app/src/main.rs` (screens/items/input/UI
+   update/texture generators/background video/credits) into
+   `src/frontend.rs`; keep `main.rs` as composition root. Verify:
+   build both profiles, full tests, scripted frontend walk +
+   Main/Shutdown screenshots, architecture_check green.
+3. Phase 2 batch 2: HUD + console + screenshot hooks modules.
+4. Phase 2/3/4: scene/world-build + materials modules; single
+   asset-resolution owner (no repeated pak opens in app paths).
+5. Phase 6: decompose `sim.rs` behind the `Simulation` facade.
+6. Phases 5/7/8/9 as batches allow; keep playability-first.
+
 ## Where things stand
 
 - Workspace lives in `cryoxide/` (4 crates). Everything builds and

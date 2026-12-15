@@ -147,3 +147,31 @@ logged on stderr and documented as provisional.
 Differential testing currently proves self-consistency (replay,
 trajectories). Fidelity claims require authorized reference evidence
 and fixtures per the guide; none are made yet (see `COMPATIBILITY.md`).
+
+## ADR-11: Modular restructuring mandate (2026-12-15)
+
+Adopted by direct instruction: CryOxide is restructured into the
+subsystems defined in `ARCHITECTURE.md` (Core, Runtime, World,
+Physics, Assets, Animation, AI, Scripting, Gameplay, Rendering,
+Audio, UI, Application, Tools) following the 10-phase sequence
+there, without restarting the project or discarding verified
+behaviour. Rules: one-way dependencies (core zero-dep), sim runs
+headless without Bevy/GPU/audio, presentation writes only via
+queued `InputFrame`s, explicit deterministic ordering, centralized
+asset management, automated enforcement via
+`tools/architecture_check.py`. Alternatives considered: big-bang
+crate-per-subsystem rewrite (rejected: risks verified behaviour,
+violates incremental/playability-first constraint) and
+documentation-only compliance (rejected by instruction).
+Exceptions require a new ADR with evidence; none approved.
+
+## ADR-12: Retail menus reimplemented natively from measured SWF geometry (2026-12-15)
+
+Decision: the start/frontend menus are reimplemented in Bevy UI
+from decompiled `Menus_StartMenu.swf` evidence (shape polygons,
+placement matrices, AS state machine) rather than by embedding a
+Flash runtime or tracing screenshots — see `docs/retail_menu.md`
+for measured constants and documented deviations. The background
+video is the genuine `bg.sfd` frame sequence (native 29.97 fps)
+repacked by `tools/extract_menu_bg.py`, not a generated stand-in
+(the generated backdrop remains only as a missing-asset fallback).

@@ -163,6 +163,29 @@ differential (see VERIFICATION audit recommendations).
 
 ---
 
+## Architectural restructuring (mandatory sequence, 2026-12-15)
+
+Binding phases from `ARCHITECTURE.md` (ADR-11). Each phase lands in
+verified batches (build + full tests + launched-binary inspection +
+checkpoint), interleaved with milestone work above by impact:
+
+1. Audit module/dependency/state-ownership inventory. *(in flight)*
+2. Decompose `cryoxide_app/src/main.rs` → frontend/UI, HUD,
+   console, scene/world build, materials, input/camera glue,
+   audio hooks, screenshot hooks, settings modules.
+3. Centralize asset resolution/caching (single owner; no repeated
+   pak opens/decodes; typed diagnostics preserved).
+4. Separate world construction from render-resource creation.
+5. Explicit runtime scheduling contracts (document/enforce
+   ordering; sim/render/wall-clock separation).
+6. Decompose `sim.rs` (controller/combat/AI/vehicles/scripting/
+   world) behind the `Simulation` facade.
+7. Consolidate snapshot/replay/RNG/event-ordering modules.
+8. Async loading + streaming/memory-lifecycle optimisation.
+9. Verification tooling isolation (Ghidra/Unicorn/oracles/tools).
+10. Automated enforcement: `tools/architecture_check.py` + tests,
+    green in every batch from first delivery onward.
+
 ## Immediate queue (executed in this order)
 1. Developer console (M1).
 2. Fidelity evidence classes + versioned criteria (M11) — done in

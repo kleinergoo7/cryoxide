@@ -102,6 +102,36 @@ the upper bound; `fidelity.json` keeps historical snapshots untoched.
   divergences are tracked separately without penalty.
 - Do not edit `reverse-engineering-testing-guide.md`.
 
+## Architecture (mandatory, 2026-12-15 restructuring)
+
+`ARCHITECTURE.md` is the authoritative architectural specification.
+Before modifying code, every agent/subagent must read it and follow:
+
+- Subsystem boundaries (Core/Runtime/World/Physics/Assets/
+  Animation/AI/Scripting/Gameplay/Rendering/Audio/UI/Application/
+  Tools) are mandatory; create modules first, crates only when
+  dependency direction or independent testing requires them.
+- One-way dependencies only: `cryoxide_core` (zero deps, no Bevy/
+  render/audio/UI types) ← `cryoxide_bevy` ← `cryoxide_app`;
+  tools depend on core only. No cycles, no duplicated ownership.
+- Presentation never writes authoritative sim state; it queues
+  `InputFrame`s and reads immutable projections/telemetry.
+- Explicit deterministic ordering: fixed-step scheduling, sim time
+  ≠ render time ≠ wall-clock; ordering changes are versioned
+  decisions with reviewed fixtures, never silent.
+- Assets flow through one resolution path (pak index → typed
+  decode → decoded cache → instantiated resources) with typed
+  diagnostics; no ad-hoc archive reopening or repeated decoding.
+- Refactoring follows the 10-phase sequence in `ARCHITECTURE.md`/
+  `ROADMAP.md`, in verified batches (debug+release build, full
+  tests, replay/snapshot checks, launched-binary inspection,
+  checkpoint commit). Playability-first: never trade visible
+  runtime quality for structural tidiness; never rewrite what Bevy
+  already provides without measurable justification.
+- `python3 tools/architecture_check.py` must pass; violations are
+  rejected in review. Architectural rules change only via
+  documented, evidence-backed entries in `DECISIONS.md`.
+
 ## Delegation (parallel subagents)
 
 - Use subagents for independent, well-scoped analysis, asset
