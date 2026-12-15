@@ -5,6 +5,9 @@
 # Prerequisites:
 #   SDK_CODE  - path to extracted + patched SDK/CryENGINE2/Main/Code
 #               (see apply_patches.sh; source archive: crysis1.7z)
+#   DXVK_BUILD_DIR - upstream DXVK native build tree (see DXVK_D3D9.md)
+#   VKD3D_BUILD_DIR - upstream vkd3d source/build tree (libvkd3d-shader for
+#               the real D3DXCompileShader; see DXVK_D3D9.md)
 #   g++, gcc, python3, SDL2, zlib, ncurses development files
 #
 # Optional:
@@ -68,14 +71,23 @@ g++ -O1 "$SDK_BUILD/dedicated_driver.o" "$SDK_BUILD/dedicated_main.o" "$SDK_BUIL
 ln -sf libXRenderNULL.so "$SDK_BUILD/cryrendernull.so"
 
 echo "== D3D9 renderer variant (Common-D3D9 + XRenderD3D9, DXSDK headers)"
+# vkd3d-shader provides the real HLSL->SM1-3 compiler for D3DXCompileShader.
+VKD3D_BUILD_DIR=${VKD3D_BUILD_DIR:?set VKD3D_BUILD_DIR to the upstream vkd3d tree (see DXVK_D3D9.md)}
 python3 "$HERE/scripts/build_tus.py" common9 xrender9
-[ -f "$SDK_BUILD/d3dx9_compat.o" ] || g++ "${BASEFLAGS[@]}" -DDIRECT3D9 -include d3d9_prelude.h \
-    -I"$SDK_PROBE/d3d9shim" -I"$SDK_CODE/SDKs/DXSDK/Include" "${INC[@]}" \
+# Rebuild when the shim source is newer than the object (an existence-only
+# guard silently kept a stale stubbed object after shims/ was updated).
+if [ ! -f "$SDK_BUILD/d3dx9_compat.o" ] || [ "$SDK_PROBE/d3dx9_compat.cpp" -nt "$SDK_BUILD/d3dx9_compat.o" ]; then
+  g++ "${BASEFLAGS[@]}" -DDIRECT3D9 -include d3d9_prelude.h \
+    -I"$SDK_PROBE/d3d9shim" -I"$SDK_CODE/SDKs/DXSDK/Include" -I"$VKD3D_BUILD_DIR/include" "${INC[@]}" \
     -I"$SDK_CODE/CryEngine/RenderDll/Common" -I"$SDK_CODE/CryEngine/RenderDll/XRenderD3D9" \
     -I"$SDK_CODE/CryEngine/RenderDll" -I"$SDK_CODE/CryEngine/Cry3DEngine" \
     -c "$SDK_PROBE/d3dx9_compat.cpp" -o "$SDK_BUILD/d3dx9_compat.o"
+fi
 
-# The five shader-parser TUs are rebuilt with ASAN: a latent use-after-free
+# The five shader-parser TUs are (re)built with ASAN unconditionally, on
+# purpose: build_tus.py above may have just produced plain objects for the
+# same paths, and the ASAN versions must overwrite them every run.
+# A latent use-after-free
 # in the shader-cache recompile path (mfPostLoadFX reads a freed selector
 # object; masked upstream by the pool allocator) crashes the plain build
 # at Fallback shader load. ASAN quarantine masks it until that bug is
@@ -102,7 +114,8 @@ done
 g++ -shared -fsanitize=address -Wl,--allow-multiple-definition -Wl,-Bsymbolic -Wl,--no-as-needed \
     -o "$SDK_BUILD/cryrenderd3d9.so" "$SDK_BUILD"/d3d9/*.o "$SDK_BUILD/d3dx9_compat.o" \
     -L"$SDK_BUILD" $OTHER_LIBS -L"$DXVK_BUILD_DIR/src/d3d9" -ldxvk_d3d9 \
-    -Wl,-rpath,"$DXVK_BUILD_DIR/src/d3d9" -lpthread -ldl -lz -lSDL2
+    -L"$VKD3D_BUILD_DIR/.libs" -lvkd3d-shader \
+    -Wl,-rpath,"$DXVK_BUILD_DIR/src/d3d9" -Wl,-rpath,"$VKD3D_BUILD_DIR/.libs" -lpthread -ldl -lz -lSDL2
 
 echo "== client input variant (real SDL2 LinuxInput) + client executable"
 mkdir -p "$SDK_BUILD/clientinput"
@@ -136,7 +149,7 @@ To run the client (windowed, DXVK D3D9 via gamescope):
   ln -s $SDK_BUILD/libCryGame.so <rundir>/CryGame.dll
   ln -sfn <retail>/Game <rundir>/Game ; ln -sfn <retail>/Game <rundir>/game
   ASAN_OPTIONS=detect_leaks=0:alloc_dealloc_mismatch=0:halt_on_error=0 \
-  MODULE_PATH=<rundir>/ LD_LIBRARY_PATH=$SDK_BUILD:$SDK_BUILD/clientinput:$DXVK_BUILD_DIR/src/d3d9 \
+  MODULE_PATH=<rundir>/ LD_LIBRARY_PATH=$SDK_BUILD:$SDK_BUILD/clientinput:$DXVK_BUILD_DIR/src/d3d9:$VKD3D_BUILD_DIR/.libs \
   DXVK_WSI_DRIVER=SDL2 gamescope -W 1920 -H 1080 -w 1280 -h 720 -- \
     $SDK_BUILD/CrysisClient +map Multiplayer/IA/Armada
 EOF

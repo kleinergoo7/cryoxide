@@ -40,6 +40,33 @@ alone never count as external fidelity.
   panel/button chamfers, chrome, and island-video backdrop match
   at 720p; remaining deviations listed in `docs/retail_menu.md`.
 
+## SDK client black frame (2026-12-15, reference build only)
+
+Evidence (headless gamescope, DXVK 3.2.1, RX 580; captures via
+CE2 `capture_frames` + real BMP/HDR save in the D3DX compat layer,
+gated by `DX9C_CAPTURE_SKIP/MAX`):
+
+- Backbuffer BMP at steady state (frame ~12000, HDR on): pure
+  black (1152×720, 1 unique colour). Presentation exonerated
+  (DXVK HUD ~330 fps presents).
+- HDR target capture (`capture_file_format hdr`, BMP-encoded
+  diagnostic): uniform saturated cyan (0, ≥1, ≥1) everywhere —
+  no scene structure reaches the HDR target.
+- `+r_HDRRendering 0` backbuffer: sky dome renders (cyan/yellow
+  hemisphere oval) — scene drawing partially works without the
+  tonemap pass.
+- `mfFallBack` guard logging shows fallback HW-shader objects
+  corrupted/freed (`m_Insts` array pointer = ASCII "ShaderS/"),
+  i.e. the documented `mfPostLoadFX` UAF in FX loading. The
+  guard patch (new `D3DHWShader` compat patch, verified
+  byte-identical re-apply) stops the `[null+8]` `mfSet` crash
+  and the precache recursion; it does not fix the UAF. Display
+  remains black with HDR on — **not** claimed fixed.
+- Also verified: `D3DXCompileShader` via upstream vkd3d-shader
+  2.2 produces valid SM2/3 bytecode+CTAB (probe PASS); shader
+  cache poisoning (profile-255 entries trusted by timestamp)
+  reproduced and cleared.
+
 ## Stored player facing (2026-12-15, latest)
 
 - Gameplay fix: the player remembers the last supplied aim direction

@@ -89,6 +89,18 @@ NULL renderer.
 case-insensitively (CryPak lowercases search paths; the filesystem
 does not).
 
+Operational notes (2026-12-15):
+- **Shader cache**: failed compiles are cached as profile-255
+  (non-compilable) in `Game/User/Shaders/Cache/*.cfxb` and trusted
+  thereafter. Delete that cache whenever the HLSL compiler changes
+  (e.g. stub → real vkd3d-shader), or shaders stay broken.
+- **`/tmp` quota (this sandbox)**: g++ temp files and the client
+  run dir on `/tmp` hit `EDQUOT` ("Disk quota exceeded", g++
+  aborts rc=134, truncated captures). Build/run with
+  `TMPDIR=<hdd-dir>` and put the client run dir on the HDD
+  (e.g. `/mnt/hdd/Games/ce2sdk-work/sdkclirun`, symlinks as in
+  "Run (dedicated server)" above; `MODULE_PATH=<rundir>/`).
+
 Verified state: all 15 modules link with **zero unresolved symbols**
 (cross-module references resolve through the DT_NEEDED set; `gEnv`
 and other per-DLL globals stay private via `-Bsymbolic`, matching

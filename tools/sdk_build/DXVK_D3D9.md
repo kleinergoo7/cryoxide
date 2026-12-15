@@ -25,6 +25,26 @@ ninja -C <build-dir>
 
 Result: complete build (316 targets), `src/d3d9/libdxvk_d3d9.so`
 exports `Direct3DCreate9` and the `D3DPERF_*` entry points.
+
+## vkd3d-shader build (for the real D3DXCompileShader)
+
+Upstream vkd3d (WineHQ `gitlab.winehq.org/wine/vkd3d.git`, **2.2**,
+not vkd3d-proton) provides `libvkd3d-shader` with the legacy
+`VKD3D_SHADER_TARGET_D3D_BYTECODE` target (SM1–3 token bytecode +
+CTAB emission) — verified by probe: `ps_2_0`/`vs_3_0`/`ps_3_0`
+compile with standard CTAB chunk layout. Build notes (this
+environment): `autogen.sh` needs autoconf/automake/libtool/bison/
+flex + `perl-JSON`; configure needs SPIRV-Headers on CPPFLAGS
+(`-I<spirv-headers>/include`, otherwise "spirv.h not found");
+vkd3d's `make_spirv` needs Perl's `open` pragma (stub `open.pm`
+on `PERL5LIB` on stripped perls); `configure.ac`'s conditional
+`AM_CONDITIONAL([am__fastdepOBJC], [false])` must be hoisted
+unconditional (regenerated `Makefile.in` otherwise errors).
+Configure: `--disable-tests --without-xcb --without-ncurses
+--without-opengl --without-metal`. Result:
+`<tree>/.libs/libvkd3d-shader.so.1` (+ `.a`, non-PIC — link the
+shared lib). `build_sdk_linux.sh` requires `VKD3D_BUILD_DIR`
+pointing at this tree (include/ + .libs/).
 Requires `include/vulkan/include` + `include/spirv/include` populated
 (symlinks to system Vulkan-Headers / a SPIRV-Headers clone satisfy
 meson's checks at `meson.build:43`).
@@ -73,11 +93,18 @@ Spot-compiled representative TUs with the SDK flags plus
   its `signed __int64` typedefs are ill-formed for GCC). DXUT is kept
   (not bypassed) with its Win32 surface shimmed in `WinBase.cpp`
   (SDL-backed via dlsym).
-- **D3DX compat layer** (`shims/d3dx9_compat.cpp`, ~3100 lines):
+- **D3DX compat layer** (`shims/d3dx9_compat.cpp`):
   CTAB parser proven against retail bytecode, `ID3DXBuffer`/
-  `ID3DXConstantTable`, texture/surface/filter/fill functions,
-  float16 conversions; `D3DXCompileShader` stubbed (cache-first
-  design makes it a fallback), save/disassemble stubbed.
+  `ID3DXConstantTable` (getters real; all 16 `Set*` methods
+  `E_NOTIMPL`), texture/surface/filter/fill functions for the
+  handled format set, float16 conversions. `D3DXCompileShader`
+  (in-memory) is **real** via upstream vkd3d-shader (see below);
+  the FromFile/FromResource/Assemble variants remain stubbed.
+  Surface/texture save is real for BMP/TGA; JPG/HDR/DDS and all
+  volume saves remain `E_NOTIMPL`. `D3DXDisassembleShader`
+  returns only the caller's comments (no disassembly, so CE2's
+  per-shader instruction counts stay 0). Full stub inventory:
+  see "Remaining stubs" below.
 - **Client runs**: SDL2 launcher (`client_driver.cpp` owns the single
   window, `CryGetSDLWindow()` accessor, `startupParams.hWnd`), SDL2
   `LinuxInput` port (sole poller; resize → `r_Width`/`r_Height`
@@ -102,10 +129,15 @@ Spot-compiled representative TUs with the SDK flags plus
 
 1. **Fix the `mfPostLoadFX` use-after-free** (see above) so the plain
    (non-ASAN) build runs; then drop the ASAN shader-TU special case.
-2. **Real `D3DXCompileShader`** (SM2/SM3 HLSL→bytecode) if runtime
-   compilation beyond the shipped cache is required — currently a
-   stub returning an error buffer (engine falls back gracefully).
-   `libvkd3d-shader` (SM4+ only) does not cover `ps_2_0`/`vs_3_0`.
+2. ~~Real `D3DXCompileShader`~~ **Done** (2026-12-15): in-memory
+   `D3DXCompileShader` compiles via upstream vkd3d-shader 2.2
+   (`VKD3D_SHADER_TARGET_D3D_BYTECODE`, CTAB included, `#define`s
+   prepended, row/column-major from `D3DXSHADER_PACKMATRIX_*`).
+   The earlier "libvkd3d-shader is SM4+ only" note was wrong —
+   that describes the DXBC/DXIL path (and vkd3d-proton); upstream
+   vkd3d-shader's D3D-bytecode target covers SM1–3. FromFile/
+   FromResource/AssembleShader variants remain stubbed (CE2 uses
+   the in-memory entry point).
 3. **Scaleform**: still stubbed (`EXCLUDE_SCALEFORM_SDK` branches) —
    menus/HUD render nothing; console-launched play works. Evaluate
    Ruffle or an authorized Linux GFx build separately (weeks-scale).
@@ -118,3 +150,72 @@ Spot-compiled representative TUs with the SDK flags plus
    is in `CryStringT::operator const_str`, deferred to a full
    rebuild), dedicated-server pre-level render still relies on the
    map being loaded during init (upstream sequencing, now reachable).
+6. **Black frame (open, root-caused to the item-1 UAF family,
+   2026-12-15)**: the client presents at ~330 fps but the window
+   is black. Measured chain (backbuffer/HDR captures via
+   `capture_frames`, see diagnostics below):
+   - Steady-state backbuffer (HDR on) is **pure black** — the
+     engine itself produces black; presentation is exonerated.
+   - The HDR target itself is **uniform saturated cyan**
+     (0, ≥1, ≥1) — no scene structure (only sky/fallback content
+     reaches it; material draws are skipped).
+   - With `+r_HDRRendering 0` the backbuffer shows the sky dome
+     (cyan/yellow hemisphere oval, black corners) — so scene
+     drawing partially works when the HDR tonemap pass is out.
+   - `mfFallBack` fires pervasively: fallback HW-shader objects
+     are **corrupted/freed** (their `m_Insts` array pointer
+     contains ASCII path bytes "ShaderS/"), consistent with the
+     item-1 `mfPostLoadFX` use-after-free in FX shader loading.
+     Fixed defensively (patch
+     `CryEngine_RenderDll_XRenderD3D9_D3DHWShader.cpp.patch`):
+     `mfFallBack` no longer returns Ok for an uncompiled/missing
+     fallback (was a `[null+8]` crash in `mfSet`/`mfBind`), and
+     precaches instance 0 with a reentry guard (a naive precache
+     recursed `mfActivate→mfIsValid→mfFallBack` to stack
+     overflow). This stops crashes; it does not fix the UAF.
+   - **Shader-cache poisoning (fixed procedurally)**: failed
+     compiles are cached in `Game/User/Shaders/Cache/*.cfxb`
+     as profile-255 (non-compilable) items and trusted by
+     timestamp thereafter — the stub-compiler era poisoned the
+     cache, which kept shaders non-compilable after the real
+     compiler landed. **Delete `Game/User/Shaders/Cache/*.cfxb`
+     + `*.cfib` whenever the compiler changes.** (Done; cache
+     regenerates from `.cfx` sources.)
+   Remaining root fix: the `mfPostLoadFX` lifetime bug itself
+   (item 1) — fallback/postprocess HW shaders must survive FX
+   loading for the HDR tonemap and materials to draw.
+
+## Remaining stubs (compat layer, audited 2026-12-15)
+
+- `ID3DXConstantTable` all 16 `Set*` methods → `E_NOTIMPL`.
+- `D3DXCompileShaderFromFile{,W}`, `…FromResource{,W}`,
+  `D3DXAssembleShader` → error stub (in-memory compile is real).
+- `D3DXDisassembleShader` → comments only, no disassembly.
+- `D3DXGetShaderOutputSemantics` / `D3DXGetShaderSamplers`
+  → `S_OK`, count 0.
+- `D3DXCreateTextureShader`, `D3DXFill{Texture,CubeTexture,
+  VolumeTexture}TX`, `D3DXSaveVolumeToFile*` → `E_NOTIMPL`.
+- Save surface/texture: BMP/TGA real; JPG/HDR/DDS → `E_NOTIMPL`.
+- Unhandled pixel formats in load/filter/fill helpers
+  (`dx9c_BPP<=0`, unpack/pack defaults, DXT in volume paths)
+  → `E_NOTIMPL`.
+- `D3DXCheckVersion` ≡ TRUE, `D3DXGetDriverLevel` ≡ 900.
+- Subsystem level: Flash/Scaleform stubbed (no menus/HUD);
+  no Linux FMOD backend (silent audio); malloc allocator
+  replaces the pool allocator; `RequestLoadMod` stubbed;
+  engine `ScreenShot()` is WIN32-only (use frame capture).
+
+## Frame-capture diagnostics
+
+`+capture_frames 1 +capture_file_format bmp` captures the
+backbuffer every frame via `CaptureFrameBufferToFile` →
+`D3DXSaveSurfaceToFile` (real BMP now). Files land next to the
+capture folder with a literal backslash in the name
+(`CaptureOutput\FrameNNNNNN.bmp` in the run dir — upstream
+path construction). To capture only steady-state frames
+without flooding the disk, gate the save calls by env:
+`DX9C_CAPTURE_SKIP=n` (skip first n save calls, pretending
+success) and `DX9C_CAPTURE_MAX=m` (save at most m), with a
+`[dx9c] capture seen=…` progress line on stderr every 250
+calls when skipping. Note `GetRenderTargetData` still runs
+every frame, so captured runs present slower than uncaptured.

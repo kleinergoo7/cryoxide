@@ -267,13 +267,25 @@ Older phase notes (retained as history):
   loads retail `Multiplayer/IA/Armada`, and runs steadily.
 - Open issues recorded there: ASAN-masked `mfPostLoadFX` UAF in the
   shader-cache recompile path (plain build crashes at Fallback),
-  stubbed `D3DXCompileShader`, stubbed Flash (menus black),
+  stubbed Flash (menus black),
   localization pak bind-root mismatch, empty-`CryString` NULL
   conversion (local guards in place; global fix needs a full
   rebuild), retail 1.1.1.6156 data vs newer SDK snapshot skew
   (shader cache 4.4 vs 4.6).
+- Update (2026-12-15 later): `D3DXCompileShader` is now **real**
+  (upstream vkd3d-shader 2.2, SM1–3 bytecode + CTAB; build recipe
+  in DXVK_D3D9.md, `VKD3D_BUILD_DIR` required). The black window
+  is root-caused by capture evidence (steady backbuffer pure
+  black; HDR target uniform cyan; `+r_HDRRendering 0` shows the
+  sky dome) to the `mfPostLoadFX` UAF family corrupting fallback
+  HW shaders — `mfFallBack`/`mfBind` now guard against the null/
+  uncompiled fallback (patch in `tools/sdk_build/patches/`, no
+  more `[null+8]` crash; naive precache recursed to stack
+  overflow, recursion-guarded). Also fixed: shader-cache
+  poisoning (delete `Game/User/Shaders/Cache/*.cfxb` when the
+  compiler changes), repo/build shim sync, and the `/tmp` quota
+  (run dir + `TMPDIR` on HDD: `/mnt/hdd/Games/ce2sdk-work/sdkclirun`).
 - Next reference-build steps if pursued: fix the `mfPostLoadFX`
-  lifetime bug in engine code (then drop ASAN), real SM2/3 HLSL
-  compiler evaluation, Scaleform decision (Ruffle spike vs accept
-  console-launched client), OpenAL adapter. None of these block
-  CryOxide Rust work.
+  lifetime bug in engine code (then drop ASAN), Scaleform
+  decision (Ruffle spike vs accept console-launched client),
+  OpenAL adapter. None of these block CryOxide Rust work.

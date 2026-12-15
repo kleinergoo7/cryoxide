@@ -1,0 +1,65 @@
+--- a/CryEngine/RenderDll/XRenderD3D9/D3DHWShader.cpp
++++ b/CryEngine/RenderDll/XRenderD3D9/D3DHWShader.cpp
+@@ -6878,14 +6878,51 @@
+     if (pHWSH->m_Insts.Num())
+     {
+       pInst = &pHWSH->m_Insts[0];
++      if (!pInst->m_Handle.m_pShader)
++      {
++        // compat: fallback instances are created at FX load but not
++        // compiled (the mfPrecache above only runs when there are none,
++        // and retail-cache acceptance used to compile them at load).
++        // Compile one now; returning Ok with a null shader made mfBind()
++        // dereference [null+8] (crash in mfSet). Clear the non-compilable
++        // status first and guard reentry: mfActivate()->mfIsValid() would
++        // otherwise recurse into mfFallBack indefinitely (stack overflow).
++        static bool s_bInFallbackPrecache = false;
++        if (!s_bInFallbackPrecache)
++        {
++          s_bInFallbackPrecache = true;
++          pInst->m_Handle.m_bStatus = 0;
++          pHWSH->mfPrecache();
++          s_bInFallbackPrecache = false;
++          if (pHWSH->m_pCurInst && pHWSH->m_pCurInst->m_Handle.m_pShader)
++            pInst = pHWSH->m_pCurInst;
++        }
++      }
+       m_pCurInst = pInst;
+       pInst->m_bFallback = true;
++      if (!pInst->m_Handle.m_pShader)
++      {
++        static int s_nFallbackWarn = 0;
++        if (++s_nFallbackWarn <= 10)
++        {
++          int nStatus = (int)pInst->m_Handle.m_bStatus;
++          iLog->LogWarning("[compat] mfFallBack: fallback instance still uncompiled (hw %p inst %p status %d)", (void*)pHWSH, (void*)pInst, nStatus);
++        }
++        return ED3DShError_CompilingError;
++      }
+     }
+     else
+       return ED3DShError_CompilingError;
+   }
+   //if (nStatus == 0)
+   //  return ED3DShError_Compiling;
++  if (!pSH)
++  {
++    // compat: no Fallback shader loaded; Ok with an uncompiled instance
++    // crashed mfBind(). Report a compiling error instead.
++    iLog->LogWarning("[compat] mfFallBack: CShaderMan::m_ShaderFallback is null");
++    return ED3DShError_CompilingError;
++  }
+   return ED3DShError_Ok;
+ #endif
+ }
+--- a/CryEngine/RenderDll/XRenderD3D9/D3DHWShader.h
++++ b/CryEngine/RenderDll/XRenderD3D9/D3DHWShader.h
+@@ -523,7 +523,7 @@
+   void mfBind()
+   {
+     HRESULT hr = S_OK;
+-    if (mfIsValid(m_pCurInst, true) == ED3DShError_Ok)
++    if (mfIsValid(m_pCurInst, true) == ED3DShError_Ok && m_pCurInst && m_pCurInst->m_Handle.m_pShader) // compat: never dereference a null shader
+     {
+ #if defined(DIRECT3D9) || defined(OPENGL)
+       if (m_eSHClass == eHWSC_Pixel)

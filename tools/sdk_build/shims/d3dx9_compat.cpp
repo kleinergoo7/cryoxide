@@ -11,8 +11,12 @@
 // d3dx9core.h / d3dx9math.h / d3dx9mesh.h.
 
 #include <string.h>
+#include <stdio.h>
+#include <vector>
 #include <stdlib.h>
 #include <math.h>
+#include "vkd3d_shader.h" // upstream vkd3d HLSL->SM1-3 bytecode compiler
+#include <string>
 
 #ifndef E_NOINTERFACE
 #define E_NOINTERFACE ((HRESULT)0x80004002L)
@@ -988,8 +992,85 @@ extern "C" HRESULT WINAPI D3DXCompileShader(LPCSTR pSrcData, UINT SrcDataLen, CO
     LPD3DXINCLUDE pInclude, LPCSTR pFunctionName, LPCSTR pProfile, DWORD Flags,
     LPD3DXBUFFER *ppShader, LPD3DXBUFFER *ppErrorMsgs, LPD3DXCONSTANTTABLE *ppConstantTable)
 {
-    (void)pSrcData; (void)SrcDataLen; (void)pDefines; (void)pInclude; (void)Flags;
-    return dx9c_CompileStub(pFunctionName, pProfile, ppShader, ppErrorMsgs, ppConstantTable);
+    // Real HLSL -> SM1/2/3 token bytecode via upstream vkd3d-shader
+    // (VKD3D_SHADER_TARGET_D3D_BYTECODE, incl. CTAB emission). This is
+    // the runtime compiler the CE2 shader system compiles its generated
+    // HLSL (Fallback@Sync_*, FixedPipelineEmu, material shaders) with;
+    // without it nothing renders (black frame, clear only).
+    (void)pInclude; // CE2 passes NULL; generated sources are self-contained
+    if (ppShader) *ppShader = NULL;
+    if (ppConstantTable) *ppConstantTable = NULL;
+    if (ppErrorMsgs) *ppErrorMsgs = NULL;
+    if (!pSrcData || !pProfile || !ppShader)
+        return D3DXERR_INVALIDDATA;
+
+    // Prepend #defines (CE2 passes NULL today; supported for completeness).
+    std::string source;
+    if (pDefines)
+    {
+        for (const D3DXMACRO *m = pDefines; m->Name; ++m)
+        {
+            source += "#define ";
+            source += m->Name;
+            if (m->Definition && m->Definition[0])
+            {
+                source += " ";
+                source += m->Definition;
+            }
+            source += "\n";
+        }
+    }
+    source.append(pSrcData, SrcDataLen);
+
+    struct vkd3d_shader_hlsl_source_info hlslInfo;
+    memset(&hlslInfo, 0, sizeof(hlslInfo));
+    hlslInfo.type = VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO;
+    hlslInfo.entry_point = pFunctionName ? pFunctionName : "main";
+    hlslInfo.profile = pProfile;
+
+    struct vkd3d_shader_compile_option options[1];
+    options[0].name = VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ORDER;
+    options[0].value = (Flags & D3DXSHADER_PACKMATRIX_ROWMAJOR)
+        ? VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ROW_MAJOR
+        : VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_COLUMN_MAJOR;
+
+    struct vkd3d_shader_compile_info info;
+    memset(&info, 0, sizeof(info));
+    info.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
+    info.next = &hlslInfo;
+    info.source.code = source.data();
+    info.source.size = source.size();
+    info.source_type = VKD3D_SHADER_SOURCE_HLSL;
+    info.target_type = VKD3D_SHADER_TARGET_D3D_BYTECODE;
+    info.options = options;
+    info.option_count = 1;
+    info.log_level = VKD3D_SHADER_LOG_WARNING;
+    info.source_name = pFunctionName;
+
+    struct vkd3d_shader_code out;
+    char *messages = NULL;
+    int hr = vkd3d_shader_compile(&info, &out, &messages);
+    if (hr == 0 && out.code && out.size > 0)
+    {
+        HRESULT hres = dx9c_MakeBuffer(out.code, (DWORD)out.size, ppShader);
+        if (SUCCEEDED(hres) && ppConstantTable)
+            D3DXGetShaderConstantTable((const DWORD *)out.code, ppConstantTable);
+        if (ppErrorMsgs && messages && messages[0])
+            dx9c_MakeTextBuffer(messages, ppErrorMsgs);
+        vkd3d_shader_free_shader_code(&out);
+        if (messages) vkd3d_shader_free_messages(messages);
+        return SUCCEEDED(hres) ? S_OK : hres;
+    }
+    if (ppErrorMsgs)
+    {
+        if (messages && messages[0])
+            dx9c_MakeTextBuffer(messages, ppErrorMsgs);
+        else
+            dx9c_MakeTextBuffer("D3DXCompileShader: HLSL compilation failed\n", ppErrorMsgs);
+    }
+    if (out.code) vkd3d_shader_free_shader_code(&out);
+    if (messages) vkd3d_shader_free_messages(messages);
+    return D3DXERR_INVALIDDATA;
 }
 
 extern "C" HRESULT WINAPI D3DXCompileShaderFromFileA(LPCSTR pSrcFile, CONST D3DXMACRO *pDefines,
@@ -3007,49 +3088,242 @@ extern "C" HRESULT WINAPI D3DXLoadVolumeFromVolume(LPDIRECT3DVOLUME9 pDestVolume
 // Save-to-file stubs (debug/screenshot paths only; callers ignore failure)
 // ============================================================================
 
+
+// ============================================================================
+// Save-to-file (BMP/TGA): real implementation via locked surface pixels.
+// CaptureFrameBufferToFile (capture_frames cvar) and the Win32 screenshot
+// path funnel through here; backbuffer pixels are ground truth for what
+// the engine drew, independent of window presentation.
+// ============================================================================
+
+static bool dx9c_SurfaceToBGRA(IDirect3DSurface9 *pSurf, CONST RECT *pSrcRect,
+                               std::vector<unsigned char> *outBGRA, int *outW, int *outH)
+{
+    if (!pSurf || !outBGRA) return false;
+    D3DSURFACE_DESC desc;
+    if (FAILED(pSurf->GetDesc(&desc))) return false;
+    RECT rc = pSrcRect ? *pSrcRect : RECT();
+    if (!pSrcRect) { rc.left = rc.top = 0; rc.right = (LONG)desc.Width; rc.bottom = (LONG)desc.Height; }
+    if (rc.left < 0 || rc.top < 0 || rc.right > (LONG)desc.Width || rc.bottom > (LONG)desc.Height || rc.right <= rc.left || rc.bottom <= rc.top)
+        return false;
+    const int w = rc.right - rc.left, h = rc.bottom - rc.top;
+    D3DLOCKED_RECT lr;
+    memset(&lr, 0, sizeof(lr));
+    if (FAILED(pSurf->LockRect(&lr, &rc, D3DLOCK_READONLY))) return false;
+    outBGRA->assign((size_t)w * h * 4, 0);
+    const unsigned char *src0 = (const unsigned char *)lr.pBits;
+    unsigned char *dst = outBGRA->data();
+    bool ok = true;
+    for (int y = 0; y < h && ok; ++y)
+    {
+        const unsigned char *s = src0 + (size_t)y * lr.Pitch;
+        unsigned char *d = dst + (size_t)y * w * 4;
+        if (desc.Format == D3DFMT_A8R8G8B8 || desc.Format == D3DFMT_X8R8G8B8)
+        {
+            memcpy(d, s, (size_t)w * 4); // LE dword AARRGGBB == bytes B,G,R,A
+        }
+        else if (desc.Format == D3DFMT_A8B8G8R8 || desc.Format == D3DFMT_X8B8G8R8)
+        {
+            for (int x = 0; x < w; ++x) { d[x*4+0]=s[x*4+2]; d[x*4+1]=s[x*4+1]; d[x*4+2]=s[x*4+0]; d[x*4+3]=s[x*4+3]; }
+        }
+        else if (desc.Format == D3DFMT_R8G8B8)
+        {
+            for (int x = 0; x < w; ++x) { d[x*4+0]=s[x*3+2]; d[x*4+1]=s[x*3+1]; d[x*4+2]=s[x*3+0]; d[x*4+3]=255; }
+        }
+        else if (desc.Format == D3DFMT_A16B16G16R16F)
+        {
+            // Memory order R,G,B,A halfs (LE). Clamp-to-byte for diagnostics
+            // (HDR values >1 saturate; structure/tonemap presence is the signal).
+            for (int x = 0; x < w; ++x)
+            {
+                const unsigned short *hp = (const unsigned short *)(s + x*8);
+                float fr = dx9c_HalfToFloat(hp[0]), fg = dx9c_HalfToFloat(hp[1]), fb = dx9c_HalfToFloat(hp[2]);
+                d[x*4+0] = dx9c_ToUNorm(fb, 255);
+                d[x*4+1] = dx9c_ToUNorm(fg, 255);
+                d[x*4+2] = dx9c_ToUNorm(fr, 255);
+                d[x*4+3] = 255;
+            }
+        }
+        else if (desc.Format == D3DFMT_A32B32G32R32F)
+        {
+            for (int x = 0; x < w; ++x)
+            {
+                const float *fp = (const float *)(s + x*16); // R,G,B,A
+                d[x*4+0] = dx9c_ToUNorm(fp[2], 255);
+                d[x*4+1] = dx9c_ToUNorm(fp[1], 255);
+                d[x*4+2] = dx9c_ToUNorm(fp[0], 255);
+                d[x*4+3] = 255;
+            }
+        }
+        else if (desc.Format == D3DFMT_R5G6B5 || desc.Format == D3DFMT_X1R5G5B5 || desc.Format == D3DFMT_A1R5G5B5)
+        {
+            for (int x = 0; x < w; ++x)
+            {
+                unsigned short v; memcpy(&v, s + x*2, 2);
+                d[x*4+0] = (unsigned char)(((v >> 0) & 31) * 255 / 31);
+                d[x*4+1] = (unsigned char)(((v >> 5) & 63) * 255 / 63);
+                d[x*4+2] = (unsigned char)(((v >> 11) & 31) * 255 / 31);
+                d[x*4+3] = 255;
+            }
+        }
+        else ok = false;
+    }
+    pSurf->UnlockRect();
+    if (!ok) { outBGRA->clear(); return false; }
+    *outW = w; *outH = h;
+    return true;
+}
+
+static bool dx9c_SerializeSurface(IDirect3DSurface9 *pSurf, D3DXIMAGE_FILEFORMAT fmt,
+                                  CONST RECT *pSrcRect, std::vector<unsigned char> *out)
+{
+    std::vector<unsigned char> bgra; int w = 0, h = 0;
+    if (!dx9c_SurfaceToBGRA(pSurf, pSrcRect, &bgra, &w, &h)) return false;
+    if (fmt == D3DXIFF_BMP || fmt == D3DXIFF_HDR) // HDR: BMP bytes (diagnostic capture; .hdr container not written)
+    {
+        const unsigned imgSize = (unsigned)(bgra.size());
+        unsigned char fh[54]; memset(fh, 0, sizeof(fh));
+        fh[0] = 'B'; fh[1] = 'M';
+        dx9c_Wr32(fh + 2, 54 + imgSize);
+        dx9c_Wr32(fh + 10, 54);
+        dx9c_Wr32(fh + 14, 40);
+        dx9c_Wr32(fh + 18, (unsigned)w);
+        dx9c_Wr32(fh + 22, (unsigned)h); // positive: bottom-up
+        dx9c_Wr16(fh + 26, 1);
+        dx9c_Wr16(fh + 28, 32);
+        dx9c_Wr32(fh + 34, imgSize);
+        dx9c_Wr32(fh + 38, 2835); dx9c_Wr32(fh + 42, 2835);
+        out->assign(fh, fh + 54);
+        for (int y = h - 1; y >= 0; --y)
+            out->insert(out->end(), bgra.begin() + (size_t)y * w * 4, bgra.begin() + (size_t)(y + 1) * w * 4);
+        return true;
+    }
+    if (fmt == D3DXIFF_TGA)
+    {
+        unsigned char th[18]; memset(th, 0, sizeof(th));
+        th[2] = 2; // uncompressed true-color
+        dx9c_Wr16(th + 12, (unsigned short)w);
+        dx9c_Wr16(th + 14, (unsigned short)h);
+        th[16] = 32;
+        out->assign(th, th + 18);
+        for (int y = h - 1; y >= 0; --y)
+            out->insert(out->end(), bgra.begin() + (size_t)y * w * 4, bgra.begin() + (size_t)(y + 1) * w * 4);
+        return true;
+    }
+    return false;
+}
+
+// Diagnostic gate for frame capture: capture_frames saves every frame, so
+// DX9C_CAPTURE_SKIP=n DX9C_CAPTURE_MAX=m saves only frames [n, n+m) of the
+// save calls (pretending success for skipped ones so capture continues).
+// Defaults (unset) preserve stock behaviour: save everything.
+static bool dx9c_CaptureGate()
+{
+    struct Gate { long skip, max, seen, saved;
+        Gate() : skip(0), max(0), seen(0), saved(0) {
+            const char *s = getenv("DX9C_CAPTURE_SKIP"); if (s) skip = atol(s);
+            const char *m = getenv("DX9C_CAPTURE_MAX"); if (m) max = atol(m);
+            if (skip < 0) skip = 0; if (max < 0) max = 0;
+        } };
+    static Gate gate;
+    long cur = gate.seen++;
+    if (gate.skip > 0 && (cur % 250) == 0)
+        fprintf(stderr, "[dx9c] capture seen=%ld skip=%ld saved=%ld\n", cur, gate.skip, gate.saved);
+    if (cur < gate.skip) return false;
+    if (gate.max > 0 && gate.saved >= gate.max) return false;
+    ++gate.saved;
+    return true;
+}
+
+static HRESULT dx9c_SaveSurfaceToFileCore(LPCSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
+                                          IDirect3DSurface9 *pSrcSurface, CONST RECT *pSrcRect)
+{
+    if (!pDestFile || !pSrcSurface) return E_INVALIDARG;
+    if (!dx9c_CaptureGate()) return S_OK;
+    std::vector<unsigned char> buf;
+    if (!dx9c_SerializeSurface(pSrcSurface, DestFormat, pSrcRect, &buf)) return E_NOTIMPL;
+    FILE *f = fopen(pDestFile, "wb");
+    if (!f) return E_FAIL;
+    size_t wr = buf.empty() ? 0 : fwrite(buf.data(), 1, buf.size(), f);
+    fclose(f);
+    return wr == buf.size() ? S_OK : E_FAIL;
+}
+
 extern "C" HRESULT WINAPI D3DXSaveSurfaceToFileA(LPCSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DSURFACE9 pSrcSurface, CONST PALETTEENTRY *pSrcPalette, CONST RECT *pSrcRect)
 {
-    (void)pDestFile; (void)DestFormat; (void)pSrcSurface; (void)pSrcPalette; (void)pSrcRect;
-    return E_NOTIMPL;
+    (void)pSrcPalette;
+    return dx9c_SaveSurfaceToFileCore(pDestFile, DestFormat, pSrcSurface, pSrcRect);
 }
 
 extern "C" HRESULT WINAPI D3DXSaveSurfaceToFileW(LPCWSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DSURFACE9 pSrcSurface, CONST PALETTEENTRY *pSrcPalette, CONST RECT *pSrcRect)
 {
-    (void)pDestFile; (void)DestFormat; (void)pSrcSurface; (void)pSrcPalette; (void)pSrcRect;
-    return E_NOTIMPL;
+    (void)pSrcPalette;
+    if (!pDestFile) return E_INVALIDARG;
+    std::string narrow;
+    for (const wchar_t *w = pDestFile; *w; ++w) narrow += (char)(*w < 128 ? *w : '?');
+    return dx9c_SaveSurfaceToFileCore(narrow.c_str(), DestFormat, pSrcSurface, pSrcRect);
 }
 
 extern "C" HRESULT WINAPI D3DXSaveSurfaceToFileInMemory(LPD3DXBUFFER *ppDestBuf, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DSURFACE9 pSrcSurface, CONST PALETTEENTRY *pSrcPalette, CONST RECT *pSrcRect)
 {
-    (void)DestFormat; (void)pSrcSurface; (void)pSrcPalette; (void)pSrcRect;
-    if (ppDestBuf) *ppDestBuf = NULL;
-    return E_NOTIMPL;
+    (void)pSrcPalette;
+    if (!ppDestBuf || !pSrcSurface) return E_INVALIDARG;
+    *ppDestBuf = NULL;
+    std::vector<unsigned char> buf;
+    if (!dx9c_SerializeSurface(pSrcSurface, DestFormat, pSrcRect, &buf)) return E_NOTIMPL;
+    return dx9c_MakeBuffer(buf.data(), (DWORD)buf.size(), ppDestBuf);
+}
+
+static HRESULT dx9c_SaveTextureToFileCore(LPCSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
+                                          LPDIRECT3DBASETEXTURE9 pSrcTexture)
+{
+    if (!pSrcTexture) return E_INVALIDARG;
+    LPDIRECT3DSURFACE9 pSurf = NULL;
+    if (FAILED(((LPDIRECT3DTEXTURE9)pSrcTexture)->GetSurfaceLevel(0, &pSurf)) || !pSurf) return E_FAIL;
+    HRESULT hr = dx9c_SaveSurfaceToFileCore(pDestFile, DestFormat, pSurf, NULL);
+    pSurf->Release();
+    return hr;
 }
 
 extern "C" HRESULT WINAPI D3DXSaveTextureToFileA(LPCSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DBASETEXTURE9 pSrcTexture, CONST PALETTEENTRY *pSrcPalette)
 {
-    (void)pDestFile; (void)DestFormat; (void)pSrcTexture; (void)pSrcPalette;
-    return E_NOTIMPL;
+    (void)pSrcPalette;
+    return dx9c_SaveTextureToFileCore(pDestFile, DestFormat, pSrcTexture);
 }
 
 extern "C" HRESULT WINAPI D3DXSaveTextureToFileW(LPCWSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DBASETEXTURE9 pSrcTexture, CONST PALETTEENTRY *pSrcPalette)
 {
-    (void)pDestFile; (void)DestFormat; (void)pSrcTexture; (void)pSrcPalette;
-    return E_NOTIMPL;
+    (void)pSrcPalette;
+    if (!pDestFile) return E_INVALIDARG;
+    std::string narrow;
+    for (const wchar_t *w = pDestFile; *w; ++w) narrow += (char)(*w < 128 ? *w : '?');
+    return dx9c_SaveTextureToFileCore(narrow.c_str(), DestFormat, pSrcTexture);
 }
 
 extern "C" HRESULT WINAPI D3DXSaveTextureToFileInMemory(LPD3DXBUFFER *ppDestBuf, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DBASETEXTURE9 pSrcTexture, CONST PALETTEENTRY *pSrcPalette)
 {
-    (void)DestFormat; (void)pSrcTexture; (void)pSrcPalette;
-    if (ppDestBuf) *ppDestBuf = NULL;
-    return E_NOTIMPL;
+    (void)pSrcPalette;
+    if (!ppDestBuf || !pSrcTexture) return E_INVALIDARG;
+    *ppDestBuf = NULL;
+    LPDIRECT3DSURFACE9 pSurf = NULL;
+    if (FAILED(((LPDIRECT3DTEXTURE9)pSrcTexture)->GetSurfaceLevel(0, &pSurf)) || !pSurf) return E_FAIL;
+    std::vector<unsigned char> buf;
+    bool ok = dx9c_SerializeSurface(pSurf, DestFormat, NULL, &buf);
+    pSurf->Release();
+    if (!ok) return E_NOTIMPL;
+    return dx9c_MakeBuffer(buf.data(), (DWORD)buf.size(), ppDestBuf);
 }
+
+
+
+
+
 
 extern "C" HRESULT WINAPI D3DXSaveVolumeToFileA(LPCSTR pDestFile, D3DXIMAGE_FILEFORMAT DestFormat,
     LPDIRECT3DVOLUME9 pSrcVolume, CONST PALETTEENTRY *pSrcPalette, CONST D3DBOX *pSrcBox)
