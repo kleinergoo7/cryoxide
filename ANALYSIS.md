@@ -28,6 +28,10 @@ external title is claimed anywhere in this project without evidence.
   891 B) -> deeper chunk reader (not yet identified; each layer so far is a
   wrapper). Continuing requires a dedicated session with data-flow on the
   reader class or dynamic tracing.
+- Disassembly scan for the material payload word at +276 (`0x114`): every
+  `movss/mov 0x114(...)` hit is stack-relative (a local), none is a struct-field
+  read of the CGF material payload, so the field cannot be pinned by
+  displacement search either.
 - Earlier probes: `Q-HM-1` word is not the terrain max height (decoded maxima
   1021.4 m island / 11.2 m fleet), and the material +276 word correlates with
   the word0 class but remains unpinned.
