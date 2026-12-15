@@ -5427,7 +5427,21 @@ for ((type_idx, _, _), (mesh_data, mat_idx)) in world.veg_type_geoms.iter().zip(
                     ..Default::default()
                 })
             }
-            _ => prop_mat.clone(),
+            Some(def) => {
+                // Known material without a decoded diffuse: keep its .mtl
+                // tint instead of flat white.
+                let p = &def.params;
+                materials.add(StandardMaterial {
+                    base_color: p.base_color(),
+                    cull_mode: None,
+                    alpha_mode: AlphaMode::Blend,
+                    emissive: p.emissive_color(),
+                    perceptual_roughness: p.roughness(),
+                    metallic: p.metallic(),
+                    ..Default::default()
+                })
+            }
+            None => prop_mat.clone(),
         };
         let spawned = commands.spawn((
             SceneMesh,
@@ -5458,7 +5472,20 @@ for ((type_idx, _, _), (mesh_data, mat_idx)) in world.veg_type_geoms.iter().zip(
                     ..Default::default()
                 })
             }
-            _ => prop_mat.clone(),
+            Some(def) => {
+                // Known material without a decoded diffuse: keep its .mtl
+                // tint instead of flat white.
+                let p = &def.params;
+                materials.add(StandardMaterial {
+                    base_color: p.base_color(),
+                    cull_mode: None,
+                    emissive: p.emissive_color(),
+                    perceptual_roughness: p.roughness(),
+                    metallic: p.metallic(),
+                    ..Default::default()
+                })
+            }
+            None => prop_mat.clone(),
         };
         let spawned = commands.spawn((
             SceneMesh,
