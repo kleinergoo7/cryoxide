@@ -97,6 +97,7 @@ enum MenuItem {
     SetSens,
     SetVolume,
     SetShadows,
+    SetVsync,
 }
 
 /// Every row that gets a spawned button entity (visibility is
@@ -125,6 +126,7 @@ const ALL_MENU_ITEMS: &[MenuItem] = &[
     MenuItem::SetSens,
     MenuItem::SetVolume,
     MenuItem::SetShadows,
+    MenuItem::SetVsync,
 ];
 
 /// Ordered rows shown on a screen. `Continue` appears only when a
@@ -158,6 +160,7 @@ fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<MenuItem> {
             MenuItem::SetSens,
             MenuItem::SetVolume,
             MenuItem::SetShadows,
+            MenuItem::SetVsync,
             MenuItem::Back,
         ],
         FrontendScreen::Credits => vec![MenuItem::Back],
@@ -679,12 +682,14 @@ struct Settings {
     /// Directional-light shadow pass (runtime toggle; the
     /// `CRYOXIDE_SHADOWS=0` env still forces it off at startup).
     shadows: bool,
+    /// Presentation vsync (runtime toggle; `CRYOXIDE_VSYNC` env wins).
+    vsync: bool,
     binds: Keybinds,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { fov_deg: 75.0, sensitivity: 0.0025, volume: 1.0, shadows: true, binds: Keybinds::default() }
+        Self { fov_deg: 75.0, sensitivity: 0.0025, volume: 1.0, shadows: true, vsync: true, binds: Keybinds::default() }
     }
 }
 
@@ -698,6 +703,7 @@ enum SettingAction {
     VolumeUp,
     VolumeDown,
     ShadowsToggle,
+    VsyncToggle,
 }
 
 /// Settings file (simple `key = value` lines; unknown keys and
@@ -706,8 +712,8 @@ const SETTINGS_PATH: &str = "config/settings.cfg";
 
 fn settings_to_text(s: &Settings) -> String {
     let mut out = format!(
-        "# CryOxide settings (written by the settings screen)\nfov_deg = {}\nsensitivity = {}\nvolume = {}\nshadows = {}\n",
-        s.fov_deg, s.sensitivity, s.volume, s.shadows
+        "# CryOxide settings (written by the settings screen)\nfov_deg = {}\nsensitivity = {}\nvolume = {}\nshadows = {}\nvsync = {}\n",
+        s.fov_deg, s.sensitivity, s.volume, s.shadows, s.vsync
     );
     for action in Keybinds::ACTIONS {
         if let Some(key) = s.binds.get(action) {
@@ -733,6 +739,10 @@ fn settings_from_text(text: &str) -> Settings {
         }
         if k.trim() == "shadows" {
             s.shadows = matches!(v.trim(), "true" | "1");
+            continue;
+        }
+        if k.trim() == "vsync" {
+            s.vsync = matches!(v.trim(), "true" | "1");
             continue;
         }
         let Ok(v) = v.trim().parse::<f32>() else { continue };
@@ -770,6 +780,7 @@ impl Settings {
             SettingAction::VolumeUp => self.volume = (self.volume + 0.1).min(1.0),
             SettingAction::VolumeDown => self.volume = (self.volume - 0.1).max(0.0),
             SettingAction::ShadowsToggle => self.shadows = !self.shadows,
+            SettingAction::VsyncToggle => self.vsync = !self.vsync,
         }
     }
 }
@@ -4681,6 +4692,7 @@ fn apply_settings(
     settings: Res<Settings>,
     mut view: ResMut<PlayerView>,
     mut volume: Option<ResMut<bevy::audio::GlobalVolume>>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
     mut last: Local<Option<Settings>>,
 ) {
     if last.as_ref() == Some(&*settings) {
@@ -4692,6 +4704,16 @@ fn apply_settings(
     view.rig.set_config(config);
     if let Some(vol) = volume.as_mut() {
         vol.volume = bevy::audio::Volume::Linear(settings.volume);
+    }
+    // Vsync setting (the CRYOXIDE_VSYNC env still wins when set).
+    if std::env::var_os("CRYOXIDE_VSYNC").is_none() {
+        if let Ok(mut window) = windows.single_mut() {
+            window.present_mode = if settings.vsync {
+                bevy::window::PresentMode::AutoVsync
+            } else {
+                bevy::window::PresentMode::AutoNoVsync
+            };
+        }
     }
     // Persist (best-effort; failures are logged, never fatal).
     let _ = std::fs::create_dir_all("config");
@@ -6735,6 +6757,10 @@ fn menu_row_label(item: MenuItem, settings: &Settings, slot: Option<&SlotInfo>) 
             "SHADOWS            <  {}  >",
             if settings.shadows { "ON" } else { "OFF" }
         ),
+        MenuItem::SetVsync => format!(
+            "VSYNC              <  {}  >",
+            if settings.vsync { "ON" } else { "OFF" }
+        ),
     }
 }
 
@@ -7078,6 +7104,7 @@ fn frontend_input(
             MenuItem::SetSens => Some(if up { SettingAction::SenseUp } else { SettingAction::SenseDown }),
             MenuItem::SetVolume => Some(if up { SettingAction::VolumeUp } else { SettingAction::VolumeDown }),
             MenuItem::SetShadows => Some(SettingAction::ShadowsToggle),
+            MenuItem::SetVsync => Some(SettingAction::VsyncToggle),
             _ => None,
         };
         if let Some(a) = action {
@@ -7238,8 +7265,9 @@ fn frontend_input(
         MenuItem::SetSens => p.settings.adjust(SettingAction::SenseUp),
         MenuItem::SetVolume => p.settings.adjust(SettingAction::VolumeUp),
         MenuItem::SetShadows => p.settings.adjust(SettingAction::ShadowsToggle),
+        MenuItem::SetVsync => p.settings.adjust(SettingAction::VsyncToggle),
     }
-    if debug && matches!(item, MenuItem::SetFov | MenuItem::SetSens | MenuItem::SetVolume | MenuItem::SetShadows) {
+    if debug && matches!(item, MenuItem::SetFov | MenuItem::SetSens | MenuItem::SetVolume | MenuItem::SetShadows | MenuItem::SetVsync) {
         eprintln!("cryoxide: frontend settings {}", settings_summary(&p.settings));
     }
 }
@@ -7247,8 +7275,8 @@ fn frontend_input(
 /// One-line settings summary for frontend debug logs.
 fn settings_summary(s: &Settings) -> String {
     format!(
-        "fov={:.0} sens={:.4} vol={:.2} shadows={}",
-        s.fov_deg, s.sensitivity, s.volume, s.shadows
+        "fov={:.0} sens={:.4} vol={:.2} shadows={} vsync={}",
+        s.fov_deg, s.sensitivity, s.volume, s.shadows, s.vsync
     )
 }
 

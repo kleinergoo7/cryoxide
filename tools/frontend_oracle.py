@@ -93,7 +93,7 @@ def adjust(settings, action):
 
 
 def parse_settings(text):
-    fov, sens, vol, shadows = 75.0, 0.0025, 1.0, True
+    fov, sens, vol, shadows, vsync = 75.0, 0.0025, 1.0, True, True
     for line in text.split("\n"):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -105,6 +105,9 @@ def parse_settings(text):
             continue
         if k == "shadows":
             shadows = v in ("true", "1")
+            continue
+        if k == "vsync":
+            vsync = v in ("true", "1")
             continue
         try:
             num = float(v)
@@ -118,16 +121,17 @@ def parse_settings(text):
             sens = num
         elif k == "volume":
             vol = num
-    return normalized(fov, sens, vol) + (shadows,)
+    return normalized(fov, sens, vol) + (shadows, vsync)
 
 
-def canon_settings(fov, sens, vol, shadows):
+def canon_settings(fov, sens, vol, shadows, vsync=True):
     lines = [
         "# CryOxide settings (written by the settings screen)",
         f"fov_deg = {fmt(fov)}",
         f"sensitivity = {fmt(sens)}",
         f"volume = {fmt(vol)}",
         f"shadows = {'true' if shadows else 'false'}",
+        f"vsync = {'true' if vsync else 'false'}",
     ]
     for action in ["forward", "back", "left", "right", "jump", "medkit",
                    "grenade", "dash", "surge", "use", "pause", "console"]:
@@ -155,7 +159,7 @@ def items(screen, has_continue):
     if screen == "Load":
         return [f"Slot({n})" for n in range(1, 10)] + ["Back"]
     if screen == "Settings":
-        return ["SetFov", "SetSens", "SetVolume", "SetShadows", "Back"]
+        return ["SetFov", "SetSens", "SetVolume", "SetShadows", "SetVsync", "Back"]
     if screen == "Credits":
         return ["Back"]
     raise ValueError(screen)
