@@ -97,6 +97,20 @@ def main():
         return 100.0 * ok / (ok + bad) if ok + bad else 0.0
     anim = oracle("anim_oracle")
     phys = oracle("physics_matches_python_oracle")
+    # Asset compatibility: every real-file differential in core
+    # (real_* filters: pak/DDS/heightmap/animation/level/CGF/...).
+    rr = run(["cargo", "test", "-p", "cryoxide_core", "--lib", "real_"])
+    mm = re.search(r"(\d+) passed; (\d+) failed", rr.stdout)
+    if mm:
+        rok, rbad = int(mm.group(1)), int(mm.group(2))
+        asset = 100.0 * rok / (rok + rbad) if rok + rbad else 0.0
+    else:
+        asset = 0.0
+    checks["asset_real_file_differentials"] = {
+        "value": f"{rok if mm else 0} passed / {rbad if mm else 0} failed",
+        "threshold": "all real-file differentials pass",
+        "pass": bool(mm) and rbad == 0 and rok > 0,
+    }
     checks["animation_oracle"] = {
         "value": anim, "threshold": "all anim oracle tests pass",
         "pass": anim == 100.0,
@@ -125,6 +139,7 @@ def main():
         "numerical_pct": round(numerical, 1),
         "animation_fidelity_pct": round(anim, 1),
         "physics_fidelity_pct": round(phys, 1),
+        "asset_compatibility_pct": round(asset, 1),
     }
     with open(OUT, "w") as f:
         json.dump(result, f, indent=2)

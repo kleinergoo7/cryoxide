@@ -57,6 +57,16 @@ UNMEASURED_DIMENSIONS = (
     "stability",
 )
 THRESHOLDS = (0, 10, 25, 50, 75, 90, 95, 100)
+# Subsystems that consume real game assets (so asset compatibility from
+# the real-file differentials is applicable to them). Pure-math
+# subsystems (camera, controller, combat, AI, vehicle, environment,
+# physics) are driven by synthetic scenarios, and the decompilation
+# targets are binary-semantics only - asset compatibility is not
+# applicable there.
+ASSET_COMPAT_SUBSYSTEMS = {
+    "simulation-core", "terrain-heightmap", "rendering-presentation",
+    "animation-data", "legacy-assets", "audio", "app-executable",
+}
 
 EVIDENCE_CLASSES = ("SELF_ORACLE", "RECONSTRUCTED_PARITY",
                     "INDEPENDENT_RUNTIME", "FORMAL")
@@ -383,6 +393,8 @@ def build():
                 runtime_dims["animation_fidelity"] = determinism.get("animation_fidelity_pct", 0.0)
             if name in ("physics-rigid-bodies", "character-controller", "vehicles", "environment"):
                 runtime_dims["physics_fidelity"] = determinism.get("physics_fidelity_pct", 0.0)
+            if name in ASSET_COMPAT_SUBSYSTEMS:
+                runtime_dims["asset_compatibility"] = determinism.get("asset_compatibility_pct", 0.0)
         sub["runtime_dimensions"] = runtime_dims
         # Non-compensatory: the lowest MEASURED dimension. Unmeasured
         # applicable dimensions are zero credit, so this is an upper
