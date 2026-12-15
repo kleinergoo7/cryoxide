@@ -68,7 +68,7 @@ Evidence: `docs/legacy-assets.md` (CGF section), `VERIFICATION.md`
 |---|---|---|
 | Q-CGF-1 | Several skeleton-carrying files (`Alien_tubePose_01`, `reef_fish01`, `trooper_idleVert_01_brush`, `Badowsky`, `nk_soldier_camp_cover_light_05_*`) have **chunk directory entries disagreeing with their repeated chunk headers**. | Corrected (strict parser rejects with `HeaderMismatch`; documented discrepancy, not silently tolerated) |
 | Q-CGF-2 | `0x18` physics payload word0 is **self-referential**: `word0 = payload_len − 24` in every sampled payload. | Reproduced as reported invariant in `physics_chunk_infos()` (not enforced) |
-| Q-CGF-3 | `0x14` material trailing f32 at +276 is only ever **1.0 or 0.0** across 1,507 sampled chunks (flag-like, unpinned). | Documented-only (exposed raw as `trailing_f32`) |
+| Q-CGF-3 | Material payload word at +276 (1.0/0.0 across 1,507 sampled `0x14` chunks) is exposed raw as `trailing_f32`. Measured 2026-12-15 over 8,494 chunks: 1.0 for word0=18 (6,697, e.g. grass/Body/Head) and word0=16 (217, reef_fish), 0.0 for word0=1 roots (1,266) and word0=2 placeholders (293), with rare exceptions (five word0=2 at 1.0, two at 0.5) - class-correlated but the meaning is still unpinned. | Documented-only (exposed raw as `trailing_f32`) |
 | Q-CGF-4 | `0x0E` "GlobalRange" chunk carries constant **f32 1/4800 and word 160** with the name always the literal `GlobalRange` (797 samples). | Documented-only (exposed raw via `global_range()`) |
 
 ## Navigation data (`.bai`)
