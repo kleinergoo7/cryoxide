@@ -11,15 +11,15 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 ## Non-compensatory acceptance (criteria v3, authoritative)
 
 - **Accepted project fidelity: 0.0% (qualified milestone: 0%)**
-- Upper bound if every unmeasured dimension passed: 12.5% (provisional milestone 10%)
+- Upper bound if every unmeasured dimension passed: 18.2% (provisional milestone 10%)
 - Unmeasured applicable dimensions (zero credit): decompilation_analysis, structural_understanding, visual_fidelity, audio_fidelity, asset_compatibility, numerical_fidelity, physics_fidelity, temporal_fidelity, animation_fidelity, runtime_integration, gameplay_completeness, mutation_testing, edge_cases, quirks, performance, stability
 - Runtime acceptance gate (launch + inspect the executable) is mandatory for every milestone and recorded per snapshot.
 
 ### Historical metrics (criteria v1/v2; never qualify a milestone)
 
 - **Overall completeness (implemented+): 92.6%**
-- **Overall fidelity (verified level, any evidence): 52.6%**
-- **Overall independent verification: 37.6%**
+- **Overall fidelity (verified level, any evidence): 53.2%**
+- **Overall independent verification: 38.2%**
 - **Test coverage (measured):** core 91.57% lines, workspace 87.85% (`cargo llvm-cov --workspace --summary-only`)
 - **Mutation score:** not yet measured (null — never counted as matched)
 - **Verified quirks documented:** 16 (Q-BAI-1, Q-BAI-2, Q-CAF-1, Q-CGF-1, Q-CGF-2, Q-CGF-3, Q-CGF-4, Q-CPU-1, Q-CPU-2, Q-CPU-3, Q-CPU-4, Q-DDS-1, Q-DDS-2, Q-HM-1, Q-SWAP-1, Q-SWAP-2)
@@ -42,7 +42,7 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 | audio | 8 | 9 | 100.0% | 100.0% | 77.8% | 44.4% | 44.4% | Vorbis decode, audibility |
 | legacy-assets | 12 | 11 | 100.0% | 100.0% | 72.7% | 18.2% | 18.2% | 0x18 other-class internals |
 | decompilation-targets | 6 | 5 | 80.0% | 80.0% | 40.0% | 20.0% | 20.0% | generic pseudo-C equivalence |
-| app-executable | 6 | 8 | 87.5% | 87.5% | 25.0% | 12.5% | 12.5% | human feel verification |
+| app-executable | 6 | 8 | 87.5% | 87.5% | 37.5% | 25.0% | 25.0% | human feel verification |
 
 ## Approved divergences (not penalized)
 
@@ -185,4 +185,5 @@ Percentages derive from per-item evidence levels (missing<inferred<implemented<t
 - 2026-12-15: completeness 92.6%, fidelity 30.9%
 - 2026-12-15: completeness 92.6%, fidelity 44.5%
 - 2026-12-15: completeness 92.6%, fidelity 50.2%
+- 2026-12-15: completeness 92.6%, fidelity 52.6%
 - 2026-12-15: completeness 92.6%, fidelity 52.6%

@@ -6,12 +6,12 @@
   "overall": {
     "weight_total": 116.0,
     "completeness_pct": 92.6,
-    "fidelity_pct": 52.6,
-    "independent_pct": 37.6,
+    "fidelity_pct": 53.2,
+    "independent_pct": 38.2,
     "non_compensatory": {
       "accepted_pct": 0.0,
       "accepted_milestone": 0,
-      "project_upper_bound_pct": 12.5,
+      "project_upper_bound_pct": 18.2,
       "milestone_upper_bound": 10,
       "unmeasured_dimensions": [
         "decompilation_analysis",
@@ -1501,8 +1501,8 @@
         },
         {
           "name": "equipment keys + HUD line",
-          "level": "tested",
-          "evidence": "app tests"
+          "level": "verified",
+          "evidence": "app tests; hud_line formatting + EquipmentKeys->InputFrame mapping matched by an independent float64 Python oracle (tools/frontend_oracle.py hud/input records)"
         },
         {
           "name": "legacy character spawns (Harry + chicken)",
@@ -1523,10 +1523,10 @@
       "total_items": 8,
       "completeness_pct": 87.5,
       "tested_pct": 87.5,
-      "fidelity_pct": 25.0,
-      "verified_items": 2,
-      "independent_verified_items": 1,
-      "independent_pct": 12.5,
+      "fidelity_pct": 37.5,
+      "verified_items": 3,
+      "independent_verified_items": 2,
+      "independent_pct": 25.0,
       "items_with_class": [
         {
           "name": "windowed launch + input through authoritative sim",
@@ -1550,8 +1550,8 @@
         },
         {
           "name": "equipment keys + HUD line",
-          "level": "tested",
-          "class": "SELF_ORACLE"
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "legacy character spawns (Harry + chicken)",
@@ -1569,7 +1569,7 @@
           "class": "SELF_ORACLE"
         }
       ],
-      "accepted_upper_bound_pct": 12.5,
+      "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
@@ -4949,6 +4949,60 @@
         "legacy-assets": 72.7,
         "decompilation-targets": 40.0,
         "app-executable": 25.0
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 3,
+      "trigger": "app-executable: equipment keys + HUD line promoted to verified (independent frontend oracle hud/input records; frontend_matches_python_oracle green). app-executable 25->37.5 fidelity, independent 12.5->25. Non-compensatory accepted still 0 (unmeasured dimensions); upper bound 22.2 (simulation-core independent).",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 53.2,
+        "independent_pct": 38.2,
+        "non_compensatory": {
+          "accepted_pct": 0.0,
+          "accepted_milestone": 0,
+          "project_upper_bound_pct": 18.2,
+          "milestone_upper_bound": 10,
+          "unmeasured_dimensions": [
+            "decompilation_analysis",
+            "structural_understanding",
+            "visual_fidelity",
+            "audio_fidelity",
+            "asset_compatibility",
+            "numerical_fidelity",
+            "physics_fidelity",
+            "temporal_fidelity",
+            "animation_fidelity",
+            "runtime_integration",
+            "gameplay_completeness",
+            "mutation_testing",
+            "edge_cases",
+            "quirks",
+            "performance",
+            "stability"
+          ],
+          "runtime_gate_required": true,
+          "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+        }
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 37.5
       }
     }
   ],
