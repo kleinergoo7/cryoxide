@@ -2152,7 +2152,26 @@ impl Simulation {
                             let dist = delta.length();
                             if dist > cfg.attack_range && dist <= AI_RANGED_RANGE {
                                 let dir = (delta + Vec3::new(0.0, 0.3, 0.0)).normalized();
-                                if let Ok(bid) = self.spawn_body(
+                                // Start past the shooter's own AABB (a ray from the
+                                // centre hits it at distance 0).
+                                let origin = from
+                                    + Vec3::new(0.0, EYE_HEIGHT, 0.0)
+                                    + dir * (self.entities[ent_idx].radius + 0.1);
+                                // No shooting through walls: the ray must reach the
+                                // target (it may hit the target itself at ~dist).
+                                let blocked = crate::combat::raycast(
+                                    origin,
+                                    dir,
+                                    dist,
+                                    &self.colliders,
+                                    self.terrain.as_deref(),
+                                    self.config.ground_y,
+                                    &self.bodies,
+                                    &self.entities,
+                                )
+                                .is_some_and(|h| h.distance < dist - 0.5);
+                                if !blocked {
+                                    if let Ok(bid) = self.spawn_body(
                                     from + Vec3::new(0.0, EYE_HEIGHT, 0.0),
                                     dir * AI_RANGED_SPEED,
                                     0.12,
@@ -2166,6 +2185,7 @@ impl Simulation {
                                     }
                                     self.agents[ai_idx].next_attack_tick =
                                         tick + cfg.attack_cooldown_ticks.max(1);
+                                    }
                                 }
                             }
                         }
@@ -3784,6 +3804,24 @@ mod tests {
         assert_eq!(agent.state, AiState::Idle);
         assert_eq!(agent.target, None);
         assert_eq!(agent.last_seen, None);
+    }
+
+    #[test]
+    fn ai_agent_does_not_shoot_through_walls() {
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        sim.set_nav_grid(flat_nav()).unwrap();
+        let _player = sim.spawn(Vec3::new(0.0, 0.0, 0.0), 100.0).unwrap();
+        let npc = sim.spawn(Vec3::new(12.0, 0.0, 0.0), 100.0).unwrap();
+        // Full-height wall between them.
+        sim.add_collider(Aabb::new(Vec3::new(5.0, 0.0, -2.0), Vec3::new(6.0, 4.0, 2.0))).unwrap();
+        sim.add_ai_agent(npc, ai_cfg(), Vec3::new(-1.0, 0.0, 0.0)).unwrap();
+        for _ in 0..60 {
+            sim.step(&InputFrame::default()).unwrap();
+        }
+        assert!(
+            !sim.bodies().iter().any(|b| b.owner == Some(npc)),
+            "no projectile through the wall"
+        );
     }
 
     #[test]
