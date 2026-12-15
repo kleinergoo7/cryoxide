@@ -32,6 +32,14 @@ Progress:
   screenshot post-extraction, architecture_check green.
   SceneKind/current-scene resources belong in the upcoming
   state.rs hub extraction (next batch).
+- Phase 2 batch 2 (done): `src/state.rs` hub resources +
+  `src/hud.rs` (FPS meter). Batch 3 (done): `src/settings.rs`
+  (keybinds/settings logic + pause hotkeys + apply) and
+  `src/console.rs` (dev console types/parse/systems). Both
+  verified (532 tests, release screenshot, architecture_check).
+  main.rs now ~8,000 lines; remaining big blocks: setup god-fn,
+  world building/materials, posed characters, scene transitions,
+  player input, camera/streaming, audio hooks, tests.
 - Phase 10 (enforcement): `tools/architecture_check.py` delivered
   and passing (core zero-dep + no-bevy, dep direction, guide hash,
   FPS1/FPSR magics). Extend as modules move (e.g. app-module
