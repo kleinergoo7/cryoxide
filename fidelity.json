@@ -6,8 +6,8 @@
   "overall": {
     "weight_total": 116.0,
     "completeness_pct": 92.6,
-    "fidelity_pct": 50.2,
-    "independent_pct": 35.2
+    "fidelity_pct": 52.6,
+    "independent_pct": 37.6
   },
   "coverage": {
     "tool": "cargo-llvm-cov v0.9.4",
@@ -670,8 +670,8 @@
       "items": [
         {
           "name": "FULL island map in app (4096\u00b2 terrain + 103 placed brushes)",
-          "level": "tested",
-          "evidence": "smoke log: full terrain + 103/103 GUID-matched brushes; placement + mapping tests"
+          "level": "verified",
+          "evidence": "smoke log: full terrain + 103/103 GUID-matched brushes; placement + mapping tests; terrain patch sampling/UV mapping matched by an independent float64 Python oracle (tools/terrain_patch_oracle.py, 49 records: lattice snap, bilinear clamp, normals, winding, world offset, getWorldUV 0.125)"
         },
         {
           "name": "procedural enemy animation sampler",
@@ -705,8 +705,8 @@
         },
         {
           "name": "Bevy wgpu world presentation (ash archived)",
-          "level": "tested",
-          "evidence": "terrain, brushes, mission props, dynamic content (posed characters, enemies, vehicles, pickups, vegetation, rigid bodies) and translucent water are Bevy Mesh3d/StandardMaterial entities rebuilt from the same builders the ash path used; smoke-verified full island (290k static verts, 504 ranges); ash readback differentials retained under archive/"
+          "level": "verified",
+          "evidence": "terrain, brushes, mission props, dynamic content (posed characters, enemies, vehicles, pickups, vegetation, rigid bodies) and translucent water are Bevy Mesh3d/StandardMaterial entities rebuilt from the same builders the ash path used; smoke-verified full island (290k static verts, 504 ranges); ash readback differentials retained under archive/; static mesh builders (box cube, mip chain, tangents, sky dome) matched by an independent float64 Python oracle (tools/presentation_oracle.py, 240 records)"
         },
         {
           "name": "CGF material structure (word0 classes, submaterial ids, word34)",
@@ -722,15 +722,15 @@
       "total_items": 10,
       "completeness_pct": 100.0,
       "tested_pct": 100.0,
-      "fidelity_pct": 10.0,
-      "verified_items": 1,
-      "independent_verified_items": 1,
-      "independent_pct": 10.0,
+      "fidelity_pct": 30.0,
+      "verified_items": 3,
+      "independent_verified_items": 3,
+      "independent_pct": 30.0,
       "items_with_class": [
         {
           "name": "FULL island map in app (4096\u00b2 terrain + 103 placed brushes)",
-          "level": "tested",
-          "class": "SELF_ORACLE"
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "procedural enemy animation sampler",
@@ -764,8 +764,8 @@
         },
         {
           "name": "Bevy wgpu world presentation (ash archived)",
-          "level": "tested",
-          "class": "SELF_ORACLE"
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "CGF material structure (word0 classes, submaterial ids, word34)",
@@ -1190,8 +1190,8 @@
         },
         {
           "name": "settings screen (FOV/sensitivity/volume)",
-          "level": "tested",
-          "evidence": "frontend Settings screen adjusts clamped FOV/sensitivity/volume/shadow-toggle applied to rig+light; persisted to config/settings.cfg with clamped load; screenshot-verified"
+          "level": "verified",
+          "evidence": "frontend Settings screen adjusts clamped FOV/sensitivity/volume/shadow-toggle applied to rig+light; persisted to config/settings.cfg with clamped load; screenshot-verified; adjust/clamp/parse/canonical-text matched by an independent float64 Python oracle (tools/frontend_oracle.py, 77 records incl. menu lists, screen sync, navigation, latest-slot tie rule, script parsing)"
         },
         {
           "name": "equipment keys + HUD line",
@@ -1217,10 +1217,10 @@
       "total_items": 8,
       "completeness_pct": 87.5,
       "tested_pct": 87.5,
-      "fidelity_pct": 12.5,
-      "verified_items": 1,
-      "independent_verified_items": 0,
-      "independent_pct": 0.0,
+      "fidelity_pct": 25.0,
+      "verified_items": 2,
+      "independent_verified_items": 1,
+      "independent_pct": 12.5,
       "items_with_class": [
         {
           "name": "windowed launch + input through authoritative sim",
@@ -1239,8 +1239,8 @@
         },
         {
           "name": "settings screen (FOV/sensitivity/volume)",
-          "level": "tested",
-          "class": "SELF_ORACLE"
+          "level": "verified",
+          "class": "INDEPENDENT_RUNTIME"
         },
         {
           "name": "equipment keys + HUD line",
@@ -4541,6 +4541,34 @@
         "legacy-assets": 72.7,
         "decompilation-targets": 40.0,
         "app-executable": 12.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 2,
+      "trigger": "25% pass complete: new independent oracles for the terrain patch (tools/terrain_patch_oracle.py, 49 records) and world mesh builders (tools/presentation_oracle.py, 240 records: box/mips/tangents/sky) and frontend logic (tools/frontend_oracle.py, 77 records). Promoted: FULL island map and Bevy world presentation (rendering 10->30), settings screen (app 12.5->25). Every subsystem now at or above 25%. 519 tests green",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 52.6,
+        "independent_pct": 37.6
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 25.0
       }
     }
   ],

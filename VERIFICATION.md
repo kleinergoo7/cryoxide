@@ -16,7 +16,38 @@ integration:     8 passed (tests/minigoal2.rs)
 total:          453 passed, 0 failed   (exit 0)
 ```
 
-## Evidence reclassification pass (2026-12-15, latest)
+## 25% pass completion (2026-12-15, latest)
+
+- **New independent oracles (3):**
+  - `tools/terrain_patch_oracle.py` → 49 records: patch lattice snap,
+    bilinear `height_at` clamping, grid-mesh normals/winding, world
+    offset, world-XZ UV mapping (`getWorldUV` 0.125). Rust differential
+    `terrain_patch_matches_python_oracle` (app) → ok.
+  - `tools/presentation_oracle.py` (subagent, reviewed) → 240 records:
+    `push_box` cube vertices/normals/uvs/indices (normal, zero, flat,
+    negative half extents), `mip_chain` (7 images / 19 levels incl.
+    5x3, 6x2, 7x4, 1x5; floor-averaging rule and dropped odd trailing
+    texels documented), `compute_tangents` (shared-vertex accumulation,
+    degenerate UV tri, out-of-range index, short UV array),
+    `sky_dome_mesh` (3 radii: positions/normals/uvs/gradient colors/
+    winding). Rust differential `presentation_oracle_fixture_matches`
+    → ok; no discrepancy between Rust and the spec.
+  - `tools/frontend_oracle.py` → 77 records: settings adjust
+    sequences, load-time clamps, file parsing (malformed/unknown/
+    non-finite/shadow spellings), canonical settings text, screen-sync
+    gating, wrap-around navigation, per-screen item lists, latest-slot
+    selection (tie rule now documented: highest slot number), script
+    token parsing. Rust differential
+    `frontend_matches_python_oracle` → ok.
+- **Promotions (all backed by the above):** rendering-presentation
+  "FULL island map in app" and "Bevy wgpu world presentation" →
+  verified (10.0 → 30.0%); app-executable "settings screen" →
+  verified (12.5 → 25.0%). Evidence classes set to INDEPENDENT_RUNTIME.
+- **Workspace:** `cargo test --workspace` → **519 passed, 0 failed**.
+  Generated matrix: overall fidelity **52.6%**, independent 37.6%;
+  **every subsystem ≥ 25%** (the 25% pass is complete).
+
+## Evidence reclassification pass (2026-12-15)
 
 - **10% floor pass:** the independent Python-oracle differentials were
   re-run in this tree and are green:

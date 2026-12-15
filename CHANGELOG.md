@@ -3,6 +3,19 @@
 All notable changes to CryOxide. Format: brief entries with the
 verification evidence that backs them (see `VERIFICATION.md`).
 
+## Unreleased — 25% pass completion (2026-12-15)
+
+- Independent oracles + Rust differentials for the terrain patch
+  (`tools/terrain_patch_oracle.py`), world mesh builders
+  (`tools/presentation_oracle.py`: box cube, mip chain, tangents, sky
+  dome) and frontend logic (`tools/frontend_oracle.py`: settings
+  adjust/clamp/parse/canonical text, screen sync, navigation, item
+  lists, latest-slot tie rule, script parsing).
+- Documented the latest-slot tie rule (highest slot number).
+- Fidelity promotions: rendering-presentation 10% → 30%,
+  app-executable 12.5% → 25%; every subsystem now ≥ 25%
+  (overall fidelity 52.6%).
+
 ## Unreleased — spawn-view sky fix (2026-12-15)
 
 - The spawn "grey wall" was the sky dome rendering flat grey (unlit

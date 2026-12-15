@@ -6456,6 +6456,7 @@ fn menu_row_label(item: MenuItem, settings: &Settings, slot: Option<&SlotInfo>) 
 }
 
 /// Latest populated slot by tick (Continue target), if any.
+/// Ties on tick resolve to the highest slot number.
 fn latest_populated_slot(slots: &[SlotInfo]) -> Option<u32> {
     slots
         .iter()
@@ -7846,6 +7847,273 @@ mod tests {
                 assert!((a[k] - b[k]).abs() < 1e-5, "v={v:?} k={k} {a:?} vs {b:?}");
             }
         }
+    }
+
+    #[test]
+    fn terrain_patch_matches_python_oracle() {
+        // Independent differential: tools/terrain_patch_oracle.py
+        // reimplements the patch spec in float64 (snap, bilinear
+        // height_at clamping, grid mesh normals/winding, world offset,
+        // world-XZ UV mapping). Regenerate with
+        // `python3 tools/terrain_patch_oracle.py`.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../analysis/fixtures/terrain_patch_oracle.txt");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("terrain patch fixture {}: {e}", path.display()));
+        let (mut w, mut d, mut cell, mut cx, mut cz) = (0usize, 0usize, 0f32, 0f32, 0f32);
+        let (mut ox, mut oz, mut base) = (0f32, 0f32, 0f32);
+        let mut pos: Vec<(usize, [f32; 3])> = Vec::new();
+        let mut nrm: Vec<(usize, [f32; 3])> = Vec::new();
+        let mut uv: Vec<(usize, [f32; 2])> = Vec::new();
+        let mut idx: Vec<(usize, [u32; 3])> = Vec::new();
+        for line in text.lines() {
+            let t: Vec<&str> = line.split_whitespace().collect();
+            if t.is_empty() || t[0].starts_with('#') {
+                continue;
+            }
+            let f = |i: usize| t[i].parse::<f32>().unwrap();
+            match t[0] {
+                "config" => {
+                    w = t[1].parse().unwrap();
+                    d = t[2].parse().unwrap();
+                    cell = f(3);
+                    cx = f(4);
+                    cz = f(5);
+                }
+                "patch" => {
+                    ox = f(1);
+                    oz = f(2);
+                    base = f(3);
+                }
+                "pos" => pos.push((t[1].parse().unwrap(), [f(2), f(3), f(4)])),
+                "nrm" => nrm.push((t[1].parse().unwrap(), [f(2), f(3), f(4)])),
+                "uv" => uv.push((t[1].parse().unwrap(), [f(2), f(3)])),
+                "idx" => idx.push((
+                    t[1].parse().unwrap(),
+                    [t[2].parse().unwrap(), t[3].parse().unwrap(), t[4].parse().unwrap()],
+                )),
+                other => panic!("unknown terrain patch record {other}"),
+            }
+        }
+        let heights: Vec<f32> = (0..w * d)
+            .map(|i| ((i as u32 * 37) % 101) as f32 * 0.25)
+            .collect();
+        let tf = Heightfield::new(0.0, 0.0, cell, w as u32, d as u32, heights).unwrap();
+        let p = build_terrain_patch(&tf, &LevelData::default(), [cx, cz]);
+        assert!((p.positions[0][0] - ox).abs() <= 1e-3, "origin x {} vs {ox}", p.positions[0][0]);
+        assert!((p.positions[0][1] - base).abs() <= 1e-3, "base {} vs {base}", p.positions[0][1]);
+        assert!((p.positions[0][2] - oz).abs() <= 1e-3, "origin z {} vs {oz}", p.positions[0][2]);
+        for (i, want) in &pos {
+            for k in 0..3 {
+                assert!(
+                    (p.positions[*i][k] - want[k]).abs() <= 1e-3,
+                    "pos[{i}][{k}] {} vs {}",
+                    p.positions[*i][k],
+                    want[k]
+                );
+            }
+        }
+        for (i, want) in &nrm {
+            for k in 0..3 {
+                assert!(
+                    (p.normals[*i][k] - want[k]).abs() <= 1e-5,
+                    "nrm[{i}][{k}] {} vs {}",
+                    p.normals[*i][k],
+                    want[k]
+                );
+            }
+        }
+        for (i, want) in &uv {
+            for k in 0..2 {
+                assert!(
+                    (p.uvs[*i][k] - want[k]).abs() <= 1e-3,
+                    "uv[{i}][{k}] {} vs {}",
+                    p.uvs[*i][k],
+                    want[k]
+                );
+            }
+        }
+        for (i, want) in &idx {
+            let iz = (*i / 257).min(255);
+            let ix = (*i % 257).min(255);
+            let off = (iz * 256 + ix) * 6;
+            for c in 0..3 {
+                assert_eq!(p.indices[off + c], want[c], "idx[{i}] component {c}");
+            }
+        }
+    }
+
+    fn screen_from_name(name: &str) -> FrontendScreen {
+        match name {
+            "Loading" => FrontendScreen::Loading,
+            "Main" => FrontendScreen::Main,
+            "Load" => FrontendScreen::Load,
+            "Settings" => FrontendScreen::Settings,
+            "Credits" => FrontendScreen::Credits,
+            "Pause" => FrontendScreen::Pause,
+            other => panic!("unknown screen {other}"),
+        }
+    }
+
+    #[test]
+    fn frontend_matches_python_oracle() {
+        // Independent differential: tools/frontend_oracle.py
+        // reimplements the menu/settings logic in float64 from the
+        // spec (see its docstring). Regenerate with
+        // `python3 tools/frontend_oracle.py`.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../analysis/fixtures/frontend_oracle.txt");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("frontend fixture {}: {e}", path.display()));
+        let close = |got: f32, want: f32, ctx: &str| {
+            assert!(
+                (got - want).abs() <= 1e-6 * want.abs().max(1.0),
+                "{ctx}: {got} vs {want}"
+            );
+        };
+        let mut checked = 0usize;
+        for line in text.lines() {
+            let t: Vec<&str> = line.split_whitespace().collect();
+            if t.is_empty() || t[0].starts_with('#') {
+                continue;
+            }
+            match t[0] {
+                "adjust" => {
+                    let n: usize = t[1].parse().unwrap();
+                    let mut s = Settings::default();
+                    for a in &t[2..2 + n] {
+                        let action = match *a {
+                            "fovup" => SettingAction::FovUp,
+                            "fovdown" => SettingAction::FovDown,
+                            "senseup" => SettingAction::SenseUp,
+                            "sensedown" => SettingAction::SenseDown,
+                            "volup" => SettingAction::VolumeUp,
+                            "voldown" => SettingAction::VolumeDown,
+                            "shadows" => SettingAction::ShadowsToggle,
+                            other => panic!("adjust action {other}"),
+                        };
+                        s.adjust(action);
+                    }
+                    let v: Vec<f32> = t[2 + n..].iter().map(|x| x.parse().unwrap()).collect();
+                    close(s.fov_deg, v[0], "adjust fov");
+                    close(s.sensitivity, v[1], "adjust sens");
+                    close(s.volume, v[2], "adjust vol");
+                    assert_eq!(s.shadows, v[3] != 0.0, "adjust shadows");
+                    checked += 1;
+                }
+                "clamp" => {
+                    let v: Vec<f32> = t[1..].iter().map(|x| x.parse().unwrap()).collect();
+                    let s = Settings {
+                        fov_deg: v[0],
+                        sensitivity: v[1],
+                        volume: v[2],
+                        ..Settings::default()
+                    }
+                    .normalized();
+                    close(s.fov_deg, v[3], "clamp fov");
+                    close(s.sensitivity, v[4], "clamp sens");
+                    close(s.volume, v[5], "clamp vol");
+                    checked += 1;
+                }
+                "parse" => {
+                    let text = t[1].replace('~', " ").replace('|', "\n");
+                    let s = settings_from_text(&text);
+                    let v: Vec<f32> = t[2..].iter().map(|x| x.parse().unwrap()).collect();
+                    close(s.fov_deg, v[0], "parse fov");
+                    close(s.sensitivity, v[1], "parse sens");
+                    close(s.volume, v[2], "parse vol");
+                    assert_eq!(s.shadows, v[3] != 0.0, "parse shadows ({text})");
+                    checked += 1;
+                }
+                "canon" => {
+                    let v: Vec<f32> = t[1..4].iter().map(|x| x.parse().unwrap()).collect();
+                    let shadows = t[4] != "0";
+                    let want = t[5].replace('~', " ");
+                    let s = Settings {
+                        fov_deg: v[0],
+                        sensitivity: v[1],
+                        volume: v[2],
+                        shadows,
+                        ..Settings::default()
+                    };
+                    let got = settings_to_text(&s);
+                    let got = got.trim_end_matches('\n').replace('\n', "|");
+                    assert_eq!(got, want, "canonical settings text");
+                    checked += 1;
+                }
+                "screen" => {
+                    let cur = screen_from_name(t[1]);
+                    let got = synced_screen(cur, t[2] == "1", t[3] == "1", t[4] == "1");
+                    assert_eq!(format!("{got:?}"), t[5], "screen sync {}", t[1]);
+                    checked += 1;
+                }
+                "move" => {
+                    let got = menu_move(t[1].parse().unwrap(), t[2].parse().unwrap(), t[3] == "1");
+                    assert_eq!(got, t[4].parse::<usize>().unwrap());
+                    checked += 1;
+                }
+                "items" => {
+                    let screen = screen_from_name(t[1]);
+                    let its = menu_items_for(screen, t[2] == "1");
+                    let got: Vec<String> = its.iter().map(|i| format!("{i:?}")).collect();
+                    let want: Vec<String> = if t[3] == "none" {
+                        vec![]
+                    } else {
+                        t[3..].iter().map(|s| s.to_string()).collect()
+                    };
+                    assert_eq!(got, want, "items {} {}", t[1], t[2]);
+                    checked += 1;
+                }
+                "latest" => {
+                    let slots: Vec<SlotInfo> = if t[1] == "none" {
+                        vec![]
+                    } else {
+                        t[1..t.len() - 1]
+                            .iter()
+                            .map(|s| {
+                                let (slot, tick) = s.split_once(':').unwrap();
+                                SlotInfo {
+                                    slot: slot.parse().unwrap(),
+                                    tick: if tick == "corrupt" {
+                                        None
+                                    } else {
+                                        Some(tick.parse().unwrap())
+                                    },
+                                    scene_id: None,
+                                }
+                            })
+                            .collect()
+                    };
+                    let exp = t[t.len() - 1];
+                    match (latest_populated_slot(&slots), exp) {
+                        (Some(g), e) => assert_eq!(g.to_string(), e, "latest"),
+                        (None, "none") => {}
+                        (n, e) => panic!("latest {n:?} vs {e}"),
+                    }
+                    checked += 1;
+                }
+                "script" => {
+                    let text = if t[1] == "empty" {
+                        String::new()
+                    } else {
+                        t[1].replace('~', " ")
+                    };
+                    let got: Vec<String> = parse_frontend_script(&text)
+                        .iter()
+                        .map(|k| format!("{k:?}"))
+                        .collect();
+                    let want: Vec<String> = if t[2] == "none" {
+                        vec![]
+                    } else {
+                        t[2..].iter().map(|s| s.to_string()).collect()
+                    };
+                    assert_eq!(got, want, "script {}", t[1]);
+                    checked += 1;
+                }
+                other => panic!("unknown frontend record {other}"),
+            }
+        }
+        assert!(checked > 50, "frontend oracle records checked: {checked}");
     }
 
     #[test]

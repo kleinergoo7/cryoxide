@@ -702,4 +702,187 @@ mod tests {
         // 1x1 input is its own chain.
         assert_eq!(mip_chain(&[1, 2, 3, 4], 1, 1).len(), 1);
     }
+
+    #[test]
+    fn presentation_oracle_fixture_matches() {
+        // Independent differential: tools/presentation_oracle.py
+        // reimplements push_box / mip_chain / compute_tangents /
+        // sky_dome_mesh from the spec in float64 (no shared code).
+        // Regenerate with `python3 tools/presentation_oracle.py`.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../analysis/fixtures/presentation_oracle.txt");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("presentation fixture {}: {e}", path.display()));
+
+        fn hex_bytes(s: &str) -> Vec<u8> {
+            assert!(s.len() % 2 == 0, "odd hex length {}", s.len());
+            (0..s.len() / 2)
+                .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+                .collect()
+        }
+        // Oracle is float64, Rust is f32: absolute tolerance scaled by
+        // magnitude (2e-6 for O(1) values, as documented in the fixture).
+        let close_at = |ctx: &str, got: f32, want: f32, scale: f32| {
+            let tol = 2e-6f32 * scale.abs().max(1.0);
+            assert!(
+                (got - want).abs() <= tol,
+                "{ctx}: got {got} want {want} (tol {tol})"
+            );
+        };
+        let close = |ctx: &str, got: f32, want: f32| close_at(ctx, got, want, want);
+        let floats = |t: &[&str]| -> Vec<f32> { t.iter().map(|x| x.parse().unwrap()).collect() };
+
+        let mut box_mesh: Option<MeshData> = None;
+        let mut mip_levels: Option<Vec<Vec<u8>>> = None;
+        let mut tangent_mesh: Option<MeshData> = None;
+        let mut dome: Option<MeshData> = None;
+        let mut sky_radius = 0.0f32;
+        let (mut box_cases, mut mip_cases, mut tangent_cases, mut sky_cases) = (0, 0, 0, 0);
+
+        for (line_no, line) in text.lines().enumerate() {
+            let line_no = line_no + 1;
+            let t: Vec<&str> = line.split_whitespace().collect();
+            if t.is_empty() || t[0].starts_with('#') {
+                continue;
+            }
+            match t[0] {
+                "box" => {
+                    let f = floats(&t[1..]);
+                    assert_eq!(f.len(), 10, "line {line_no}");
+                    let mut data = MeshData::default();
+                    data.push_box(
+                        [f[0], f[1], f[2]],
+                        [f[3], f[4], f[5]],
+                        [f[6], f[7], f[8]],
+                        f[9],
+                    );
+                    assert_eq!(data.vertex_count(), 24, "line {line_no}");
+                    assert_eq!(data.indices.len(), 36, "line {line_no}");
+                    box_mesh = Some(data);
+                    box_cases += 1;
+                }
+                "bv" => {
+                    let data = box_mesh.as_ref().expect("bv before box");
+                    let i: usize = t[1].parse().unwrap();
+                    let f = floats(&t[2..]);
+                    assert_eq!(f.len(), 12, "line {line_no}");
+                    for k in 0..3 {
+                        close(&format!("line {line_no} pos[{i}][{k}]"), data.positions[i][k], f[k]);
+                        close(&format!("line {line_no} nrm[{i}][{k}]"), data.normals[i][k], f[3 + k]);
+                    }
+                    for k in 0..2 {
+                        close(&format!("line {line_no} uv[{i}][{k}]"), data.uvs[i][k], f[6 + k]);
+                    }
+                    for k in 0..4 {
+                        close(&format!("line {line_no} col[{i}][{k}]"), data.colors[i][k], f[8 + k]);
+                    }
+                }
+                "bi" => {
+                    let data = box_mesh.as_ref().expect("bi before box");
+                    let idx: Vec<u32> = t[1..].iter().map(|x| x.parse().unwrap()).collect();
+                    assert_eq!(data.indices, idx, "line {line_no}");
+                }
+                "mip" => {
+                    let w: u32 = t[1].parse().unwrap();
+                    let h: u32 = t[2].parse().unwrap();
+                    let rgba = hex_bytes(t[3]);
+                    assert_eq!(rgba.len(), (w * h * 4) as usize, "line {line_no}");
+                    mip_levels = Some(mip_chain(&rgba, w, h));
+                    mip_cases += 1;
+                }
+                "ml" => {
+                    let levels = mip_levels.as_ref().expect("ml before mip");
+                    let level: usize = t[1].parse().unwrap();
+                    let w: u32 = t[2].parse().unwrap();
+                    let h: u32 = t[3].parse().unwrap();
+                    let want = hex_bytes(t[4]);
+                    let got = &levels[level];
+                    assert_eq!(got.len(), (w * h * 4) as usize, "line {line_no} level {level} size");
+                    assert_eq!(got.as_slice(), want.as_slice(), "line {line_no} level {level} bytes");
+                }
+                "tan" => {
+                    tangent_mesh = Some(MeshData::default());
+                    tangent_cases += 1;
+                }
+                "tp" => {
+                    let data = tangent_mesh.as_mut().expect("tp before tan");
+                    let i: usize = t[1].parse().unwrap();
+                    assert_eq!(i, data.positions.len(), "line {line_no}");
+                    let f = floats(&t[2..]);
+                    assert_eq!(f.len(), 3, "line {line_no}");
+                    data.positions.push([f[0], f[1], f[2]]);
+                }
+                "tu" => {
+                    let data = tangent_mesh.as_mut().expect("tu before tan");
+                    let i: usize = t[1].parse().unwrap();
+                    assert_eq!(i, data.uvs.len(), "line {line_no}");
+                    let f = floats(&t[2..]);
+                    assert_eq!(f.len(), 2, "line {line_no}");
+                    data.uvs.push([f[0], f[1]]);
+                }
+                "ti" => {
+                    let data = tangent_mesh.as_mut().expect("ti before tan");
+                    for x in &t[1..] {
+                        data.indices.push(x.parse().unwrap());
+                    }
+                }
+                "tx" => {
+                    let data = tangent_mesh.as_ref().expect("tx before tan");
+                    let i: usize = t[1].parse().unwrap();
+                    let f = floats(&t[2..]);
+                    assert_eq!(f.len(), 4, "line {line_no}");
+                    let tangents = data.compute_tangents();
+                    assert_eq!(tangents.len(), data.positions.len(), "line {line_no}");
+                    assert!(i < tangents.len(), "line {line_no}");
+                    for k in 0..3 {
+                        close(&format!("line {line_no} tan[{i}][{k}]"), tangents[i][k], f[k]);
+                    }
+                    close(&format!("line {line_no} tan[{i}].w"), tangents[i][3], f[3]);
+                }
+                "sky" => {
+                    let radius: f32 = t[1].parse().unwrap();
+                    let nv: usize = t[2].parse().unwrap();
+                    let ni: usize = t[3].parse().unwrap();
+                    let d = sky_dome_mesh(radius);
+                    assert_eq!(d.positions.len(), nv, "line {line_no}");
+                    assert_eq!(d.indices.len(), ni, "line {line_no}");
+                    assert_eq!(d.normals.len(), nv, "line {line_no}");
+                    assert_eq!(d.uvs.len(), nv, "line {line_no}");
+                    assert_eq!(d.colors.len(), nv, "line {line_no}");
+                    dome = Some(d);
+                    sky_radius = radius;
+                    sky_cases += 1;
+                }
+                "sv" => {
+                    let d = dome.as_ref().expect("sv before sky");
+                    let ring: usize = t[1].parse().unwrap();
+                    let seg: usize = t[2].parse().unwrap();
+                    // positions = (RINGS + 1) * SEGMENTS, RINGS = 12 from the spec.
+                    let segments = d.positions.len() / 13;
+                    let i = ring * segments + seg;
+                    let f = floats(&t[3..]);
+                    assert_eq!(f.len(), 12, "line {line_no}");
+                    for k in 0..3 {
+                        // Position components are O(radius), even near zero.
+                        close_at(&format!("line {line_no} sky pos[{ring},{seg}][{k}]"), d.positions[i][k], f[k], sky_radius);
+                        close(&format!("line {line_no} sky nrm[{ring},{seg}][{k}]"), d.normals[i][k], f[3 + k]);
+                    }
+                    for k in 0..2 {
+                        close(&format!("line {line_no} sky uv[{ring},{seg}][{k}]"), d.uvs[i][k], f[6 + k]);
+                    }
+                    for k in 0..4 {
+                        close(&format!("line {line_no} sky col[{ring},{seg}][{k}]"), d.colors[i][k], f[8 + k]);
+                    }
+                }
+                "si" => {
+                    let d = dome.as_ref().expect("si before sky");
+                    let tri: usize = t[1].parse().unwrap();
+                    let want: Vec<u32> = t[2..].iter().map(|x| x.parse().unwrap()).collect();
+                    assert_eq!(&d.indices[tri * 3..tri * 3 + 3], want.as_slice(), "line {line_no} tri {tri}");
+                }
+                other => panic!("line {line_no}: unknown record {other}"),
+            }
+        }
+        assert!(box_cases > 0 && mip_cases > 0 && tangent_cases > 0 && sky_cases > 0);
+    }
 }

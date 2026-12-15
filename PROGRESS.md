@@ -4,6 +4,13 @@ Last updated: 2026-12-14 (batch 1: destruction chains, nav smoothing, independen
 
 ## Done and verified
 
+- **25% pass complete (2026-12-15) 🔄** — three new independent
+  Python oracles (terrain patch 49 records, world mesh builders 240,
+  frontend logic 77) with Rust differentials; promoted FULL island map
+  and Bevy world presentation (rendering 10 → 30%) and the settings
+  screen (app 12.5 → 25%). Every subsystem is now ≥ 25% (snapshot
+  #121, overall fidelity 52.6%, 519 tests green).
+
 - **Evidence reclassification pass (2026-12-15) 🔄** — all independent
   Python-oracle differentials re-run green (9/9) and the oracle-backed
   items promoted from tested to verified (INDEPENDENT_RUNTIME):

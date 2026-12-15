@@ -6,7 +6,7 @@ session start (see `AGENTS.md`).
 ## Where things stand
 
 - Workspace lives in `cryoxide/` (4 crates). Everything builds and
-  `cargo test --workspace` passes (516 tests). Asset-loading batch
+  `cargo test --workspace` passes (519 tests). Asset-loading batch
   landed 2026-12-15 (pak O(1) index, DDS uncompressed mips + DX10
   header, mission ParentId transforms; spawn-view bisect exonerated
   brushes/vegetation/fog/sky). Frontend milestone
