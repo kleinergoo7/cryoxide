@@ -1,0 +1,13 @@
+--- a/CryEngine/CryCommon/IScriptSystem.h
++++ b/CryEngine/CryCommon/IScriptSystem.h
+@@ -117,7 +117,9 @@
+ 	ScriptAnyValue( ScriptAnyType _type ) : type(_type) {};
+ 	ScriptAnyValue( bool value ) : type(ANY_TBOOLEAN) { b = value; };
+ 	ScriptAnyValue( int value ) : type(ANY_TNUMBER) { number = (float)value; };
+-	ScriptAnyValue( unsigned int value ) : type(ANY_TNUMBER) { number = (float)value; };
++	ScriptAnyValue( unsigned int value ) : type(ANY_TNUMBER) { number = (float)value; };
++	ScriptAnyValue( long value ) : type(ANY_TNUMBER) { number = (float)value; }; // compat: LP64 long overload
++	ScriptAnyValue( unsigned long value ) : type(ANY_TNUMBER) { number = (float)value; }; // compat: LP64 ulong overload
+ 	ScriptAnyValue( float value ) : type(ANY_TNUMBER) { number = value; };
+ 	ScriptAnyValue( const char *value ) : type(ANY_TSTRING) { str = value; };
+ 	ScriptAnyValue( ScriptHandle value ) : type(ANY_THANDLE) { ptr = value.ptr; };

@@ -1,0 +1,20 @@
+--- a/CryEngine/RenderDll/Common/Textures/Image/NVDXT/dds/tPixel.h
++++ b/CryEngine/RenderDll/Common/Textures/Image/NVDXT/dds/tPixel.h
+@@ -60,7 +60,7 @@
+ {
+     return x % size;
+ }
+-inline unsigned __int64 fmod(unsigned __int64 x, unsigned __int64 size)
++inline unsigned long long /* compat: MSVC unsigned __int64 extension */ fmod(unsigned long long /* compat: MSVC unsigned __int64 extension */ x, unsigned long long /* compat: MSVC unsigned __int64 extension */ size)
+ {
+     return x % size;
+ }
+@@ -351,7 +351,7 @@
+ 
+     union
+     {
+-        //unsigned __int64 u;
++        //unsigned long long /* compat: MSVC unsigned __int64 extension */ u;
+         unsigned short rgba[4];
+         struct
+         {

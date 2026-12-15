@@ -1,0 +1,12 @@
+--- a/CryEngine/CrySystem/UnixConsole.cpp
++++ b/CryEngine/CrySystem/UnixConsole.cpp
+@@ -1988,8 +1988,8 @@
+ 			m_UNIXConsole.Unlock();
+ 			continue;
+ 		}
++		m_UNIXConsole.Lock(); // compat: ncurses getch() can refresh internally; must hold console lock
+ 		int c = getch();
+-		m_UNIXConsole.Lock();
+ 
+ 		// Handle prompt responses.
+ 		if (!m_UNIXConsole.m_Prompt.empty())

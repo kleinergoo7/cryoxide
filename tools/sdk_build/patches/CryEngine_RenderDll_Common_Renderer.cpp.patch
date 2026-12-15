@@ -1,0 +1,13 @@
+--- a/CryEngine/RenderDll/Common/Renderer.cpp
++++ b/CryEngine/RenderDll/Common/Renderer.cpp
+@@ -1617,7 +1617,9 @@
+   //assert(!(FOB_MASK_AFFECTS_MERGING & 0xffff));
+   //assert(sizeof(CRenderObject) == 256);
+ #ifndef WIN64
+-  STATIC_CHECK(sizeof(CRenderObject) == 256, CRenderObject);
++  #if !defined(LINUX64) // compat: 256-byte assert is Win32-layout only
++  STATIC_CHECK(sizeof(CRenderObject) == 256, CRenderObject);
++#endif
+ #endif
+   STATIC_CHECK(!(FOB_MASK_AFFECTS_MERGING & 0xffff), FOB_MASK_AFFECTS_MERGING);
+ 

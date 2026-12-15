@@ -1,0 +1,65 @@
+--- a/CryEngine/CryNetwork/Services/GameSpy/GSChat.cpp
++++ b/CryEngine/CryNetwork/Services/GameSpy/GSChat.cpp
+@@ -191,7 +191,7 @@
+ 	const SProfileInfo& pr = m_prof->GetProfileInfo();
+ 	if(!pr.m_uniquenick.empty())
+ 	{
+-		CryFixedStringT<32> nick = pr.m_uniquenick;
++		CryFixedStringT<32> nick = pr.m_uniquenick.c_str(); // compat: const char* ctor
+ 		nick += GAMESPY_NAMESPACE_EXT;
+ 		chatSetChannelKeys(m_chat,GAMESPY_CHANNEL_NAME, nick.c_str(), keys.size(),&p_keys[0],&p_values[0]);
+ 	}
+@@ -206,7 +206,7 @@
+ 	{
+ 		p_keys[i] = keys[i].c_str();
+ 	}
+-	CryFixedStringT<32> nick = user;
++	CryFixedStringT<32> nick = user.c_str(); // compat: const char* ctor
+ 	nick += GAMESPY_NAMESPACE_EXT;
+ 	SGetKeys cb;
+ 	cb.pChat = this;
+@@ -387,7 +387,7 @@
+ void CGSChat::ChannelMessage(CHAT chat, const gsi_char * channel, const gsi_char * user, const gsi_char * message, int type, void * obj )
+ {
+ 	CGSChat* pChat = (CGSChat*)obj;
+-  CryFixedStringT<32> nick = user;
++  CryFixedStringT<32> nick = user; // compat: const char* ctor
+ 	const char* tr = chatTranslateNick((char*)nick.c_str(),GAMESPY_NAMESPACE_EXT);
+ 	if(tr || ALLOW_GS_NICKS)
+ 	{
+@@ -398,7 +398,7 @@
+ void CGSChat::ChannelKicked(CHAT chat, const gsi_char * channel, const gsi_char * user, const gsi_char * reason, void * obj )
+ {
+   CGSChat* pChat = (CGSChat*)obj;
+-  CryFixedStringT<32> nick = user;
++  CryFixedStringT<32> nick = user; // compat: const char* ctor
+ 	const char* tr = chatTranslateNick((char*)nick.c_str(),GAMESPY_NAMESPACE_EXT);
+ 	NetWarning("Kicked from channel %s by %s. Reason : %s",channel, tr?tr:user, reason);
+   pChat->m_currentchannel = "";
+@@ -424,7 +424,7 @@
+ void CGSChat::ChannelUserLeft(CHAT chat, const gsi_char * channel, const gsi_char* user, int why, const gsi_char* reason, const gsi_char* kicker, void * obj )
+ {
+   CGSChat* pChat = (CGSChat*)obj;
+-  CryFixedStringT<32> nick = user;
++  CryFixedStringT<32> nick = user; // compat: const char* ctor
+ 	const char* tr = chatTranslateNick((char*)nick.c_str(),GAMESPY_NAMESPACE_EXT);
+ 	if(tr || ALLOW_GS_NICKS)
+ 	{
+@@ -435,7 +435,7 @@
+ void CGSChat::ChannelUserJoined(CHAT chat, const gsi_char * channel, const gsi_char* user, int mode, void * obj )
+ {
+ 	CGSChat* pChat = (CGSChat*)obj;
+-	CryFixedStringT<32> nick = user;
++	CryFixedStringT<32> nick = user; // compat: const char* ctor
+ 	const char* tr = chatTranslateNick((char*)nick.c_str(),GAMESPY_NAMESPACE_EXT);
+ 	if(tr || ALLOW_GS_NICKS)
+ 	{
+@@ -470,7 +470,7 @@
+ 		t_keys[i] = keys[i];
+ 		t_values[i] = values[i];
+ 	}
+-	CryFixedStringT<32> nick = user;
++	CryFixedStringT<32> nick = user; // compat: const char* ctor
+ 	const char* tr = chatTranslateNick((char*)nick.c_str(),GAMESPY_NAMESPACE_EXT);
+ 	if(tr || ALLOW_GS_NICKS)
+ 	{

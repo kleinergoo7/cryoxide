@@ -1,0 +1,24 @@
+--- a/CryEngine/CryAction/Network/BreakReplicator.h
++++ b/CryEngine/CryAction/Network/BreakReplicator.h
+@@ -12,14 +12,19 @@
+ #include "PlaneBreak.h"
+ #include "IBreakReplicatorListener.h"
+ #include "IBreakPlaybackStream.h"
+-#include "ExplosiveObjectState.h"
++#include "ExplosiveObjectState.h"
++#include "JointBreak.h" // compat: complete SJointBreakParams for NetHelpers instantiation
++#include "SimulateRemoveEntityParts.h" // compat: complete SSimulate*Message types
+ 
+ class CGameContext;
+ 
+ struct SProceduralBreak;
+ struct SDeformingBreak;
+ struct SExplosiveBreak;
+-struct SSimulateCreateEntityPartMessage;
++struct SSimulateCreateEntityPartMessage // compat: upstream only forward-declares this (never defined/used); GCC needs a complete type for CSimpleNetMessage instantiation
++{
++	void SerializeWith( TSerialize ser ) {}
++};
+ struct SSimulateRemoveEntityPartsMessage;
+ struct SExplosiveObjectState;
+ class CGenericRecordingListener;

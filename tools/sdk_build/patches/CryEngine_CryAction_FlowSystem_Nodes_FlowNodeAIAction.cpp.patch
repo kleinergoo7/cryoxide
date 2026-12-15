@@ -1,0 +1,14 @@
+--- a/CryEngine/CryAction/FlowSystem/Nodes/FlowNodeAIAction.cpp
++++ b/CryEngine/CryAction/FlowSystem/Nodes/FlowNodeAIAction.cpp
+@@ -3099,8 +3099,9 @@
+ 				if(IVehicle* pVehicle = pActor->GetLinkedVehicle())
+ 					if(IVehicleSeat* pSeat = pVehicle->GetSeatForPassenger(m_EntityId))				
+ 					{
+-						Matrix34 worldTM = pSeat->GetExitTM(pActor, false);
+-						if(pSeat->TestExitPosition(pActor, worldTM.GetTranslation(), NULL))
++						Matrix34 worldTM = pSeat->GetExitTM(pActor, false);
++						Vec3 exitPos = worldTM.GetTranslation(); // compat: lvalue for Vec3&
++						if(pSeat->TestExitPosition(pActor, exitPos, NULL))
+ 						{
+ 							Execute( pActInfo, "ACT_EXITVEHICLE" );
+ 							return;
