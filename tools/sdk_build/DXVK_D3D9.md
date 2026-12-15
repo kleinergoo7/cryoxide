@@ -29,6 +29,28 @@ Requires `include/vulkan/include` + `include/spirv/include` populated
 (symlinks to system Vulkan-Headers / a SPIRV-Headers clone satisfy
 meson's checks at `meson.build:43`).
 
+## Phase A verification (2026-12-15, done)
+
+- `tests/dxvk_standalone.cpp` — SDL2 window + DXVK-native D3D9:
+  `Direct3DCreate9`, HAL device creation, 600 cleared/presented frames,
+  resize with backbuffer-size change + device `Reset`, fullscreen
+  on/off with `Reset` — **all PASS** on AMD RX 580 (RADV).
+  Run with `DXVK_WSI_DRIVER=SDL2` (case-sensitive). The HWND in
+  `D3DPRESENT_PARAMETERS.hDeviceWindow` is the `SDL_Window*` cast —
+  DXVK's SDL WSI `fromHwnd` is a plain `reinterpret_cast`
+  (`include/native/wsi/native_sdl2.h`). Compile mirroring DXVK's own
+  include order: DXVK `include/` + `include/native/windows` **before**
+  the Wine windows dir.
+- `tests/abi_sizes.cpp` — type sizes under Wine headers vs. SDK shim
+  headers (`-DABI_MODE_WINE` with `-DNOMINMAX`, `-DABI_MODE_SDK`):
+  `DWORD/LONG/ULONG/HRESULT/BOOL` = 4 on both sides;
+  `DWORD_PTR/UINT_PTR/INT_PTR/LONG_PTR` = 8 on both sides;
+  `D3DMATRIX`/`D3DXMATRIX` = 64, `D3DCAPS9` = 304,
+  `D3DPRESENT_PARAMETERS` = 64 (`hDeviceWindow` at offset 32).
+  Only difference: `HANDLE` is 8 (`void*`, Wine/DXVK API side) vs. 4
+  (SDK-internal `CHandle<int,-1>`) — the D3D9 API boundary field is
+  `void*` on both sides, so this is representation, not mismatch.
+
 ## XRenderD3D9 probe (2026-12-15)
 
 Spot-compiled representative TUs with the SDK flags plus
