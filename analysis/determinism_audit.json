@@ -1,0 +1,41 @@
+{
+  "timestamp": "2026-12-15T04:05:47",
+  "criteria_version": 3,
+  "commands": {
+    "scenario": "target/debug/cryoxide-headless scenario --config config/engine.cfg --entities 6 --ticks 300",
+    "replay": "target/debug/cryoxide-headless replay --recording analysis/fixtures/sample.recording.bin",
+    "numerical": "cargo test -p cryoxide_core --lib matches_python_oracle"
+  },
+  "checks": {
+    "scenario_fingerprint_stable": {
+      "value": [
+        "da8e35b1a541d47f",
+        "da8e35b1a541d47f"
+      ],
+      "threshold": "two runs equal",
+      "pass": true
+    },
+    "scenario_snapshots_identical": {
+      "value": "IDENTICAL: snapshots match",
+      "threshold": "IDENTICAL",
+      "pass": true
+    },
+    "replay_pass": {
+      "value": "REPLAY PASS: final fingerprint matches (0x001ab6d334f65c24, 30000 ticks)",
+      "threshold": "REPLAY PASS",
+      "pass": true
+    },
+    "replayed_snapshot_identical": {
+      "value": "IDENTICAL: snapshots match",
+      "threshold": "IDENTICAL",
+      "pass": true
+    },
+    "oracle_differentials": {
+      "value": "9 passed / 0 failed",
+      "threshold": "all applicable oracle differentials pass",
+      "pass": true
+    }
+  },
+  "temporal_pct": 100.0,
+  "numerical_pct": 100.0
+}

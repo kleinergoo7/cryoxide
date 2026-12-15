@@ -285,8 +285,22 @@ def load_runtime_audit():
     return sessions[-1] if sessions else None
 
 
+def load_determinism_audit():
+    """analysis/determinism_audit.json (tools/determinism_audit.py):
+    temporal fidelity (replay/determinism) and numerical fidelity
+    (independent oracle differentials), or None."""
+    path = os.path.join(ROOT, "analysis", "determinism_audit.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        return json.load(open(path))
+    except Exception:
+        return None
+
+
 def build():
     runtime = load_runtime_audit()
+    determinism = load_determinism_audit()
     subs = []
     wsum = 0.0
     overall_fid = 0.0
@@ -324,6 +338,12 @@ def build():
             runtime_dims["stability"] = runtime.get("stability_pct", 0.0)
             if name in ("rendering-presentation", "app-executable"):
                 runtime_dims["visual_fidelity"] = runtime.get("visual_pct", 0.0)
+        if determinism is not None:
+            # Deterministic replay applies engine-wide; numerical
+            # agreement only where an independent oracle exists.
+            runtime_dims["temporal_fidelity"] = determinism.get("temporal_pct", 0.0)
+            if sub["independent_pct"] > 0:
+                runtime_dims["numerical_fidelity"] = determinism.get("numerical_pct", 0.0)
         sub["runtime_dimensions"] = runtime_dims
         # Non-compensatory: the lowest MEASURED dimension. Unmeasured
         # applicable dimensions are zero credit, so this is an upper

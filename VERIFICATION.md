@@ -4,6 +4,26 @@ All results below are from commands run in this workspace on
 2026-12-13 (Fedora 45 container, rustc/cargo 1.100.1). Re-run them
 with the commands shown; do not trust this file without re-running.
 
+## Temporal and numerical dimensions measured (2026-12-15, latest)
+
+`tools/determinism_audit.py` (thresholds in its docstring) →
+`analysis/determinism_audit.json`:
+
+```
+PASS scenario_fingerprint_stable    ['da8e35b1a541d47f', 'da8e35b1a541d47f']
+PASS scenario_snapshots_identical   IDENTICAL: snapshots match
+PASS replay_pass                    REPLAY PASS: final fingerprint matches (0x001ab6d334f65c24, 30000 ticks)
+PASS replayed_snapshot_identical    IDENTICAL: snapshots match
+PASS oracle_differentials           9 passed / 0 failed
+temporal_pct=100.0 numerical_pct=100.0
+```
+
+Folded into the criteria-v3 table (tools/fidelity.py): temporal applies
+engine-wide, numerical is credited only to subsystems with an
+INDEPENDENT_RUNTIME item. Accepted project fidelity remains 0.0% because
+other applicable dimensions are still unmeasured; the upper bound is
+unchanged at 18.2%.
+
 ## Gameplay performance fix (2026-12-15, latest)
 
 - **Symptom (audited):** after starting a game, frames took the 250 ms
