@@ -55,8 +55,39 @@ a force-included StdAfx wrapper from `shims/`.
 mkdir run && cd run
 ln -s $SDK_BUILD/lib*.so .
 ln -s $SDK_BUILD/libCryGame.so CryGame.dll   # CryLoadLibrary appends nothing on Linux
-MODULE_PATH=$PWD/ LD_LIBRARY_PATH=$SDK_BUILD $SDK_BUILD/CrysisDedicatedServer -dedicated
+ln -sfn <retail>/Game Game ; ln -sfn <retail>/Game game
+MODULE_PATH=$PWD/ LD_LIBRARY_PATH=$SDK_BUILD $SDK_BUILD/CrysisDedicatedServer -dedicated +map Multiplayer/IA/Armada
 ```
+
+## Client (windowed, DXVK D3D9)
+
+`cryrenderd3d9.so` (XRenderD3D9 + Common/D3D9 variant + native
+`d3dx9_compat.cpp`) links against DXVK's native `libdxvk_d3d9.so`.
+The client launcher (`CrysisClient`, from `shims/client_driver.cpp` +
+`shims/client_main.cpp`) owns one SDL2 window, hands it to the game
+via `startupParams.hWnd`/`CryGetSDLWindow()`, and the SDL2-ported
+`LinuxInput` is the sole SDL event poller (resize drives
+`r_Width`/`r_Height` cvars, which is how the D3D9 renderer resets).
+A separate client-variant `libCryInput.so` (in `clientinput/`) carries
+the real SDL2 input; the dedicated build keeps the no-device stub.
+
+Verified (2026-12-15): client boots under `gamescope --backend
+headless` (and directly on X11), creates the D3D9 device through DXVK
+on an RX 580, loads `Multiplayer/IA/Armada` from retail data, and runs
+the simulation/render loop steadily. See `DXVK_D3D9.md` for the
+gamescope launch command and the one open issue: a latent
+use-after-free in the shader-cache recompile path (`mfPostLoadFX`
+reads a freed selector) that crashes the plain build at Fallback
+shader load; the five shader-parser TUs are therefore built with ASAN
+(quarantine masks the UAF) until that engine bug is fixed properly.
+The dedicated server loads the same map to steady state with the
+NULL renderer.
+
+`fopenwrapper_basedir` is initialized from `getcwd()` at load in
+`WinBase.cpp` (absolute install root — required by CryPak's Linux
+`AdjustFileName`), and `_findfirst64` resolves directory components
+case-insensitively (CryPak lowercases search paths; the filesystem
+does not).
 
 Verified state: all 15 modules link with **zero unresolved symbols**
 (cross-module references resolve through the DT_NEEDED set; `gEnv`

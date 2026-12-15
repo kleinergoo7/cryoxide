@@ -1,0 +1,44 @@
+--- a/CryEngine/RenderDll/XRenderD3D9/D3DSystem.cpp
++++ b/CryEngine/RenderDll/XRenderD3D9/D3DSystem.cpp
+@@ -1120,6 +1120,10 @@
+ 	delete m_matProj;
+ }
+ 
++#if defined(LINUX)
++extern "C" struct SDL_Window; // compat: launcher-owned SDL window (Phase C)
++extern "C" SDL_Window *CryGetSDLWindow();
++#endif
+ bool CD3D9Renderer::SetWindow(int width, int height, bool fullscreen, WIN_HWND hWnd)
+ {
+ #ifdef WIN32
+@@ -1220,6 +1224,18 @@
+   if (!m_hWnd)
+     iConsole->Exit("Couldn't create window\n");
+ 
++#elif defined(LINUX)
++  // compat: adopt the launcher-created SDL window (passed in hWnd, or via
++  // CryGetSDLWindow() from the launcher). Single owner stays the launcher.
++  if (!hWnd)
++  {
++    hWnd = (WIN_HWND)CryGetSDLWindow();
++  }
++  m_hWnd = (HWND)hWnd;
++  if (!m_hWnd)
++    iConsole->Exit("Couldn't create window\n");
++  m_deskwidth = GetSystemMetrics(SM_CXSCREEN);
++  m_deskheight = GetSystemMetrics(SM_CYSCREEN);
+ #endif //WIN32
+   return true;
+ }
+@@ -1431,7 +1447,11 @@
+   {
+     if (Glhwnd == (WIN_HWND)1)
+       Glhwnd = 0;
++#if defined(LINUX)
++    m_bEditor = false; // compat: launcher-supplied SDL window is a game window (sentinel 1 above is the editor case)
++#else
+     m_bEditor = true;
++#endif
+     fullscreen = false;
+   }
+ 

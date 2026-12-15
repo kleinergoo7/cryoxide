@@ -838,7 +838,48 @@ void __finddata64_t::CopyFoundData(const char *rMatchedFileName)
 static bool dos_match(const char *pattern, const char *name)
 {
     if (strcmp(pattern, "*.*") == 0) return true;
-    return fnmatch(pattern, name, 0) == 0;
+    // CryPak lowercases search patterns (AdjustFileName) while on-disk
+    // names keep their case (GameData.pak), so match case-insensitively
+    // like the Win32 FindFirstFile this emulates.
+    return fnmatch(pattern, name, FNM_CASEFOLD) == 0;
+}
+// Resolve a directory path component-by-component, case-insensitively,
+// when the exact-case path does not exist (CryPak lowercases paths, the
+// Linux filesystem does not). Returns true and the resolved path on success.
+static bool resolve_dir_case_insensitive(const std::string &path, std::string &resolved)
+{
+    bool absolute = !path.empty() && path[0] == '/';
+    std::string current = absolute ? "/" : ".";
+    size_t i = 0;
+    while (i < path.size())
+    {
+        while (i < path.size() && path[i] == '/') i++;
+        if (i >= path.size()) break;
+        size_t j = path.find('/', i);
+        if (j == std::string::npos) j = path.size();
+        std::string comp = path.substr(i, j - i);
+        i = j;
+        if (comp == "." || comp == "..")
+        {
+            if (current != "/") current += "/";
+            current += comp;
+            continue;
+        }
+        DIR *d = opendir(current.c_str());
+        if (!d) return false;
+        std::string found;
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL)
+        {
+            if (strcasecmp(e->d_name, comp.c_str()) == 0) { found = e->d_name; break; }
+        }
+        closedir(d);
+        if (found.empty()) return false;
+        if (current != "/") current += "/";
+        current += found;
+    }
+    resolved = current;
+    return true;
 }
 intptr_t _findfirst64(const char *filespec, __finddata64_t *pFindData)
 {
@@ -861,6 +902,16 @@ intptr_t _findfirst64(const char *filespec, __finddata64_t *pFindData)
     strncpy(pFindData->m_ToMatch, pattern.c_str(), sizeof(pFindData->m_ToMatch) - 1);
     pFindData->m_ToMatch[sizeof(pFindData->m_ToMatch) - 1] = 0;
     pFindData->m_Dir = opendir(dirPart.c_str());
+    if (!pFindData->m_Dir)
+    {
+        std::string resolved;
+        if (resolve_dir_case_insensitive(dirPart, resolved))
+        {
+            strncpy(pFindData->m_DirectoryName, resolved.c_str(), sizeof(pFindData->m_DirectoryName) - 1);
+            pFindData->m_DirectoryName[sizeof(pFindData->m_DirectoryName) - 1] = 0;
+            pFindData->m_Dir = opendir(resolved.c_str());
+        }
+    }
     if (!pFindData->m_Dir) return -1;
     struct dirent *e;
     while ((e = readdir(pFindData->m_Dir)) != NULL)
@@ -892,5 +943,674 @@ int _findclose(intptr_t handle)
     return 0;
 }
 
-// CryPak.cpp (LINUX) references this launcher-provided base directory.
-const char *fopenwrapper_basedir = "";
+
+// ---------------------------------------------------------------------------
+// Window/display/string API surface used by the D3D9 renderer and DXUT.
+// HWND values are SDL_Window* casts (DXVK-native convention, verified in
+// Phase A); SDL is reached via dlopen so the dedicated server (no SDL
+// window, SDL may be absent) degrades to harmless no-ops.
+// ---------------------------------------------------------------------------
+#include "windows.h"
+#include <dlfcn.h>
+#include <map>
+
+typedef void *(*PFN_generic)();
+static void *sdl_sym(const char *name)
+{
+    static void *h = NULL;
+    if (!h)
+    {
+        h = dlopen("libSDL2-2.0.so.0", RTLD_LAZY | RTLD_GLOBAL);
+        if (!h) h = dlopen("libSDL2.so", RTLD_LAZY | RTLD_GLOBAL);
+        if (!h) return NULL;
+    }
+    return dlsym(h, name);
+}
+
+struct SDL_DisplayModeShim { unsigned int format; int w; int h; int refresh_rate; void *driverdata; };
+static bool sdl_display_mode(SDL_DisplayModeShim *mode)
+{
+    typedef int (*PFN_GetDisplayMode)(int, SDL_DisplayModeShim *);
+    PFN_GetDisplayMode fn = (PFN_GetDisplayMode)sdl_sym("SDL_GetDisplayMode");
+    return fn && fn(0, mode) == 0;
+}
+static bool sdl_window_size(void *hwnd, int *w, int *h)
+{
+    typedef void (*PFN_GetWindowSize)(void *, int *, int *);
+    PFN_GetWindowSize fn = (PFN_GetWindowSize)sdl_sym("SDL_GetWindowSize");
+    if (!fn || !hwnd) return false;
+    fn(hwnd, w, h);
+    return true;
+}
+static bool sdl_window_pos(void *hwnd, int *x, int *y)
+{
+    typedef void (*PFN_GetWindowPosition)(void *, int *, int *);
+    PFN_GetWindowPosition fn = (PFN_GetWindowPosition)sdl_sym("SDL_GetWindowPosition");
+    if (!fn || !hwnd) return false;
+    fn(hwnd, x, y);
+    return true;
+}
+
+static pthread_mutex_t g_styleMutex = PTHREAD_MUTEX_INITIALIZER;
+static std::map<void *, long> g_windowStyles;
+long GetWindowLongA(void *hwnd, int nIndex)
+{
+    (void)nIndex;
+    pthread_mutex_lock(&g_styleMutex);
+    std::map<void *, long>::iterator it = g_windowStyles.find(hwnd);
+    long v = it == g_windowStyles.end() ? 0 : it->second;
+    pthread_mutex_unlock(&g_styleMutex);
+    return v;
+}
+long GetWindowLongW(void *hwnd, int nIndex) { return GetWindowLongA(hwnd, nIndex); }
+int SetWindowLongA(void *hwnd, int nIndex, long dwNewLong)
+{
+    (void)nIndex;
+    pthread_mutex_lock(&g_styleMutex);
+    long prev = g_windowStyles[hwnd];
+    g_windowStyles[hwnd] = dwNewLong;
+    pthread_mutex_unlock(&g_styleMutex);
+    return (int)prev;
+}
+int SetWindowLongW(void *hwnd, int nIndex, long dwNewLong) { return SetWindowLongA(hwnd, nIndex, dwNewLong); }
+long SetWindowLongPtrA(void *hwnd, int nIndex, long dwNewLong) { return SetWindowLongA(hwnd, nIndex, dwNewLong); }
+long SetWindowLongPtrW(void *hwnd, int nIndex, long dwNewLong) { return SetWindowLongA(hwnd, nIndex, dwNewLong); }
+long GetWindowLongPtrA(void *hwnd, int nIndex) { return GetWindowLongA(hwnd, nIndex); }
+long GetWindowLongPtrW(void *hwnd, int nIndex) { return GetWindowLongA(hwnd, nIndex); }
+
+int SetWindowPos(void *hwnd, void *hwndInsertAfter, int x, int y, int cx, int cy, unsigned int uFlags)
+{
+    if (!hwnd) return FALSE;
+    typedef void (*PFN_SetWindowPosition)(void *, int, int);
+    typedef void (*PFN_SetWindowSize)(void *, int, int);
+    typedef void (*PFN_SetWindowAlwaysOnTop)(void *, int);
+    PFN_SetWindowPosition posFn = (PFN_SetWindowPosition)sdl_sym("SDL_SetWindowPosition");
+    PFN_SetWindowSize sizeFn = (PFN_SetWindowSize)sdl_sym("SDL_SetWindowSize");
+    PFN_SetWindowAlwaysOnTop topFn = (PFN_SetWindowAlwaysOnTop)sdl_sym("SDL_SetWindowAlwaysOnTop");
+    if (posFn && !(uFlags & SWP_NOMOVE)) posFn(hwnd, x, y);
+    if (sizeFn && !(uFlags & SWP_NOSIZE)) sizeFn(hwnd, cx, cy);
+    if (topFn && !(uFlags & SWP_NOZORDER))
+    {
+        if (hwndInsertAfter == (void *)(uintptr_t)-1) topFn(hwnd, 1);
+        else if (hwndInsertAfter == (void *)(uintptr_t)-2) topFn(hwnd, 0);
+    }
+    return TRUE;
+}
+int GetSystemMetrics(int nIndex)
+{
+    SDL_DisplayModeShim mode;
+    bool have = sdl_display_mode(&mode);
+    switch (nIndex)
+    {
+    case SM_CXSCREEN: case SM_CXFULLSCREEN: return have ? mode.w : 1920;
+    case SM_CYSCREEN: case SM_CYFULLSCREEN: return have ? mode.h : 1080;
+    case SM_CXDLGFRAME: case SM_CYDLGFRAME: return 3;
+    case SM_CYCAPTION: return 19;
+    default: return 0;
+    }
+}
+int GetClientRect(void *hwnd, void *lpRect)
+{
+    RECT *r = (RECT *)lpRect;
+    int w = 0, h = 0;
+    sdl_window_size(hwnd, &w, &h);
+    r->left = 0; r->top = 0; r->right = w; r->bottom = h;
+    return TRUE;
+}
+int GetWindowRect(void *hwnd, void *lpRect)
+{
+    RECT *r = (RECT *)lpRect;
+    int x = 0, y = 0, w = 0, h = 0;
+    sdl_window_pos(hwnd, &x, &y);
+    sdl_window_size(hwnd, &w, &h);
+    r->left = x; r->top = y; r->right = x + w; r->bottom = y + h;
+    return TRUE;
+}
+int ClientToScreen(void *hwnd, void *lpPoint)
+{
+    POINT *p = (POINT *)lpPoint;
+    int x = 0, y = 0;
+    sdl_window_pos(hwnd, &x, &y);
+    p->x += x; p->y += y;
+    return TRUE;
+}
+int ShowWindow(void *hwnd, int nCmdShow)
+{
+    if (!hwnd) return FALSE;
+    typedef void (*PFN)(void *);
+    const char *name = NULL;
+    switch (nCmdShow)
+    {
+    case 0: name = "SDL_HideWindow"; break;      // SW_HIDE
+    case 5: name = "SDL_ShowWindow"; break;      // SW_SHOW
+    case 1: name = "SDL_ShowWindow"; break;      // SW_SHOWNORMAL
+    case 3: name = "SDL_MaximizeWindow"; break;  // SW_SHOWMAXIMIZED
+    case 6: name = "SDL_MinimizeWindow"; break;  // SW_MINIMIZE
+    case 9: name = "SDL_RestoreWindow"; break;   // SW_RESTORE
+    default: name = "SDL_ShowWindow"; break;
+    }
+    PFN fn = (PFN)sdl_sym(name);
+    if (fn) fn(hwnd);
+    if (nCmdShow == 5 || nCmdShow == 1)
+    {
+        PFN raise = (PFN)sdl_sym("SDL_RaiseWindow");
+        if (raise) raise(hwnd);
+    }
+    return TRUE;
+}
+int IsWindow(void *hwnd) { return hwnd != NULL ? TRUE : FALSE; }
+int PeekMessageA(void *lpMsg, void *hwnd, unsigned int wMsgFilterMin, unsigned int wMsgFilterMax, unsigned int wRemoveMsg)
+{
+    (void)hwnd; (void)wMsgFilterMin; (void)wMsgFilterMax; (void)wRemoveMsg;
+    if (lpMsg) memset(lpMsg, 0, sizeof(MSG));
+    return FALSE;
+}
+int PeekMessageW(void *lpMsg, void *hwnd, unsigned int a, unsigned int b, unsigned int c) { return PeekMessageA(lpMsg, hwnd, a, b, c); }
+int TranslateMessage(const void *lpMsg) { (void)lpMsg; return TRUE; }
+long DispatchMessageA(const void *lpMsg) { (void)lpMsg; return 0; }
+long DispatchMessageW(const void *lpMsg) { (void)lpMsg; return 0; }
+void PostQuitMessage(int nExitCode)
+{
+    (void)nExitCode;
+    typedef int (*PFN_PushEvent)(void *);
+    PFN_PushEvent fn = (PFN_PushEvent)sdl_sym("SDL_PushEvent");
+    if (fn)
+    {
+        unsigned char ev[64];
+        memset(ev, 0, sizeof(ev));
+        *(unsigned int *)ev = 0x100; // SDL_QUIT
+        fn(ev);
+    }
+}
+void *GetModuleHandleA(const char *lpModuleName)
+{
+    (void)lpModuleName;
+    return (void *)(uintptr_t)1; // sentinel: GetProcAddress special-cases user32 names
+}
+void *GetModuleHandleW(const void *lpModuleName)
+{
+    (void)lpModuleName;
+    return (void *)(uintptr_t)1;
+}
+void *LoadLibraryA(const char *lpLibFileName)
+{
+    if (lpLibFileName && strstr(lpLibFileName, "user32"))
+        return (void *)(uintptr_t)1;
+    if (lpLibFileName && strstr(lpLibFileName, "d3d9"))
+        return dlopen("libdxvk_d3d9.so", RTLD_NOW | RTLD_GLOBAL);
+    return lpLibFileName ? dlopen(lpLibFileName, RTLD_NOW | RTLD_GLOBAL) : NULL;
+}
+void *LoadLibraryW(const void *lpLibFileName)
+{
+    if (!lpLibFileName) return NULL;
+    const wchar_t *w = (const wchar_t *)lpLibFileName;
+    char buf[512];
+    size_t i = 0;
+    for (; w[i] && i < sizeof(buf) - 1; ++i) buf[i] = (char)(w[i] & 0xFF);
+    buf[i] = 0;
+    return LoadLibraryA(buf);
+}
+void *MonitorFromWindow(void *hwnd, unsigned long dwFlags)
+{
+    (void)hwnd; (void)dwFlags;
+    return (void *)(uintptr_t)1; // primary monitor sentinel (matches DXUT_PRIMARY_MONITOR convention)
+}
+void *MonitorFromRect(const void *lprcScreenCoords, unsigned long dwFlags)
+{
+    (void)lprcScreenCoords; (void)dwFlags;
+    return (void *)(uintptr_t)1;
+}
+void *GetProcAddress(void *hModule, const char *lpProcName)
+{
+    if (!hModule || !lpProcName) return NULL;
+    if (hModule == (void *)(uintptr_t)1)
+    {
+        if (strcmp(lpProcName, "MonitorFromWindow") == 0) return (void *)&MonitorFromWindow;
+        if (strcmp(lpProcName, "MonitorFromRect") == 0) return (void *)&MonitorFromRect;
+        if (strcmp(lpProcName, "GetMonitorInfoA") == 0) return (void *)&GetMonitorInfoA;
+        if (strcmp(lpProcName, "GetMonitorInfoW") == 0) return (void *)&GetMonitorInfoW;
+        return NULL;
+    }
+    return dlsym(hModule, lpProcName);
+}
+
+
+int EnumDisplayMonitors(HDC hdc, const void *lprcClip, MONITORENUMPROC lpfnEnum, long dwData)
+{
+    (void)hdc; (void)lprcClip;
+    if (!lpfnEnum) return FALSE;
+    SDL_DisplayModeShim mode;
+    RECT rc;
+    rc.left = rc.top = 0;
+    if (sdl_display_mode(&mode)) { rc.right = mode.w; rc.bottom = mode.h; }
+    else { rc.right = 1920; rc.bottom = 1080; }
+    return lpfnEnum((HMONITOR)(uintptr_t)1, NULL, &rc, dwData);
+}
+int GetMonitorInfoA(HMONITOR hMonitor, MONITORINFO *lpmi)
+{
+    (void)hMonitor;
+    if (!lpmi || lpmi->cbSize < sizeof(MONITORINFO)) return FALSE;
+    SDL_DisplayModeShim mode;
+    RECT rc;
+    rc.left = rc.top = 0;
+    if (sdl_display_mode(&mode)) { rc.right = mode.w; rc.bottom = mode.h; }
+    else { rc.right = 1920; rc.bottom = 1080; }
+    lpmi->rcMonitor = rc;
+    lpmi->rcWork = rc;
+    lpmi->dwFlags = 1; // MONITORINFOF_PRIMARY
+    if (lpmi->cbSize >= sizeof(MONITORINFOEXA))
+    {
+        MONITORINFOEXA *ex = (MONITORINFOEXA *)lpmi;
+        strcpy(ex->szDevice, "\\\\.\\DISPLAY1");
+    }
+    return TRUE;
+}
+int GetMonitorInfoW(HMONITOR hMonitor, MONITORINFO *lpmi)
+{
+    if (!GetMonitorInfoA(hMonitor, lpmi)) return FALSE;
+    if (lpmi->cbSize >= sizeof(MONITORINFOEXW))
+    {
+        MONITORINFOEXW *ex = (MONITORINFOEXW *)lpmi;
+        const char *src = "\\\\.\\DISPLAY1";
+        for (int i = 0; i < 32; ++i) ex->szDevice[i] = (unsigned short)(unsigned char)src[i];
+    }
+    return TRUE;
+}
+int DXUTGetMonitorInfo(HMONITOR hMonitor, MONITORINFO *lpMonitorInfo)
+{
+    return GetMonitorInfoA(hMonitor, lpMonitorInfo);
+}
+void DXUTGetDesktopResolution(unsigned int AdapterOrdinal, unsigned int *pWidth, unsigned int *pHeight)
+{
+    (void)AdapterOrdinal;
+    SDL_DisplayModeShim mode;
+    if (sdl_display_mode(&mode)) { *pWidth = (unsigned int)mode.w; *pHeight = (unsigned int)mode.h; }
+    else { *pWidth = 1920; *pHeight = 1080; }
+}
+int EnumDisplaySettingsA(const char *lpszDeviceName, unsigned long iModeNum, DEVMODEA *lpDevMode)
+{
+    (void)lpszDeviceName;
+    if (!lpDevMode) return FALSE;
+    if (iModeNum != (unsigned long)-1 && iModeNum != 0) return FALSE; // ENUM_CURRENT_SETTINGS or mode 0: primary current mode
+    SDL_DisplayModeShim mode;
+    memset(lpDevMode, 0, sizeof(DEVMODEA));
+    lpDevMode->dmSize = sizeof(DEVMODEA);
+    if (sdl_display_mode(&mode))
+    {
+        lpDevMode->dmPelsWidth = (unsigned long)mode.w;
+        lpDevMode->dmPelsHeight = (unsigned long)mode.h;
+        lpDevMode->dmDisplayFrequency = (unsigned long)mode.refresh_rate;
+    }
+    lpDevMode->dmBitsPerPel = 32;
+    return TRUE;
+}
+int EnumDisplaySettingsW(const void *lpszDeviceName, unsigned long iModeNum, DEVMODEW *lpDevMode)
+{
+    (void)lpszDeviceName;
+    if (!lpDevMode) return FALSE;
+    if (iModeNum != (unsigned long)-1 && iModeNum != 0) return FALSE;
+    SDL_DisplayModeShim mode;
+    memset(lpDevMode, 0, sizeof(DEVMODEW));
+    lpDevMode->dmSize = sizeof(DEVMODEW);
+    if (sdl_display_mode(&mode))
+    {
+        lpDevMode->dmPelsWidth = (unsigned long)mode.w;
+        lpDevMode->dmPelsHeight = (unsigned long)mode.h;
+        lpDevMode->dmDisplayFrequency = (unsigned long)mode.refresh_rate;
+    }
+    lpDevMode->dmBitsPerPel = 32;
+    return TRUE;
+}
+int ChangeDisplaySettingsExA(const char *lpszDeviceName, DEVMODEA *lpDevMode, void *hwnd, unsigned long dwflags, void *lpParam)
+{
+    (void)lpszDeviceName; (void)dwflags; (void)lpParam;
+    typedef int (*PFN_SetWindowFullscreen)(void *, unsigned int);
+    PFN_SetWindowFullscreen fn = (PFN_SetWindowFullscreen)sdl_sym("SDL_SetWindowFullscreen");
+    if (!fn || !hwnd) return 0; // DISP_CHANGE_SUCCESSFUL
+    fn(hwnd, lpDevMode ? 1u /*SDL_WINDOW_FULLSCREEN*/ : 0u);
+    return 0;
+}
+int ChangeDisplaySettingsExW(const void *lpszDeviceName, DEVMODEW *lpDevMode, void *hwnd, unsigned long dwflags, void *lpParam)
+{
+    return ChangeDisplaySettingsExA(NULL, (DEVMODEA *)lpDevMode, hwnd, dwflags, lpParam);
+}
+int GetWindowTextLengthA(void *hwnd)
+{
+    typedef const char *(*PFN_GetWindowTitle)(void *);
+    PFN_GetWindowTitle fn = (PFN_GetWindowTitle)sdl_sym("SDL_GetWindowTitle");
+    const char *t = (fn && hwnd) ? fn(hwnd) : NULL;
+    return t ? (int)strlen(t) : 0;
+}
+int GetWindowTextLengthW(void *hwnd) { return GetWindowTextLengthA(hwnd); }
+int GetWindowTextA(void *hwnd, char *lpString, int nMaxCount)
+{
+    if (!lpString || nMaxCount <= 0) return 0;
+    typedef const char *(*PFN_GetWindowTitle)(void *);
+    PFN_GetWindowTitle fn = (PFN_GetWindowTitle)sdl_sym("SDL_GetWindowTitle");
+    const char *t = (fn && hwnd) ? fn(hwnd) : "";
+    strncpy(lpString, t, (size_t)nMaxCount - 1);
+    lpString[nMaxCount - 1] = 0;
+    return (int)strlen(lpString);
+}
+static int utf8_to_utf16(const char *src, int srcLen, unsigned short *dst, int dstLen)
+{
+    int inBytes = srcLen < 0 ? (int)strlen(src) + 1 : srcLen;
+    int out = 0;
+    int i = 0;
+    while (i < inBytes)
+    {
+        unsigned char c = (unsigned char)src[i];
+        unsigned int cp;
+        int adv;
+        if (c < 0x80) { cp = c; adv = 1; }
+        else if ((c & 0xE0) == 0xC0 && i + 1 < inBytes) { cp = ((c & 0x1F) << 6) | (src[i + 1] & 0x3F); adv = 2; }
+        else if ((c & 0xF0) == 0xE0 && i + 2 < inBytes) { cp = ((c & 0x0F) << 12) | ((src[i + 1] & 0x3F) << 6) | (src[i + 2] & 0x3F); adv = 3; }
+        else if ((c & 0xF8) == 0xF0 && i + 3 < inBytes) { cp = ((c & 0x07) << 18) | ((src[i + 1] & 0x3F) << 12) | ((src[i + 2] & 0x3F) << 6) | (src[i + 3] & 0x3F); adv = 4; }
+        else { cp = c; adv = 1; }
+        i += adv;
+        if (dst)
+        {
+            if (cp >= 0x10000)
+            {
+                if (out + 1 < dstLen) { dst[out++] = (unsigned short)(0xD800 + ((cp - 0x10000) >> 10)); }
+                if (out < dstLen) dst[out++] = (unsigned short)(0xDC00 + ((cp - 0x10000) & 0x3FF));
+            }
+            else if (out < dstLen) dst[out++] = (unsigned short)cp;
+        }
+        else out += (cp >= 0x10000) ? 2 : 1;
+        if (cp == 0) break;
+    }
+    return out;
+}
+static int utf16_to_utf8(const unsigned short *src, int srcLen, char *dst, int dstLen)
+{
+    int inChars = srcLen < 0 ? 0 : srcLen;
+    if (srcLen < 0) { while (src[inChars]) inChars++; inChars++; }
+    int out = 0;
+    int i = 0;
+    while (i < inChars)
+    {
+        unsigned int cp = src[i++];
+        if (cp >= 0xD800 && cp <= 0xDBFF && i < inChars)
+        {
+            unsigned int lo = src[i];
+            if (lo >= 0xDC00 && lo <= 0xDFFF) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); i++; }
+        }
+        char tmp[4];
+        int n;
+        if (cp < 0x80) { tmp[0] = (char)cp; n = 1; }
+        else if (cp < 0x800) { tmp[0] = (char)(0xC0 | (cp >> 6)); tmp[1] = (char)(0x80 | (cp & 0x3F)); n = 2; }
+        else if (cp < 0x10000) { tmp[0] = (char)(0xE0 | (cp >> 12)); tmp[1] = (char)(0x80 | ((cp >> 6) & 0x3F)); tmp[2] = (char)(0x80 | (cp & 0x3F)); n = 3; }
+        else { tmp[0] = (char)(0xF0 | (cp >> 18)); tmp[1] = (char)(0x80 | ((cp >> 12) & 0x3F)); tmp[2] = (char)(0x80 | ((cp >> 6) & 0x3F)); tmp[3] = (char)(0x80 | (cp & 0x3F)); n = 4; }
+        if (dst) { for (int k = 0; k < n && out < dstLen; ++k) dst[out++] = tmp[k]; }
+        else out += n;
+        if (cp == 0) break;
+    }
+    return out;
+}
+int MultiByteToWideChar(unsigned int CodePage, unsigned long dwFlags, const char *lpMultiByteStr, int cbMultiByte, void *lpWideCharStr, int cchWideChar)
+{
+    (void)CodePage; (void)dwFlags;
+    if (!lpMultiByteStr) return 0;
+    unsigned short *dst = (unsigned short *)lpWideCharStr;
+    int need = utf8_to_utf16(lpMultiByteStr, cbMultiByte, NULL, 0);
+    if (!dst || cchWideChar == 0) return need;
+    int written = utf8_to_utf16(lpMultiByteStr, cbMultiByte, dst, cchWideChar);
+    if (written > cchWideChar) written = cchWideChar;
+    if (written < cchWideChar) dst[written] = 0;
+    return written;
+}
+int WideCharToMultiByte(unsigned int CodePage, unsigned long dwFlags, const void *lpWideCharStr, int cchWideChar, char *lpMultiByteStr, int cbMultiByte, const char *lpDefaultChar, void *lpUsedDefaultChar)
+{
+    (void)CodePage; (void)dwFlags; (void)lpDefaultChar; (void)lpUsedDefaultChar;
+    if (!lpWideCharStr) return 0;
+    const unsigned short *src = (const unsigned short *)lpWideCharStr;
+    int need = utf16_to_utf8(src, cchWideChar, NULL, 0);
+    if (!lpMultiByteStr || cbMultiByte == 0) return need;
+    int written = utf16_to_utf8(src, cchWideChar, lpMultiByteStr, cbMultiByte);
+    if (written > cbMultiByte) written = cbMultiByte;
+    if (written < cbMultiByte) lpMultiByteStr[written] = 0;
+    return written;
+}
+int GetWindowTextW(void *hwnd, void *lpString, int nMaxCount)
+{
+    if (!lpString || nMaxCount <= 0) return 0;
+    char buf[1024];
+    GetWindowTextA(hwnd, buf, sizeof(buf));
+    return MultiByteToWideChar(0, 0, buf, -1, lpString, nMaxCount);
+}
+#ifndef STRSAFE_E_INSUFFICIENT_BUFFER
+#define STRSAFE_E_INSUFFICIENT_BUFFER ((HRESULT)0x8007007AL)
+#endif
+long StringCchCopyA(char *pszDest, size_t cchDest, const char *pszSrc)
+{
+    if (!pszDest || cchDest == 0 || !pszSrc) return E_INVALIDARG;
+    size_t len = strlen(pszSrc);
+    if (len >= cchDest) { strncpy(pszDest, pszSrc, cchDest - 1); pszDest[cchDest - 1] = 0; return STRSAFE_E_INSUFFICIENT_BUFFER; }
+    strcpy(pszDest, pszSrc);
+    return S_OK;
+}
+long StringCchCatA(char *pszDest, size_t cchDest, const char *pszSrc)
+{
+    if (!pszDest || cchDest == 0 || !pszSrc) return E_INVALIDARG;
+    size_t cur = strlen(pszDest);
+    if (cur >= cchDest) return STRSAFE_E_INSUFFICIENT_BUFFER;
+    return StringCchCopyA(pszDest + cur, cchDest - cur, pszSrc);
+}
+long StringCchPrintfA(char *pszDest, size_t cchDest, const char *pszFormat, ...)
+{
+    if (!pszDest || cchDest == 0 || !pszFormat) return E_INVALIDARG;
+    va_list ap;
+    va_start(ap, pszFormat);
+    int n = vsnprintf(pszDest, cchDest, pszFormat, ap);
+    va_end(ap);
+    if (n < 0) { pszDest[0] = 0; return E_FAIL; }
+    return (size_t)n >= cchDest ? STRSAFE_E_INSUFFICIENT_BUFFER : S_OK;
+}
+long StringCchCopyW(void *pszDest, size_t cchDest, const void *pszSrc)
+{
+    wchar_t *d = (wchar_t *)pszDest;
+    const wchar_t *s = (const wchar_t *)pszSrc;
+    if (!d || cchDest == 0 || !s) return E_INVALIDARG;
+    size_t len = wcslen(s);
+    if (len >= cchDest) { wcsncpy(d, s, cchDest - 1); d[cchDest - 1] = 0; return STRSAFE_E_INSUFFICIENT_BUFFER; }
+    wcscpy(d, s);
+    return S_OK;
+}
+long StringCchCatW(void *pszDest, size_t cchDest, const void *pszSrc)
+{
+    wchar_t *d = (wchar_t *)pszDest;
+    if (!d || cchDest == 0 || !pszSrc) return E_INVALIDARG;
+    size_t cur = wcslen(d);
+    if (cur >= cchDest) return STRSAFE_E_INSUFFICIENT_BUFFER;
+    return StringCchCopyW(d + cur, cchDest - cur, pszSrc);
+}
+long StringCchPrintfW(void *pszDest, size_t cchDest, const void *pszFormat, ...)
+{
+    wchar_t *d = (wchar_t *)pszDest;
+    const wchar_t *f = (const wchar_t *)pszFormat;
+    if (!d || cchDest == 0 || !f) return E_INVALIDARG;
+    va_list ap;
+    va_start(ap, pszFormat);
+    int n = vswprintf(d, cchDest, f, ap);
+    va_end(ap);
+    if (n < 0) { d[0] = 0; return E_FAIL; }
+    return (size_t)n >= cchDest ? STRSAFE_E_INSUFFICIENT_BUFFER : S_OK;
+}
+
+// CryPak.cpp (LINUX) references this launcher-provided base directory:
+// AdjustFileName prepends it to every relative path. It must be the
+// ABSOLUTE install root (cwd): with "" paths become "/game/..." (missing),
+// with "." a second AdjustFileName pass double-prefixes "./game/game/...".
+// Absolute paths short-circuit that logic (isAbsolutePath). Initialized
+// from getcwd() at library load, before any CryPak use.
+static char g_fopenwrapper_basedir_buf[4096] = "";
+const char *fopenwrapper_basedir = g_fopenwrapper_basedir_buf;
+__attribute__((constructor)) static void init_fopenwrapper_basedir()
+{
+    if (!getcwd(g_fopenwrapper_basedir_buf, sizeof(g_fopenwrapper_basedir_buf)))
+        strcpy(g_fopenwrapper_basedir_buf, ".");
+}
+
+unsigned long SetThreadExecutionState(unsigned long esFlags)
+{
+    (void)esFlags;
+    return 0; // previous state (ES_CONTINUOUS unset) - no power management on Linux server/desktop: no-op is correct
+}
+int IsIconic(void *hwnd)
+{
+    typedef unsigned int (*PFN_GetWindowFlags)(void *);
+    PFN_GetWindowFlags fn = (PFN_GetWindowFlags)sdl_sym("SDL_GetWindowFlags");
+    if (!fn || !hwnd) return FALSE;
+    return (fn(hwnd) & 0x00000040 /* SDL_WINDOW_MINIMIZED */) ? TRUE : FALSE;
+}
+int GetWindowPlacement(void *hwnd, WINDOWPLACEMENT *lpwndpl)
+{
+    if (!lpwndpl) return FALSE;
+    lpwndpl->length = sizeof(WINDOWPLACEMENT);
+    lpwndpl->flags = 0;
+    typedef unsigned int (*PFN_GetWindowFlags)(void *);
+    PFN_GetWindowFlags fn = (PFN_GetWindowFlags)sdl_sym("SDL_GetWindowFlags");
+    unsigned int fl = fn ? fn(hwnd) : 0;
+    lpwndpl->showCmd = (fl & 0x00000040) ? 2 /*SW_MINIMIZE*/ : (fl & 0x00000080 /*SDL_WINDOW_MAXIMIZED*/) ? 3 /*SW_SHOWMAXIMIZED*/ : 1 /*SW_SHOWNORMAL*/;
+    lpwndpl->ptMinPosition.x = lpwndpl->ptMinPosition.y = 0;
+    lpwndpl->ptMaxPosition.x = lpwndpl->ptMaxPosition.y = 0;
+    GetWindowRect(hwnd, &lpwndpl->rcNormalPosition);
+    return TRUE;
+}
+int SetWindowPlacement(void *hwnd, const WINDOWPLACEMENT *lpwndpl)
+{
+    if (!hwnd || !lpwndpl) return FALSE;
+    RECT r = lpwndpl->rcNormalPosition;
+    SetWindowPos(hwnd, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER);
+    if (lpwndpl->flags & WPF_RESTORETOMAXIMIZED)
+    {
+        typedef void (*PFN)(void *);
+        PFN fn = (PFN)sdl_sym("SDL_MaximizeWindow");
+        if (fn) fn(hwnd);
+    }
+    return TRUE;
+}
+int _wtoi(const void *str) { return (int)wcstol((const wchar_t *)str, NULL, 10); }
+int _wcsnicmp(const void *s1, const void *s2, size_t n) { return wcsncasecmp((const wchar_t *)s1, (const wchar_t *)s2, n); }
+void *GetDesktopWindow(void) { return (void *)(uintptr_t)1; }
+int lstrlenW(const void *lpString) { return lpString ? (int)wcslen((const wchar_t *)lpString) : 0; }
+int lstrlenA(const char *lpString) { return lpString ? (int)strlen(lpString) : 0; }
+int IsZoomed(void *hwnd)
+{
+    typedef unsigned int (*PFN_GetWindowFlags)(void *);
+    PFN_GetWindowFlags fn = (PFN_GetWindowFlags)sdl_sym("SDL_GetWindowFlags");
+    return (fn && hwnd && (fn(hwnd) & 0x00000080 /*SDL_WINDOW_MAXIMIZED*/)) ? TRUE : FALSE;
+}
+int IsWindowVisible(void *hwnd)
+{
+    typedef unsigned int (*PFN_GetWindowFlags)(void *);
+    PFN_GetWindowFlags fn = (PFN_GetWindowFlags)sdl_sym("SDL_GetWindowFlags");
+    if (!fn || !hwnd) return FALSE;
+    return (fn(hwnd) & 0x00000008 /*SDL_WINDOW_HIDDEN*/) ? FALSE : TRUE;
+}
+const void *GetCommandLineW(void)
+{
+    static wchar_t buf[8192];
+    const char *a = GetCommandLineA();
+    MultiByteToWideChar(0, 0, a, -1, buf, 8192);
+    return buf;
+}
+void **CommandLineToArgvW(const void *lpCmdLine, int *pNumArgs)
+{
+    const wchar_t *s = (const wchar_t *)lpCmdLine;
+    if (!s || !pNumArgs) return NULL;
+    // count args (quote-aware)
+    int count = 0;
+    {
+        const wchar_t *p = s;
+        bool inq = false;
+        bool token = false;
+        for (; *p; ++p)
+        {
+            if (*p == L'"') { inq = !inq; token = true; }
+            else if (!inq && (*p == L' ' || *p == L'\t')) { if (token) { count++; token = false; } }
+            else token = true;
+        }
+        if (token) count++;
+    }
+    wchar_t **argv = (wchar_t **)malloc(sizeof(wchar_t *) * (count + 1));
+    if (!argv) return NULL;
+    int idx = 0;
+    const wchar_t *p = s;
+    while (*p && idx < count)
+    {
+        while (*p == L' ' || *p == L'\t') p++;
+        if (!*p) break;
+        wchar_t buf[4096];
+        int n = 0;
+        bool inq = false;
+        for (; *p; ++p)
+        {
+            if (*p == L'"') { inq = !inq; continue; }
+            if (!inq && (*p == L' ' || *p == L'\t')) break;
+            if (n < 4095) buf[n++] = *p;
+        }
+        buf[n] = 0;
+        argv[idx++] = wcsdup(buf);
+    }
+    argv[idx] = NULL;
+    *pNumArgs = idx;
+    return (void **)argv;
+}
+int AdjustWindowRect(void *lpRect, unsigned long dwStyle, int bMenu)
+{
+    (void)bMenu;
+    RECT *r = (RECT *)lpRect;
+    if (!r) return FALSE;
+    if (dwStyle & WS_POPUP) return TRUE;
+    r->left -= 3; r->right += 3;
+    r->top -= 22; r->bottom += 3;
+    return TRUE;
+}
+
+HMONITOR DXUTMonitorFromWindow(HWND hwnd, DWORD dwFlags)
+{
+    (void)hwnd; (void)dwFlags;
+    return (HMONITOR)(uintptr_t)1; // primary monitor (DXUT_PRIMARY_MONITOR sentinel value used by DXUT itself)
+}
+short CryGetAsyncKeyState(int vKey)
+{
+    // Win32 virtual-key polling used by renderer/input paths. Map the
+    // common mouse buttons and keyboard keys through SDL state queried
+    // via dlsym (no-op returning 0 when SDL has no video initialized).
+    typedef unsigned int (*PFN_GetMouseState)(int *, int *);
+    typedef const unsigned char *(*PFN_GetKeyboardState)(int *);
+    if (vKey == 1 || vKey == 2 || vKey == 4) // VK_LBUTTON / VK_RBUTTON / VK_MBUTTON
+    {
+        PFN_GetMouseState fn = (PFN_GetMouseState)sdl_sym("SDL_GetMouseState");
+        if (!fn) return 0;
+        unsigned int buttons = fn(NULL, NULL);
+        unsigned int bit = vKey == 1 ? 1u : vKey == 2 ? 4u : 2u; // SDL_BUTTON_LEFT/MIDDLE/RIGHT masks 1/2/4 -> L/M/R = 1/4/2 below corrected
+        bit = vKey == 1 ? 1u : vKey == 2 ? 4u : 2u;
+        return (buttons & bit) ? (short)0x8000 : 0;
+    }
+    PFN_GetKeyboardState kfn = (PFN_GetKeyboardState)sdl_sym("SDL_GetKeyboardState");
+    if (!kfn) return 0;
+    const unsigned char *keys = kfn(NULL);
+    if (!keys) return 0;
+    int scancode = -1;
+    switch (vKey)
+    {
+    case 8: scancode = 42; break;   // VK_BACK -> SDL_SCANCODE_BACKSPACE
+    case 9: scancode = 43; break;   // VK_TAB
+    case 13: scancode = 40; break;  // VK_RETURN
+    case 27: scancode = 41; break;  // VK_ESCAPE
+    case 32: scancode = 44; break;  // VK_SPACE
+    case 37: scancode = 80; break;  // VK_LEFT
+    case 38: scancode = 82; break;  // VK_UP
+    case 39: scancode = 79; break;  // VK_RIGHT
+    case 40: scancode = 81; break;  // VK_DOWN
+    default:
+        if (vKey >= 'A' && vKey <= 'Z') scancode = 4 + (vKey - 'A'); // SDL_SCANCODE_A..Z = 4..29
+        else if (vKey >= '0' && vKey <= '9') scancode = 30 + (vKey - '0'); // SDL_SCANCODE_1..0 = 30..39 (0 at 39 handled: '0'->39 via formula 30+digit gives 40 for '9'... adjust below)
+        break;
+    }
+    if (vKey >= '0' && vKey <= '9') scancode = (vKey == '0') ? 39 : 30 + (vKey - '1');
+    return (scancode >= 0 && keys[scancode]) ? (short)0x8000 : 0;
+}

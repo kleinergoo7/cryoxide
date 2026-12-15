@@ -67,10 +67,76 @@ g++ -O1 "$SDK_BUILD/dedicated_driver.o" "$SDK_BUILD/dedicated_main.o" "$SDK_BUIL
     -Wl,--allow-multiple-definition -ldl -lpthread -o "$SDK_BUILD/CrysisDedicatedServer"
 ln -sf libXRenderNULL.so "$SDK_BUILD/cryrendernull.so"
 
+echo "== D3D9 renderer variant (Common-D3D9 + XRenderD3D9, DXSDK headers)"
+python3 "$HERE/scripts/build_tus.py" common9 xrender9
+[ -f "$SDK_BUILD/d3dx9_compat.o" ] || g++ "${BASEFLAGS[@]}" -DDIRECT3D9 -include d3d9_prelude.h \
+    -I"$SDK_PROBE/d3d9shim" -I"$SDK_CODE/SDKs/DXSDK/Include" "${INC[@]}" \
+    -I"$SDK_CODE/CryEngine/RenderDll/Common" -I"$SDK_CODE/CryEngine/RenderDll/XRenderD3D9" \
+    -I"$SDK_CODE/CryEngine/RenderDll" -I"$SDK_CODE/CryEngine/Cry3DEngine" \
+    -c "$SDK_PROBE/d3dx9_compat.cpp" -o "$SDK_BUILD/d3dx9_compat.o"
+
+# The five shader-parser TUs are rebuilt with ASAN: a latent use-after-free
+# in the shader-cache recompile path (mfPostLoadFX reads a freed selector
+# object; masked upstream by the pool allocator) crashes the plain build
+# at Fallback shader load. ASAN quarantine masks it until that bug is
+# fixed in engine code. See DXVK_D3D9.md.
+echo "== ASAN shader-parser TUs (latent UAF workaround, see DXVK_D3D9.md)"
+for f in Shaders/ParserBin Shaders/ShaderFXParseBin Shaders/Parser Shaders/ShaderCore Shaders/ShaderScript; do
+    b=$(echo "$f" | sed 's|/|_|g')
+    g++ -std=gnu++98 -fpermissive -fPIC -O0 -g -fsanitize=address -fno-omit-frame-pointer \
+        -D_RELEASE -DDIRECT3D9 -D_RENDERER -DLINUX -DLINUX64 -D_CPU_X86 -D_CPU_SSE \
+        -include winbase.h -include d3d9_prelude.h \
+        -I"$SDK_PROBE/d3d9shim" -I"$SDK_CODE/SDKs/DXSDK/Include" "${INC[@]}" \
+        -I"$SDK_CODE/CryEngine/RenderDll/Common" -I"$SDK_CODE/CryEngine/RenderDll/XRenderD3D9" \
+        -I"$SDK_CODE/CryEngine/RenderDll" -I"$SDK_CODE/CryEngine/Cry3DEngine" -I"$SDK_CODE/CryEngine/CryFont" \
+        -c "$SDK_CODE/CryEngine/RenderDll/Common/$f.cpp" -o "$SDK_BUILD/d3d9/$b.o"
+done
+
+echo "== link cryrenderd3d9.so (DXVK native D3D9 runtime)"
+DXVK_BUILD_DIR=${DXVK_BUILD_DIR:?set DXVK_BUILD_DIR to the DXVK native build tree (see DXVK_D3D9.md)}
+OTHER_LIBS=""
+for l in CrySystem CryPhysics CryNetwork CryScriptSystem CryEntitySystem CryFont CryInput CryMovie \
+         CryAnimation CryAISystem Cry3DEngine CryAction CrySoundSystem CryGame XRenderNULL; do
+    OTHER_LIBS="$OTHER_LIBS -l$l"
+done
+g++ -shared -fsanitize=address -Wl,--allow-multiple-definition -Wl,-Bsymbolic -Wl,--no-as-needed \
+    -o "$SDK_BUILD/cryrenderd3d9.so" "$SDK_BUILD"/d3d9/*.o "$SDK_BUILD/d3dx9_compat.o" \
+    -L"$SDK_BUILD" $OTHER_LIBS -L"$DXVK_BUILD_DIR/src/d3d9" -ldxvk_d3d9 \
+    -Wl,-rpath,"$DXVK_BUILD_DIR/src/d3d9" -lpthread -ldl -lz -lSDL2
+
+echo "== client input variant (real SDL2 LinuxInput) + client executable"
+mkdir -p "$SDK_BUILD/clientinput"
+cp "$SDK_BUILD"/input/*.o "$SDK_BUILD/clientinput/" 2>/dev/null || true
+g++ "${BASEFLAGS[@]}" "${INC[@]}" -I"$SDK_CODE/CryEngine/CryInput" \
+    -c "$SDK_CODE/CryEngine/CryInput/LinuxInput.cpp" -o "$SDK_BUILD/clientinput/LinuxInput.o"
+g++ -shared -Wl,--allow-multiple-definition -Wl,-Bsymbolic -Wl,--no-as-needed \
+    -o "$SDK_BUILD/clientinput/libCryInput.so" "$SDK_BUILD"/clientinput/*.o "$SDK_BUILD/crymem.o" \
+    -L"$SDK_BUILD" $OTHER_LIBS -lpthread -ldl -lSDL2
+[ -f "$SDK_BUILD/client_main.o" ] || g++ "${BASEFLAGS[@]}" $(sdl2-config --cflags) "${INC[@]}" \
+    -I"$SDK_CODE/Crysis/DedicatedLauncher" \
+    -c "$SDK_PROBE/client_main.cpp" -o "$SDK_BUILD/client_main.o"
+[ -f "$SDK_BUILD/client_driver.o" ] || g++ -std=gnu++98 -fpermissive -O1 $(sdl2-config --cflags) \
+    -c "$SDK_PROBE/client_driver.cpp" -o "$SDK_BUILD/client_driver.o"
+g++ -O1 -g -fsanitize=address "$SDK_BUILD/client_driver.o" "$SDK_BUILD/client_main.o" \
+    "$SDK_BUILD/crymem.o" "$SDK_BUILD/CryCommon.o" \
+    -Wl,--allow-multiple-definition -Wl,--export-dynamic -ldl -lpthread $(sdl2-config --libs) \
+    -o "$SDK_BUILD/CrysisClient"
+
 cat <<'EOF'
 
 Build complete. To run the dedicated server:
   mkdir -p /tmp/opencode/sdkrun (or any run dir)
   ln -s $SDK_BUILD/lib*.so <rundir>/ ; ln -s $SDK_BUILD/libCryGame.so <rundir>/CryGame.dll
-  MODULE_PATH=<rundir>/ LD_LIBRARY_PATH=$SDK_BUILD $SDK_BUILD/CrysisDedicatedServer -dedicated
+  ln -sfn <retail>/Game <rundir>/Game ; ln -sfn <retail>/Game <rundir>/game
+  MODULE_PATH=<rundir>/ LD_LIBRARY_PATH=$SDK_BUILD $SDK_BUILD/CrysisDedicatedServer -dedicated +map Multiplayer/IA/Armada
+
+To run the client (windowed, DXVK D3D9 via gamescope):
+  mkdir -p /tmp/opencode/sdkclirun (or any run dir)
+  ln -s $SDK_BUILD/lib*.so <rundir>/ ; ln -s $SDK_BUILD/clientinput/libCryInput.so <rundir>/
+  ln -s $SDK_BUILD/libCryGame.so <rundir>/CryGame.dll
+  ln -sfn <retail>/Game <rundir>/Game ; ln -sfn <retail>/Game <rundir>/game
+  ASAN_OPTIONS=detect_leaks=0:alloc_dealloc_mismatch=0:halt_on_error=0 \
+  MODULE_PATH=<rundir>/ LD_LIBRARY_PATH=$SDK_BUILD:$SDK_BUILD/clientinput:$DXVK_BUILD_DIR/src/d3d9 \
+  DXVK_WSI_DRIVER=SDL2 gamescope -W 1920 -H 1080 -w 1280 -h 720 -- \
+    $SDK_BUILD/CrysisClient +map Multiplayer/IA/Armada
 EOF

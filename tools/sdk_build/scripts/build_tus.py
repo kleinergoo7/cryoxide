@@ -32,6 +32,8 @@ CONFIGS = {
  'phys':   dict(src=E('CryPhysics'), out='phys', includes=BASE+inc(E('CryPhysics')), exclude=set(), force=None, extra=[]),
  'game':   dict(src=f'{SDK}/Crysis/GameDll', out='game', includes=BASE+inc(E('Cry3DEngine'),E('CryAction'),E('CryAnimation'),E('CryAISystem'),E('CryEntitySystem'),E('CryNetwork'),E('CryScriptSystem'),E('CryScriptSystem/Lua'),E('CrySoundSystem'),E('CrySoundSystem/FmodEx/inc'),f'{SDK}/Crysis/GameDll',f'{SDK}/SDKs/Scaleform/Include',f'{SDK}/SDKs/DXSDK/Include'), exclude={'Parachute'}, force='GameStdAfx.h', extra=[]),
  'nullown':dict(src=E('RenderDll/XRenderNULL'), out='null', includes=BASE+inc(E('RenderDll/Common'),E('RenderDll/XRenderNULL'),E('RenderDll')), exclude=set(), force='NullRendererStdAfx.h', extra=[]),
+ 'common9': dict(src=E('RenderDll/Common'), out='d3d9', includes=inc(f'{PROBE}/d3d9shim', f'{SDK}/SDKs/DXSDK/Include')+BASE+inc(E('RenderDll/Common'),E('RenderDll/XRenderNULL'),E('RenderDll'),E('Cry3DEngine'),E('CryFont'),E('RenderDll/Common/Textures/Image/NVDXT')), exclude={'FFT_SSE'}, force='d3d9_prelude.h', extra=[], d3d9=True),
+ 'xrender9': dict(src=E('RenderDll/XRenderD3D9'), out='d3d9', includes=inc(f'{PROBE}/d3d9shim', f'{SDK}/SDKs/DXSDK/Include')+BASE+inc(E('RenderDll/Common'),E('RenderDll/XRenderD3D9'),E('RenderDll'),E('Cry3DEngine'),E('CryFont')), exclude=set(), force='d3d9_prelude.h', extra=[], d3d9=True, skip_subdirs=('DXPS','OpenGL')),
  'null':   dict(src=E('RenderDll/Common'), out='null', includes=BASE+inc(E('RenderDll/Common'),E('RenderDll/XRenderNULL'),E('RenderDll'),E('Cry3DEngine'),E('CryFont'),E('RenderDll/Common/Textures/Image/NVDXT')), exclude={'FFT_SSE'}, force='null_renderer_prelude.h', extra=[]),
 }
 
@@ -49,6 +51,9 @@ def build(name):
         base = os.path.basename(f)[:-4]
         if base == 'StdAfx' or base.endswith('_PRX') or base in cfg['exclude']:
             continue
+        rel = os.path.relpath(f, cfg['src'])
+        if any(rel.startswith(d + '/') for d in cfg.get('skip_subdirs', ())):
+            continue
         obj = f"{OUT}/{cfg['out']}/{b}.o"
         if os.path.exists(obj):
             continue
@@ -57,12 +62,14 @@ def build(name):
     fails = []
     for b, f, obj in todo:
         cmd = FLAGS[:]
+        if cfg.get('d3d9'):
+            cmd = ['-DDIRECT3D9' if c == '-DNULL_RENDERER' else c for c in cmd]
         for pre in cfg.get('pre', []):
             cmd += ['-include', pre]
         if cfg['force']:
             cmd += ['-include', cfg['force']]
         cmd += cfg['includes'] + cfg['extra'] + ['-c', f, '-o', obj]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=PROBE)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=PROBE)
         if r.returncode != 0:
             fails.append(b)
             with open(obj[:-2] + '.err', 'w') as fh:

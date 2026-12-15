@@ -63,24 +63,58 @@ Spot-compiled representative TUs with the SDK flags plus
   `basetsd.h` typedefs (`INT64`/`UINT64`/`DWORD_PTR` widths differ
   under LP64 spellings) and an `rpcdce.h` macro collision.
 
+## Status update (2026-12-15, Phases B/C done)
+
+- **Renderer compiles and links**: `common9` (86 TUs) + `xrender9`
+  (27 TUs, DXPS/OpenGL excluded) build with `-DDIRECT3D9` against the
+  in-tree DXSDK headers + `d3d9shim/objbase.h` via `d3d9_prelude.h`
+  (the Wine-headers route was abandoned: Wine `windef.h` defines
+  `WIN64`/`WIN32` and flips SDK `platform.h` onto MSVC branches, and
+  its `signed __int64` typedefs are ill-formed for GCC). DXUT is kept
+  (not bypassed) with its Win32 surface shimmed in `WinBase.cpp`
+  (SDL-backed via dlsym).
+- **D3DX compat layer** (`shims/d3dx9_compat.cpp`, ~3100 lines):
+  CTAB parser proven against retail bytecode, `ID3DXBuffer`/
+  `ID3DXConstantTable`, texture/surface/filter/fill functions,
+  float16 conversions; `D3DXCompileShader` stubbed (cache-first
+  design makes it a fallback), save/disassemble stubbed.
+- **Client runs**: SDL2 launcher (`client_driver.cpp` owns the single
+  window, `CryGetSDLWindow()` accessor, `startupParams.hWnd`), SDL2
+  `LinuxInput` port (sole poller; resize → `r_Width`/`r_Height`
+  cvars), dedicated server and client both load
+  `Multiplayer/IA/Armada` from retail data and run steadily
+  (verified under `gamescope --backend headless` in a user namespace
+  — the sandbox `/tmp/.X11-unix` ownership blocks stock nested
+  gamescope; on a normal desktop use:
+  `gamescope -W 1920 -H 1080 -w 1280 -h 720 -- …CrysisClient +map Multiplayer/IA/Armada`).
+- **Open issue (non-ASAN crash)**: latent use-after-free in the
+  shader-cache recompile path — `mfPostLoadFX` reads a freed
+  `STechniqueSelector`/`CShader` after `SaveBinShader` deletes its
+  temp bin; masked upstream by the pool allocator (freed memory stays
+  valid). The five shader-parser TUs are built with ASAN in the
+  client build (quarantine masks the UAF; verified steady under
+  gamescope). Fixing the lifetime bug in engine code is the remaining
+  blocker for a plain build. Retail shader cache is v4.4 vs SDK 4.6 —
+  accepted-as-invalid (recompile from `.cfx` sources) is the current
+  path; direct v4.4 parsing crashes at the same site.
+
 ## Remaining work for the client build
 
-1. A D3D9 compat prelude reconciling Wine `basetsd.h`/`rpcdce.h`
-   typedefs with `LinuxSpecific.h` (same technique as the NULL build:
-   force-included shim header, documented patches only).
-2. Build the `DIRECT3D9` variant of `RenderDll/Common` (~86 TUs,
-   separate objects from the NULL variant) + `XRenderD3D9` (~45+
-   subdirs). `builder` needs per-config defines (`-DDIRECT3D9`
-   instead of `-DNULL_RENDERER`).
-3. D3DX runtime audit: Wine headers declare `d3dx9*.h`, but the
-   implementations live in the Wine PE `libd3dx9_43.dll`. Enumerate
-   the `D3DX*` symbols the renderer actually references; math is
-   mostly inline in `d3dx9math.h`; the rest need small native
-   implementations (texture loaders, matrix helpers are inline).
-4. Link `cryrenderd3d9.so` against DXVK's `libdxvk_d3d9.so`
-   (`Direct3DCreate9`) and SDL2; HWND creation in `D3DSystem.cpp`
-   must map to an SDL window handle (DXVK native WSI accepts an
-   SDL window via its `native_sdl2` bridge).
-5. `FFT_SSE.cpp` (excluded from NULL) is referenced by the D3D9
-   build's water/ocean paths — port the MSVC asm to intrinsics or
-   provide an FFT implementation behind the same interface.
+1. **Fix the `mfPostLoadFX` use-after-free** (see above) so the plain
+   (non-ASAN) build runs; then drop the ASAN shader-TU special case.
+2. **Real `D3DXCompileShader`** (SM2/SM3 HLSL→bytecode) if runtime
+   compilation beyond the shipped cache is required — currently a
+   stub returning an error buffer (engine falls back gracefully).
+   `libvkd3d-shader` (SM4+ only) does not cover `ps_2_0`/`vs_3_0`.
+3. **Scaleform**: still stubbed (`EXCLUDE_SCALEFORM_SDK` branches) —
+   menus/HUD render nothing; console-launched play works. Evaluate
+   Ruffle or an authorized Linux GFx build separately (weeks-scale).
+4. **FMOD**: no Linux FMOD Ex runtime in-tree; audio init degrades
+   silently (verified non-fatal). OpenAL Soft adapter is the bounded
+   path if audio is wanted.
+5. Minor: localization XMLs fail to load from `english*.pak`
+   (bind-root prefix mismatch), `CVAR ... is declared not synced`
+   prints garbage names (empty-CryString NULL conversion — root fix
+   is in `CryStringT::operator const_str`, deferred to a full
+   rebuild), dedicated-server pre-level render still relies on the
+   map being loaded during init (upstream sequencing, now reachable).

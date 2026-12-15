@@ -1070,3 +1070,29 @@ Rigid-body physics, terrain/heightfields, weapons/interaction,
 inventory, vehicles, AI/navigation, destruction, water/vegetation,
 animation, audio, UI/menus, and legacy proprietary asset loaders.
 See `IMPLEMENTATION.md` and `ROADMAP.md` for the prioritized order.
+
+## SDK reference build: native Linux client runs (2026-12-15)
+
+- **Original-sdk client launched via gamescope**: `tools/sdk_build/`
+  now also builds `cryrenderd3d9.so` (DIRECT3D9 variant, DXSDK headers
+  + minimal COM shim) linked against DXVK-native `libdxvk_d3d9.so`,
+  a native D3DX9 compat layer (CTAB parser validated on retail
+  bytecode, 35/35 tests), an SDL2 launcher owning the single window,
+  and the SDL2-ported `LinuxInput`. The client boots, creates the
+  D3D9 device on RX 580 (RADV), loads `Multiplayer/IA/Armada` from
+  retail data, and runs the steady loop under
+  `gamescope --backend headless` (in-sandbox) — see
+  `tools/sdk_build/DXVK_D3D9.md` for the desktop launch command.
+- Dedicated server likewise loads Armada to steady state (NULL
+  renderer) after the `fopenwrapper_basedir` absolute-path fix and
+  case-insensitive `_findfirst64` directory resolution.
+- **Known limitation (documented, not hidden)**: a latent
+  use-after-free in the shader-cache recompile path (`mfPostLoadFX`
+  reads a freed selector, masked upstream by the pool allocator)
+  crashes the plain build at Fallback shader load; the five
+  shader-parser TUs are built with ASAN in the client build until
+  that engine bug is fixed. `D3DXCompileShader` is stubbed
+  (cache-first design; SM2/3 HLSL compiler remains open).
+- This is reference-build tooling only: no CryOxide Rust behavior
+  changed, no fidelity claim made or altered. Evidence is runtime
+  logs under `tools/sdk_build/` (gamescope headless + direct X11).

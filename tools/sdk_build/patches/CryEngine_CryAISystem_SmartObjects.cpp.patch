@@ -1,0 +1,33 @@
+--- a/CryEngine/CryAISystem/SmartObjects.cpp
++++ b/CryEngine/CryAISystem/SmartObjects.cpp
+@@ -702,21 +702,27 @@
+ 
+ void CSmartObjects::String2StatePattern( const char* sPattern, CSmartObject::CStatePattern& pattern )
+ {
++	if (!sPattern) return; // compat: empty CryString converts to NULL (operator const char* returns m_str)
+ 	pattern.clear();
+ 	string item;
+ 	CSmartObject::DoubleVectorStates dvs;
+-	while ( sPattern )
++	while ( sPattern && *sPattern )
+ 	{
+ 		const char* i = strchr( sPattern, '|' );
+ 		if ( !i )
+ 		{
+ 			item = sPattern;
+-			--i;
++			if (!item.empty()) // compat: empty CryString may convert to NULL; skip empty items
++				String2States(item, dvs );
++			if ( !dvs.empty() )
++				pattern.push_back( dvs );
++			break; // compat: original "--i; sPattern=i+1" is UB on NULL strchr result (modern GCC exploits it)
+ 		}
+ 		else
+ 			item.assign( sPattern, i-sPattern );
+ 		
+-		String2States(item, dvs );
++		if (!item.empty()) // compat: empty CryString may convert to NULL; skip empty items
++			String2States(item, dvs );
+ 
+ 		if ( !dvs.empty() )
+ 			pattern.push_back( dvs );

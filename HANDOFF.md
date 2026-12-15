@@ -256,3 +256,24 @@ Older phase notes (retained as history):
 - `cargo llvm-cov` v0.9.4 is installed; coverage numbers in
   `TESTING.md` are measured — regenerate, don't hand-edit.
 - Keep the tree building and the executable launchable at all times.
+
+## SDK reference client (2026-12-15 update)
+
+- `tools/sdk_build/` now builds the full native SDK client:
+  `cryrenderd3d9.so` (DIRECT3D9, DXSDK headers + COM shim) +
+  `d3dx9_compat.cpp` + SDL2 launcher/input (`CrysisClient`). It boots
+  under gamescope (headless in-sandbox; desktop command in
+  `tools/sdk_build/DXVK_D3D9.md`), creates the DXVK D3D9 device,
+  loads retail `Multiplayer/IA/Armada`, and runs steadily.
+- Open issues recorded there: ASAN-masked `mfPostLoadFX` UAF in the
+  shader-cache recompile path (plain build crashes at Fallback),
+  stubbed `D3DXCompileShader`, stubbed Flash (menus black),
+  localization pak bind-root mismatch, empty-`CryString` NULL
+  conversion (local guards in place; global fix needs a full
+  rebuild), retail 1.1.1.6156 data vs newer SDK snapshot skew
+  (shader cache 4.4 vs 4.6).
+- Next reference-build steps if pursued: fix the `mfPostLoadFX`
+  lifetime bug in engine code (then drop ASAN), real SM2/3 HLSL
+  compiler evaluation, Scaleform decision (Ruffle spike vs accept
+  console-launched client), OpenAL adapter. None of these block
+  CryOxide Rust work.

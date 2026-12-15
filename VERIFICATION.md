@@ -4547,3 +4547,34 @@ Still a scoped sample, not a whole-crate cargo-mutants score.
   tool available; input-system ordering latency ≤1 tick; collision is
   AABB-approximated (no slopes/swimming); no external-title behavioral
   comparison has been performed, so no equivalence is claimed.
+
+## SDK reference client runtime verification (2026-12-15)
+
+Reference-build evidence (not a CryOxide differential claim):
+
+- **Phase A (DXVK standalone)**: SDL2 window + DXVK-native D3D9 —
+  device creation, 600 presents, resize+Reset, fullscreen toggle all
+  PASS on RX 580/RADV (`tools/sdk_build/tests/dxvk_standalone.cpp`).
+  ABI sizes Wine-vs-SDK identical except documented internal
+  `HANDLE` representation (`tests/abi_sizes.cpp`).
+- **D3DX compat**: CTAB parser validated on retail
+  `Shaders/Cache/D3D9` bytecode extracted from `ShaderCache.pak`
+  (constants/samples printed correctly); 35/35 standalone checks
+  (surface conversion, DXT round-trip, mip filter, fill callbacks,
+  half-float, ortho matrix).
+- **Client launch**: `CrysisClient +map Multiplayer/IA/Armada` under
+  `gamescope --backend headless` (user-namespace bind-mount for the
+  sandbox `/tmp/.X11-unix` ownership quirk) reaches the steady game
+  loop (level loaded, AI ticking, >90 s without crash at timeout
+  kill). Direct X11 launch also reaches device creation + shader
+  init. The plain (non-ASAN) build crashes at Fallback shader load
+  (latent `mfPostLoadFX` use-after-free, see `KNOWN_ISSUES.md`
+  addition via `tools/sdk_build/DXVK_D3D9.md`); ASAN build is the
+  verified configuration.
+- **Dedicated server**: same map loads to steady state with the NULL
+  renderer after the `fopenwrapper_basedir` absolute-cwd fix and
+  case-insensitive `_findfirst64` directory resolution; pre-level
+  render crash is the upstream unguarded `m_pObjManager` deref
+  (masked in retail by init-time map load).
+- No CryOxide workspace tests were affected (no crate changes);
+  `cargo test` state unchanged from the previous checkpoint.

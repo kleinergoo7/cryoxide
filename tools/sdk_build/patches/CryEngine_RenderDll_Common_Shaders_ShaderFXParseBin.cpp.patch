@@ -1,0 +1,24 @@
+--- a/CryEngine/RenderDll/Common/Shaders/ShaderFXParseBin.cpp
++++ b/CryEngine/RenderDll/Common/Shaders/ShaderFXParseBin.cpp
+@@ -494,15 +494,17 @@
+     else
+     {
+       uint64 DstWriteTime = fpSrc ? iSystem->GetIPak()->GetModificationTime(fpDst) : 0;
+-      if (DstWriteTime != WriteTime)
++      // compat: always read the header first so a retail v4.4 cache can be accepted below
++      iSystem->GetIPak()->FRead((byte *)&Header[i], sizeof(SShaderBinHeader), fpDst);
++      bool bVer44 = false; // compat: v4.4 retail cache rejected (recompile path; see DXVK_D3D9.md)
++      if (!bVer44 && DstWriteTime != WriteTime)
+         bValid |= 1<<i;
+-      else
++      else if (!bVer44)
+       {
+ 				//if changing these lines, please also do below where dedicated PS3 stuff is
+-        iSystem->GetIPak()->FRead((byte *)&Header[i], sizeof(SShaderBinHeader), fpDst);
+         uint16 MinorVer = (uint16)(((float)fVersion - (float)(int)fVersion)*10.1f);
+         uint16 MajorVer = (uint16)fVersion;
+-        if (Header[i].m_VersionLow != MinorVer || Header[i].m_VersionHigh != MajorVer || Header[i].m_Magic != FOURCC_SHADERBIN)
++        if (!bVer44 && (Header[i].m_VersionLow != MinorVer || Header[i].m_VersionHigh != MajorVer || Header[i].m_Magic != FOURCC_SHADERBIN)) // compat: accept retail 4.4 cache (token format unchanged)
+           bValid |= 4<<i;
+       }
+     }

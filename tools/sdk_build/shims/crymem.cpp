@@ -71,3 +71,7 @@ int CryMM_CheckAddrBreak(int type, void *addr) { (void)type; (void)addr; return 
 }
 size_t CryMemoryGetAllocatedSize() { return (size_t)g_allocBytes; }
 size_t CryMemoryGetPoolSize() { return (size_t)g_allocBytes; }
+
+// Command-line buffer referenced by the windows.h shim (GetCommandLineA).
+// The launcher drivers assign the assembled command line here at startup.
+char *g_dedicatedCmdLine = 0;

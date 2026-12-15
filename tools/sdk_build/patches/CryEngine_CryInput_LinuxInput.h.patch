@@ -1,0 +1,33 @@
+--- a/CryEngine/CryInput/LinuxInput.h
++++ b/CryEngine/CryInput/LinuxInput.h
+@@ -19,6 +19,12 @@
+ #include "BaseInput.h"
+ #include "InputDevice.h"
+ 
++// Provided by the client launcher (which owns SDL_Init / window creation);
++// declared here so LinuxInput does not need to know how the window is made.
++// Forward-declared to avoid pulling <SDL/SDL.h> into every includer.
++struct SDL_Window;
++extern "C" SDL_Window *CryGetSDLWindow();
++
+ class ILog;
+ 
+ class CLinuxInput : public CBaseInput
+@@ -58,7 +64,7 @@
+ 	virtual bool Init();
+ 	virtual void Update();
+ 	virtual const char *GetKeyName(const SInputEvent &event, bool bGUI);
+-	virtual bool IsOfDeviceType( EInputDeviceType type ) { return type == eIDT_Keyboard || type == eIDT_Mouse; }
++	virtual bool IsOfDeviceType( EInputDeviceType type ) const { return type == eIDT_Keyboard || type == eIDT_Mouse; }
+ 
+ private:
+ 	unsigned char Event2ASCII(const SInputEvent &event);
+@@ -70,7 +76,7 @@
+ 
+ 	unsigned m_lastKeySym;
+ 	int m_lastMod;
+-	unsigned m_lastUNICODE;
++	char m_lastText[32]; // last SDL_TEXTINPUT UTF-8 text (replaces SDL1 unicode field)
+ 
+ 	ILog *m_pLog;
+ 	ISystem *m_pSystem;

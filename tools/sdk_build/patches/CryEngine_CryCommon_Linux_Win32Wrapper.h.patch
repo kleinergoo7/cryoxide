@@ -1,6 +1,6 @@
 --- a/CryEngine/CryCommon/Linux_Win32Wrapper.h
 +++ b/CryEngine/CryCommon/Linux_Win32Wrapper.h
-@@ -1,635 +1,631 @@
+@@ -1,635 +1,635 @@
 -////////////////////////////////////////////////////////////////////////////
 -//
 -//  Crytek Engine Source File.
@@ -782,6 +782,7 @@
 +
 +typedef void (*LPOVERLAPPED_COMPLETION_ROUTINE)(DWORD dwErrorCode, DWORD dwNumberOfBytesTransfered, struct _OVERLAPPED *lpOverlapped);
 +
++#ifndef CRY_D3D9_PRELUDE_TYPES // compat: D3D9 prelude provides these (avoid duplicate definitions)
 +typedef struct tagRECT
 +{
 +	LONG    left;
@@ -795,6 +796,7 @@
 +  LONG  x;
 +  LONG  y;
 +} POINT, *PPOINT;
++#endif
 +
 +#ifndef _FILETIME_
 +#define _FILETIME_
@@ -834,6 +836,7 @@
 +	return 0;
 +}
 +
++#ifndef CRY_D3D9_PRELUDE_TYPES // compat: D3D9 prelude provides these
 +typedef struct _SYSTEMTIME{
 +	WORD wYear;
 +	WORD wMonth;
@@ -856,6 +859,7 @@
 +	short Milliseconds;
 +	short Weekday;
 +} TIME_FIELDS, *PTIME_FIELDS;
++#endif // !CRY_D3D9_PRELUDE_TYPES
 +
 +#define DAYSPERNORMALYEAR  365
 +#define DAYSPERLEAPYEAR    366
