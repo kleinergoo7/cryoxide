@@ -443,6 +443,11 @@ pub const WEAPON_RANGE: f32 = 100.0;
 /// distance fires a damaging projectile every attack cooldown.
 pub const AI_RANGED_RANGE: f32 = 25.0;
 pub const AI_RANGED_SPEED: f32 = 40.0;
+/// Radius (m) and minimum impact damage for explosive splash: impacts at
+/// or above the threshold damage every other entity within the radius
+/// with linear falloff.
+pub const EXPLOSION_RADIUS: f32 = 4.0;
+pub const EXPLOSION_MIN_DAMAGE: f32 = 20.0;
 pub const WEAPON_DAMAGE: f32 = 25.0;
 /// Centre-to-centre radius (metres, inclusive) for destruction splash:
 /// a destroyed collider splashes every other destructible collider whose
@@ -2589,7 +2594,8 @@ impl Simulation {
         // non-owner alive entity AABB (expanded by body radius) deal
         // their damage once and are removed.
         {
-            let mut impacts: Vec<(u64, u64, f32)> = Vec::new();
+            // (body id, target entity, damage, impact position, owner)
+            let mut impacts: Vec<(u64, u64, f32, Vec3, Option<u64>)> = Vec::new();
             let mut static_impacts: Vec<(u64, usize, f32)> = Vec::new();
             for b in &self.bodies {
                 if !(b.damage_on_impact > 0.0) {
@@ -2610,7 +2616,7 @@ impl Simulation {
                     // positional correction can leave bodies a hair
                     // beyond exact contact distance.
                     if (b.position - closest).length() <= b.radius + 0.05 {
-                        impacts.push((b.id, e.id, b.damage_on_impact));
+                        impacts.push((b.id, e.id, b.damage_on_impact, b.position, b.owner));
                         hit_entity = true;
                         break;
                     }
@@ -2687,9 +2693,9 @@ impl Simulation {
                 }
             }
             if !impacts.is_empty() {
-                let hit_bodies: Vec<u64> = impacts.iter().map(|(bid, _, _)| *bid).collect();
+                let hit_bodies: Vec<u64> = impacts.iter().map(|(bid, _, _, _, _)| *bid).collect();
                 self.bodies.retain(|b| !hit_bodies.contains(&b.id));
-                for (bid, target, damage) in impacts {
+                for (bid, target, damage, pos, owner) in impacts {
                     if let Some(e) = self.entities.iter_mut().find(|e| e.id == target) {
                         if e.alive {
                             e.health = (e.health - damage).max(0.0);
@@ -2703,6 +2709,30 @@ impl Simulation {
                                 entity: target,
                                 kind: EventKind::Damaged { amount: damage, health_after: e.health },
                             });
+                        }
+                    }
+                    // Explosive splash (grenade-class impacts): every
+                    // other alive entity within EXPLOSION_RADIUS takes
+                    // linearly-falling damage. The direct target already
+                    // took the full impact and the owner is excluded
+                    // (same convention as direct impacts); entity order
+                    // keeps it deterministic.
+                    if damage >= EXPLOSION_MIN_DAMAGE {
+                        for e in self.entities.iter_mut() {
+                            if !e.alive || e.id == target || Some(e.id) == owner {
+                                continue;
+                            }
+                            let c = Vec3::new(e.position.x, e.position.y + e.height * 0.5, e.position.z);
+                            let d = (c - pos).length();
+                            if d < EXPLOSION_RADIUS {
+                                let amount = damage * (1.0 - d / EXPLOSION_RADIUS);
+                                e.health = (e.health - amount).max(0.0);
+                                new_events.push(Event {
+                                    tick,
+                                    entity: e.id,
+                                    kind: EventKind::Damaged { amount, health_after: e.health },
+                                });
+                            }
                         }
                     }
                 }
@@ -3572,6 +3602,28 @@ mod tests {
         sim.step(&InputFrame { throw_grenade: true, aim: Vec3::new(0.0, 0.0, -1.0), ..Default::default() }).unwrap();
         let b = &sim.bodies()[1];
         assert!(b.velocity.z < 0.0 && b.velocity.x.abs() < 1e-6, "explicit aim wins: {:?}", b.velocity);
+    }
+
+    #[test]
+    fn grenade_splash_damages_nearby_entities_with_falloff() {
+        let mut sim = Simulation::new(EngineConfig { gravity: 0.0, friction: 1.0, ..cfg() });
+        let shooter = sim.spawn(Vec3::ZERO, 100.0).unwrap();
+        let target = sim.spawn(Vec3::new(4.0, 0.0, 0.0), 100.0).unwrap();
+        // Bystander 2 m behind the target (inside the 4 m radius) and
+        // one far outside it.
+        let near = sim.spawn(Vec3::new(6.0, 0.0, 0.0), 100.0).unwrap();
+        let far = sim.spawn(Vec3::new(30.0, 0.0, 0.0), 100.0).unwrap();
+        sim.give_item(shooter, ItemKind::Grenade, 1).unwrap();
+        sim.use_item(shooter, ItemKind::Grenade, Vec3::new(1.0, 0.0, 0.0)).unwrap();
+        for _ in 0..3 {
+            sim.step(&InputFrame::default()).unwrap();
+        }
+        let hp = |id| sim.entity(id).unwrap().health;
+        assert_eq!(hp(target), 60.0, "direct target keeps the single full impact");
+        let near_hp = hp(near);
+        assert!(near_hp < 100.0 && near_hp > 60.0, "splash falloff: {near_hp}");
+        assert_eq!(hp(far), 100.0, "outside the radius");
+        assert_eq!(hp(shooter), 100.0, "owner excluded");
     }
 
     #[test]
