@@ -61,16 +61,24 @@
   rebuilt automatically after destruction (callers must rebuild).
   Trees have no trunk collision; water has no currents/diving/
   floating bodies beyond entity buoyancy.
-- **Spawn view (2026-12-15, FIXED):** the in-game view was filled by type-1
-  static objects the spawn point was embedded in. Fixed by a clearance search
-  over the decoded static world AABBs (CE->Bevy converted, 6 m margin, rings up
-  to 128 m, terrain-snapped): the spawn moves from (1451.7,103.4,-2104.6) to
-  (1468.7,120.9,-2087.6) and the frame shows blue sky (53,100,181) instead of
-  uniform grey. Verified with Bevy's own screenshot API
-  (`CRYOXIDE_SCREENSHOT`/`_AT`, immune to window stacking). Remaining visual
-  noise: grey surfaces still visible in the lower half (other statics/water
-  plane) - next visual pass. The `CRYOXIDE_STATIC_DEBUG` probe and the
-  `CRYOXIDE_SPAWN_LEVEL` comparison hook stay as diagnostics.
+- **In-game grey view (2026-12-15, OPEN, critical visual defect):** menu
+  frames render the scene, but once gameplay starts most of the frame is
+  uniform (111,111,111) (verified with Bevy's own screenshot API, so this is
+  the renderer's output, not a window-capture artifact). Bisect with
+  `CRYOXIDE_HIDE_WORLD`: hiding `statics` restores the scene; hiding any
+  other single category does not. Caveat: material indices are allocated
+  while spawning categories, so the bisect may be confounded - not yet
+  conclusive. Spawn-clearance (static world AABB search, 6 m margin) moved
+  the spawn off the nearest rock and is committed, but the grey persists;
+  the record bbox vs transformed model geometry differ by up to ~15 m
+  (documented), so the clearance margin may be too small or the bbox
+  convention incomplete. NEXT: hide categories while keeping material index
+  allocation stable (or log the material index per spawned mesh), and
+  raycast in the presentation space against the merged static meshes to
+  identify the covering triangle exactly. The sky gradient fix, spawn move,
+  `CRYOXIDE_HIDE_WORLD`/`CRYOXIDE_NO_FOG`/`CRYOXIDE_NO_SKY` toggles and the
+  in-app screenshot hook (`CRYOXIDE_SCREENSHOT`) are committed diagnostics.
+
 
 
 
