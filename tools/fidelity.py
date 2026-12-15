@@ -11,6 +11,7 @@ the JSON are appended by hand (see SNAPSHOT_NOTE in the output).
 """
 import json
 import os
+import re
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,6 +64,38 @@ THRESHOLDS = (0, 10, 25, 50, 75, 90, 95, 100)
 # physics) are driven by synthetic scenarios, and the decompilation
 # targets are binary-semantics only - asset compatibility is not
 # applicable there.
+# Documented-quirk ownership by ID prefix (QUIRKS.md). "Reproduced" and
+# "Corrected" count as handled (matched or deliberately diverged and
+# documented); "Documented-only"/"Unresolved" earn no verified credit.
+QUIRK_SUBSYSTEM = {
+    "CPU": "decompilation-targets",
+    "SWAP": "decompilation-targets",
+    "DDS": "rendering-presentation",
+    "HM": "terrain-heightmap",
+    "CGF": "legacy-assets",
+    "BAI": "ai-navigation",
+    "CAF": "animation-data",
+}
+
+
+def quirk_scores(text):
+    """Per-subsystem percentage of documented quirks that are handled."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"\|\s*Q-([A-Z]+)-\d+\s*\|.*\|\s*([^|]+?)\s*\|\s*$", line)
+        if not m:
+            continue
+        sub = QUIRK_SUBSYSTEM.get(m.group(1))
+        if not sub:
+            continue
+        status = m.group(2).strip().lower()
+        d = out.setdefault(sub, {"handled": 0, "total": 0})
+        d["total"] += 1
+        if status.startswith("reproduced") or status.startswith("corrected"):
+            d["handled"] += 1
+    return {k: round(100.0 * v["handled"] / v["total"], 1) for k, v in out.items()}
+
+
 ASSET_COMPAT_SUBSYSTEMS = {
     "simulation-core", "terrain-heightmap", "rendering-presentation",
     "animation-data", "legacy-assets", "audio", "app-executable",
@@ -333,6 +366,8 @@ def load_mutation_audit():
 
 
 def build():
+    quirks_md = open(os.path.join(ROOT, "QUIRKS.md")).read()
+    quirk_pct = quirk_scores(quirks_md)
     runtime = load_runtime_audit()
     determinism = load_determinism_audit()
     integration = load_integration_audit()
@@ -374,6 +409,8 @@ def build():
             runtime_dims["stability"] = runtime.get("stability_pct", 0.0)
             if name in ("rendering-presentation", "app-executable"):
                 runtime_dims["visual_fidelity"] = runtime.get("visual_pct", 0.0)
+        if name in quirk_pct:
+            runtime_dims["quirks"] = quirk_pct[name]
         if integration is not None:
             runtime_dims["runtime_integration"] = integration.get("runtime_integration_pct", 0.0)
             runtime_dims["edge_cases"] = integration.get("edge_cases_pct", 0.0)
@@ -417,9 +454,7 @@ def build():
     cov = {"tool": "cargo-llvm-cov v0.9.4", "core_lines_pct": 91.57,
            "workspace_lines_pct": 87.85, "app_main_lines_pct": 26.16,
            "measured": "cargo llvm-cov --workspace --summary-only"}
-    # quirks: count documented IDs in QUIRKS.md
-    quirks_md = open(os.path.join(ROOT, "QUIRKS.md")).read()
-    import re
+    # quirks: documented IDs (QUIRKS.md read at the top of build()).
     quirk_ids = sorted(set(re.findall(r"Q-[A-Z]+-\d+", quirks_md)))
     data = {
         "schema": 2,

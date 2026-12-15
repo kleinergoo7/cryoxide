@@ -11,8 +11,8 @@
     "non_compensatory": {
       "accepted_pct": 0.0,
       "accepted_milestone": 0,
-      "project_upper_bound_pct": 18.2,
-      "milestone_upper_bound": 10,
+      "project_upper_bound_pct": 0.0,
+      "milestone_upper_bound": 0,
       "unmeasured_dimensions": [
         "animation_fidelity",
         "asset_compatibility",
@@ -600,6 +600,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "quirks": 100.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
@@ -616,8 +617,7 @@
         "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
-        "mutation_testing",
-        "quirks"
+        "mutation_testing"
       ]
     },
     {
@@ -871,13 +871,14 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "quirks": 0.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0,
         "asset_compatibility": 100.0
       },
-      "accepted_upper_bound_pct": 25.0,
+      "accepted_upper_bound_pct": 0.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
@@ -887,8 +888,7 @@
         "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
-        "mutation_testing",
-        "quirks"
+        "mutation_testing"
       ]
     },
     {
@@ -1009,13 +1009,14 @@
         "performance": 100.0,
         "stability": 100.0,
         "visual_fidelity": 100.0,
+        "quirks": 0.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
         "numerical_fidelity": 100.0,
         "asset_compatibility": 100.0
       },
-      "accepted_upper_bound_pct": 30.0,
+      "accepted_upper_bound_pct": 0.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
@@ -1024,8 +1025,7 @@
         "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
-        "mutation_testing",
-        "quirks"
+        "mutation_testing"
       ]
     },
     {
@@ -1125,6 +1125,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "quirks": 0.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "mutation_testing": 100.0,
@@ -1133,7 +1134,7 @@
         "animation_fidelity": 100.0,
         "asset_compatibility": 100.0
       },
-      "accepted_upper_bound_pct": 25.0,
+      "accepted_upper_bound_pct": 0.0,
       "accepted_pct": 0.0,
       "unmeasured_dimensions": [
         "decompilation_analysis",
@@ -1141,8 +1142,7 @@
         "visual_fidelity",
         "audio_fidelity",
         "physics_fidelity",
-        "gameplay_completeness",
-        "quirks"
+        "gameplay_completeness"
       ]
     },
     {
@@ -1399,6 +1399,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "quirks": 50.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
@@ -1415,8 +1416,7 @@
         "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
-        "mutation_testing",
-        "quirks"
+        "mutation_testing"
       ]
     },
     {
@@ -1486,6 +1486,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
+        "quirks": 100.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
@@ -1502,8 +1503,7 @@
         "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
-        "mutation_testing",
-        "quirks"
+        "mutation_testing"
       ]
     },
     {
@@ -5388,6 +5388,63 @@
           "accepted_milestone": 0,
           "project_upper_bound_pct": 18.2,
           "milestone_upper_bound": 10,
+          "unmeasured_dimensions": [
+            "animation_fidelity",
+            "asset_compatibility",
+            "audio_fidelity",
+            "decompilation_analysis",
+            "gameplay_completeness",
+            "mutation_testing",
+            "physics_fidelity",
+            "quirks",
+            "structural_understanding",
+            "visual_fidelity"
+          ],
+          "runtime_measured_dimensions": {
+            "performance": 100.0,
+            "stability": 100.0,
+            "runtime_integration": 100.0,
+            "edge_cases": 100.0,
+            "temporal_fidelity": 100.0,
+            "numerical_fidelity": 100.0,
+            "asset_compatibility": 100.0
+          },
+          "runtime_gate_required": true,
+          "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+        }
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 37.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 3,
+      "trigger": "quirks dimension measured from QUIRKS.md (16 documented: 9 reproduced, 1 corrected, 6 documented-only). Handled = reproduced/corrected: decompilation-targets 100 (6/6), ai-navigation 100 (2/2), legacy-assets 50 (2/4), rendering-presentation 0 (DDS-1/2 documented-only), terrain-heightmap 0 (HM-1), animation-data 0 (CAF-1). With documented-only quirks scoring zero, the project upper bound drops 18.2 -> 0.0 and the provisional milestone to 0: no milestone is reachable until those quirks are reproduced, explicitly corrected with justification, or classified N/A with evidence.",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 53.2,
+        "independent_pct": 38.2,
+        "non_compensatory": {
+          "accepted_pct": 0.0,
+          "accepted_milestone": 0,
+          "project_upper_bound_pct": 0.0,
+          "milestone_upper_bound": 0,
           "unmeasured_dimensions": [
             "animation_fidelity",
             "asset_compatibility",
