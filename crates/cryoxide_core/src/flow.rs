@@ -2,7 +2,8 @@
 //!
 //! Supported classes (the mission's scripting primitives used by
 //! objectives): `Time:Delay` (schedules its output `delay` ticks
-//! later), `Logic:Any` (fires on any input), `Mission:SetGameToken`
+//! later), `Logic:Any` (fires on any input), `Logic:Once` (fires once),
+//! `Logic:All` (fires when every declared input port was received), `Mission:SetGameToken`
 //! (`gametoken_Token` := `Value`) and `Mission:CheckGameToken`
 //! (emits `True`/`False` by comparing the token to `CheckValue`).
 //! Every other class is a no-op sink (documented; the graph still
@@ -211,6 +212,10 @@ pub struct FlowGraphRuntime {
     areas: Vec<MissionArea>,
     /// Last-known inside state per area name (spatial triggers).
     area_inside: BTreeMap<String, bool>,
+    /// Logic:Once nodes that already fired.
+    once_fired: std::collections::BTreeSet<u32>,
+    /// Logic:All nodes and the input ports received so far.
+    all_seen: BTreeMap<u32, std::collections::BTreeSet<String>>,
 }
 
 /// Hard bound on events processed per `step` (loop protection).
@@ -394,6 +399,32 @@ impl FlowGraphRuntime {
         let Some(n) = graph.nodes.iter().find(|n| n.id == node) else { return };
         match n.class.as_str() {
             "Logic:Any" => self.emit(graph, node, "out"),
+            // Fires "out" only on the first activation.
+            "Logic:Once" => {
+                if self.once_fired.insert(node) {
+                    self.emit(graph, node, "out");
+                }
+            }
+            // Fires "out" once every declared input port has been
+            // received at least once, then resets for the next cycle.
+            // Declared ports = static Inputs keys plus edge targets.
+            "Logic:All" => {
+                let mut expected: std::collections::BTreeSet<String> =
+                    n.inputs.iter().map(|(k, _)| k.clone()).collect();
+                for e in &graph.edges {
+                    if e.node_in == node {
+                        expected.insert(e.port_in.clone());
+                    }
+                }
+                let seen = self.all_seen.entry(node).or_default();
+                if in_port != "out" {
+                    seen.insert(in_port.to_string());
+                }
+                if !expected.is_empty() && expected.is_subset(seen) {
+                    seen.clear();
+                    self.emit(graph, node, "out");
+                }
+            }
             "Time:Delay" => {
                 let delay: u64 = n.input("delay").and_then(|v| v.parse().ok()).unwrap_or(0);
                 let due = self.tick + delay;
@@ -882,5 +913,33 @@ mod tests {
         let ev = rt.step(&dis[0]);
         assert_eq!(ev.len(), 1);
         assert_eq!(ev[0].node, 1);
+    }
+
+    #[test]
+    fn logic_once_suppresses_and_logic_all_waits_for_every_port() {
+        const G: &str = r#"<FlowGraph Group="T" enabled="1">
+ <Nodes>
+  <Node Id="1" Class="Logic:Once" pos="0,0,0"><Inputs/></Node>
+  <Node Id="2" Class="Logic:All" pos="0,0,0"><Inputs/></Node>
+  <Node Id="3" Class="Logic:Any" pos="0,0,0"><Inputs/></Node>
+ </Nodes>
+ <Edges>
+  <Edge nodeIn="2" nodeOut="1" portIn="a" portOut="out" enabled="1"/>
+  <Edge nodeIn="2" nodeOut="3" portIn="b" portOut="out" enabled="1"/>
+ </Edges>
+</FlowGraph>"#;
+        let graphs = parse_flow_graphs(G).unwrap();
+        let g = &graphs[0];
+        let mut rt = FlowGraphRuntime::new();
+        rt.trigger(1, "in");
+        let ev = rt.step(g);
+        let ports: Vec<(u32, &str)> = ev.iter().map(|e| (e.node, e.port.as_str())).collect();
+        assert_eq!(ports, vec![(1, "out")], "All still waits for port b");
+        rt.trigger(1, "in");
+        assert!(rt.step(g).is_empty(), "Logic:Once fires once");
+        rt.trigger(3, "in");
+        let ev = rt.step(g);
+        let ports: Vec<(u32, &str)> = ev.iter().map(|e| (e.node, e.port.as_str())).collect();
+        assert_eq!(ports, vec![(3, "out"), (2, "out")]);
     }
 }
