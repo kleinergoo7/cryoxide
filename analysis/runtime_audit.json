@@ -1638,6 +1638,69 @@
       "performance_pct": 0.0,
       "stability_pct": 100.0,
       "overall_pass": false
+    },
+    {
+      "timestamp": "2026-12-15T07:46:44",
+      "session": "after headshot zones (telemetry on)",
+      "artifacts": {
+        "shot": "/tmp/opencode/hs2_0.png",
+        "log": "/tmp/opencode/hs2.log"
+      },
+      "checks": {
+        "sky_is_blue": {
+          "value": [
+            56.4,
+            100.2,
+            171.2
+          ],
+          "threshold": "b >= 120 and b - r >= 60",
+          "pass": true
+        },
+        "horizon_position": {
+          "value": 0.267,
+          "threshold": "[0.25, 0.75] of height (pitch -0.00 rad +-0.25 relief)",
+          "pass": true
+        },
+        "ground_below": {
+          "value": 106.0,
+          "threshold": ">= 10 channel difference",
+          "pass": true
+        },
+        "not_flat": {
+          "value": 44.46,
+          "threshold": ">= 8",
+          "pass": true
+        },
+        "no_grey_placeholder": {
+          "value": 0.03,
+          "threshold": "<= 0.15",
+          "pass": true
+        },
+        "fps_samples": {
+          "value": 24,
+          "threshold": ">= 3",
+          "pass": true
+        },
+        "fps_playable": {
+          "value": 71.9,
+          "threshold": "median >= 30 fps",
+          "pass": true
+        },
+        "no_panics": {
+          "value": 0,
+          "threshold": "0",
+          "pass": true
+        },
+        "clean_lifecycle": {
+          "value": 124,
+          "threshold": "exit 0 or timeout kill (124)",
+          "pass": true
+        }
+      },
+      "visual_pct": 100.0,
+      "performance_pct": 100.0,
+      "stability_pct": 100.0,
+      "overall_pass": true
     }
   ]
 }

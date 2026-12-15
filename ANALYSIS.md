@@ -28,6 +28,14 @@ external title is claimed anywhere in this project without evidence.
   891 B) -> deeper chunk reader (not yet identified; each layer so far is a
   wrapper). Continuing requires a dedicated session with data-flow on the
   reader class or dynamic tracing.
+- Unicorn 2.1.4 installed (user site) and a PE-mapping differential harness
+  written (`tools/unicorn_diff.py`: maps CryRenderD3D10.dll at its own image
+  base, private stack/scratch, cdecl call with a sentinel return, stubs the
+  display-mode seeder). Finding: the documented adopt address `0x381c86c0`
+  is MID-FUNCTION in the current Ghidra analysis (inside FUN_381c8230), so
+  the harness target must be re-validated against the current function TSV
+  before it can produce differential evidence; the harness now takes
+  `--func/--seeder` for that.
 - Disassembly scan for the material payload word at +276 (`0x114`): every
   `movss/mov 0x114(...)` hit is stack-relative (a local), none is a struct-field
   read of the CGF material payload, so the field cannot be pinned by
