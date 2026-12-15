@@ -1,0 +1,17 @@
+{
+  "scope": "all",
+  "combined_pct": 93.8,
+  "per_scope": {
+    "anim": {
+      "detected": 8,
+      "total": 8,
+      "pct": 100.0
+    },
+    "physics": {
+      "detected": 7,
+      "total": 8,
+      "pct": 87.5
+    }
+  },
+  "note": "Scoped scripted sample (not cargo-mutants). The surviving physics CCD-cap mutant is documented as equivalent (swept TOI covers it; see PROGRESS.md)."
+}

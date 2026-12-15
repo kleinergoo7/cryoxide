@@ -8,6 +8,7 @@ detected/total attempted over the listed mutations.
 Usage: python3 tools/mutation_sample.py [anim|physics|all]
 """
 import hashlib
+import json
 import pathlib
 import subprocess
 import sys
@@ -100,7 +101,7 @@ def main() -> int:
             original = originals[rel]
             if original.count(old) != 1:
                 print(f"SKIP (pattern not unique/found): {name}")
-                results.append((name, "skip"))
+                results.append((mscope, name, "skip"))
                 continue
             path.write_text(original.replace(old, new, 1))
             proc = subprocess.run(
@@ -108,7 +109,7 @@ def main() -> int:
                 cwd=ROOT, capture_output=True, text=True, timeout=600,
             )
             detected = proc.returncode != 0
-            results.append((name, "detected" if detected else "SURVIVED"))
+            results.append((mscope, name, "detected" if detected else "SURVIVED"))
             print(f"{'DETECTED' if detected else 'SURVIVED'}: [{mscope}] {name} (exit={proc.returncode})")
             path.write_text(original)
     finally:
@@ -116,10 +117,30 @@ def main() -> int:
             path = ROOT / rel
             path.write_text(original)
             assert hashlib.sha256(path.read_bytes()).hexdigest() == digests[rel], f"restore failed: {rel}"
-    attempted = [r for r in results if r[1] != "skip"]
-    detected = sum(1 for _, r in attempted if r == "detected")
+    attempted = [r for r in results if r[2] != "skip"]
+    detected = sum(1 for *_, r in attempted if r == "detected")
     print(f"\nmutation sample ({scope}): {detected}/{len(attempted)} detected "
           f"({100.0 * detected / max(1, len(attempted)):.1f}%)")
+    # Machine-readable result for tools/fidelity.py (criteria v3
+    # mutation_testing dimension).
+    per_scope = {}
+    for sc, _name, status in results:
+        if status == "skip":
+            continue
+        d = per_scope.setdefault(sc, {"detected": 0, "total": 0})
+        d["total"] += 1
+        d["detected"] += 1 if status == "detected" else 0
+    for d in per_scope.values():
+        d["pct"] = round(100.0 * d["detected"] / max(1, d["total"]), 1)
+    out = {
+        "scope": scope,
+        "combined_pct": round(100.0 * detected / max(1, len(attempted)), 1),
+        "per_scope": per_scope,
+        "note": "Scoped scripted sample (not cargo-mutants). The surviving "
+                "physics CCD-cap mutant is documented as equivalent (swept "
+                "TOI covers it; see PROGRESS.md).",
+    }
+    (ROOT / "analysis" / "mutation_audit.json").write_text(json.dumps(out, indent=2) + "\n")
     return 0 if detected == len(attempted) else 1
 
 

@@ -310,10 +310,23 @@ def load_integration_audit():
         return None
 
 
+def load_mutation_audit():
+    """analysis/mutation_audit.json (tools/mutation_sample.py):
+    detected/total per scope, or None."""
+    path = os.path.join(ROOT, "analysis", "mutation_audit.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        return json.load(open(path))
+    except Exception:
+        return None
+
+
 def build():
     runtime = load_runtime_audit()
     determinism = load_determinism_audit()
     integration = load_integration_audit()
+    mutation = load_mutation_audit()
     subs = []
     wsum = 0.0
     overall_fid = 0.0
@@ -354,6 +367,11 @@ def build():
         if integration is not None:
             runtime_dims["runtime_integration"] = integration.get("runtime_integration_pct", 0.0)
             runtime_dims["edge_cases"] = integration.get("edge_cases_pct", 0.0)
+        if mutation is not None:
+            # Scoped sample: only the mutated scopes get credit.
+            scope = {"animation-data": "anim", "physics-rigid-bodies": "physics"}.get(name)
+            if scope and scope in mutation.get("per_scope", {}):
+                runtime_dims["mutation_testing"] = mutation["per_scope"][scope]["pct"]
         if determinism is not None:
             # Deterministic replay applies engine-wide; numerical
             # agreement only where an independent oracle exists.
