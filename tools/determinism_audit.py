@@ -87,6 +87,24 @@ def main():
              "matches_python_oracle"])
     m = re.search(r"(\d+) passed; (\d+) failed", r.stdout)
     passed, failed = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    # Per-subsystem dimensions from the same oracle set.
+    def oracle(filter_):
+        rr = run(["cargo", "test", "-p", "cryoxide_core", "--lib", filter_])
+        mm = re.search(r"(\d+) passed; (\d+) failed", rr.stdout)
+        if not mm:
+            return 0.0
+        ok, bad = int(mm.group(1)), int(mm.group(2))
+        return 100.0 * ok / (ok + bad) if ok + bad else 0.0
+    anim = oracle("anim_oracle")
+    phys = oracle("physics_matches_python_oracle")
+    checks["animation_oracle"] = {
+        "value": anim, "threshold": "all anim oracle tests pass",
+        "pass": anim == 100.0,
+    }
+    checks["physics_oracle"] = {
+        "value": phys, "threshold": "physics oracle passes",
+        "pass": phys == 100.0,
+    }
     numerical = 100.0 * passed / (passed + failed) if passed + failed else 0.0
     checks["oracle_differentials"] = {
         "value": f"{passed} passed / {failed} failed",
@@ -105,6 +123,8 @@ def main():
         "checks": checks,
         "temporal_pct": round(temporal, 1),
         "numerical_pct": round(numerical, 1),
+        "animation_fidelity_pct": round(anim, 1),
+        "physics_fidelity_pct": round(phys, 1),
     }
     with open(OUT, "w") as f:
         json.dump(result, f, indent=2)

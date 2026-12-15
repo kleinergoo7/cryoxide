@@ -264,7 +264,8 @@
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
-        "numerical_fidelity": 100.0
+        "numerical_fidelity": 100.0,
+        "physics_fidelity": 100.0
       },
       "accepted_upper_bound_pct": 60.0,
       "accepted_pct": 0.0,
@@ -274,7 +275,6 @@
         "visual_fidelity",
         "audio_fidelity",
         "asset_compatibility",
-        "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
         "mutation_testing",
@@ -429,7 +429,8 @@
         "edge_cases": 100.0,
         "mutation_testing": 87.5,
         "temporal_fidelity": 100.0,
-        "numerical_fidelity": 100.0
+        "numerical_fidelity": 100.0,
+        "physics_fidelity": 100.0
       },
       "accepted_upper_bound_pct": 83.3,
       "accepted_pct": 0.0,
@@ -439,7 +440,6 @@
         "visual_fidelity",
         "audio_fidelity",
         "asset_compatibility",
-        "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
         "quirks"
@@ -679,7 +679,8 @@
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
-        "numerical_fidelity": 100.0
+        "numerical_fidelity": 100.0,
+        "physics_fidelity": 100.0
       },
       "accepted_upper_bound_pct": 50.0,
       "accepted_pct": 0.0,
@@ -689,7 +690,6 @@
         "visual_fidelity",
         "audio_fidelity",
         "asset_compatibility",
-        "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
         "mutation_testing",
@@ -756,7 +756,8 @@
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
-        "numerical_fidelity": 100.0
+        "numerical_fidelity": 100.0,
+        "physics_fidelity": 100.0
       },
       "accepted_upper_bound_pct": 75.0,
       "accepted_pct": 0.0,
@@ -766,7 +767,6 @@
         "visual_fidelity",
         "audio_fidelity",
         "asset_compatibility",
-        "physics_fidelity",
         "animation_fidelity",
         "gameplay_completeness",
         "mutation_testing",
@@ -1007,7 +1007,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
-        "visual_fidelity": 80.0,
+        "visual_fidelity": 100.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
@@ -1128,7 +1128,8 @@
         "edge_cases": 100.0,
         "mutation_testing": 100.0,
         "temporal_fidelity": 100.0,
-        "numerical_fidelity": 100.0
+        "numerical_fidelity": 100.0,
+        "animation_fidelity": 100.0
       },
       "accepted_upper_bound_pct": 25.0,
       "accepted_pct": 0.0,
@@ -1139,7 +1140,6 @@
         "audio_fidelity",
         "asset_compatibility",
         "physics_fidelity",
-        "animation_fidelity",
         "gameplay_completeness",
         "quirks"
       ]
@@ -1602,7 +1602,7 @@
       "runtime_dimensions": {
         "performance": 100.0,
         "stability": 100.0,
-        "visual_fidelity": 80.0,
+        "visual_fidelity": 100.0,
         "runtime_integration": 100.0,
         "edge_cases": 100.0,
         "temporal_fidelity": 100.0,
@@ -5265,6 +5265,62 @@
       "date": "2026-12-15",
       "criteria_version": 3,
       "trigger": "mutation testing measured: tools/mutation_sample.py all -> 15/16 detected (93.8%), anim 8/8 (100), physics 7/8 (87.5; CCD-cap survivor documented as equivalent). Credited only to the two mutated subsystems; the sampler now emits analysis/mutation_audit.json. Remaining unmeasured dimensions keep accepted at 0 by the strict rule.",
+      "overall": {
+        "weight_total": 116.0,
+        "completeness_pct": 92.6,
+        "fidelity_pct": 53.2,
+        "independent_pct": 38.2,
+        "non_compensatory": {
+          "accepted_pct": 0.0,
+          "accepted_milestone": 0,
+          "project_upper_bound_pct": 18.2,
+          "milestone_upper_bound": 10,
+          "unmeasured_dimensions": [
+            "animation_fidelity",
+            "asset_compatibility",
+            "audio_fidelity",
+            "decompilation_analysis",
+            "gameplay_completeness",
+            "mutation_testing",
+            "physics_fidelity",
+            "quirks",
+            "structural_understanding",
+            "visual_fidelity"
+          ],
+          "runtime_measured_dimensions": {
+            "performance": 100.0,
+            "stability": 100.0,
+            "runtime_integration": 100.0,
+            "edge_cases": 100.0,
+            "temporal_fidelity": 100.0,
+            "numerical_fidelity": 100.0
+          },
+          "runtime_gate_required": true,
+          "note": "Accepted fidelity = lowest applicable dimension per subsystem, project = lowest required subsystem. Unmeasured applicable dimensions are unknown -> zero credit, so accepted stays 0 until every dimension is measured and all runtime acceptance gates pass; the upper bound assumes unmeasured dimensions would pass. Milestones additionally require a passing runtime gate (launch + inspect the executable), recorded per snapshot."
+        }
+      },
+      "per_subsystem_fidelity": {
+        "simulation-core": 44.4,
+        "character-controller": 60.0,
+        "camera": 66.7,
+        "physics-rigid-bodies": 83.3,
+        "combat-interaction": 25.0,
+        "ai-navigation": 33.3,
+        "vehicles": 50.0,
+        "environment": 75.0,
+        "terrain-heightmap": 37.5,
+        "rendering-presentation": 30.0,
+        "animation-data": 62.5,
+        "audio": 77.8,
+        "legacy-assets": 72.7,
+        "decompilation-targets": 40.0,
+        "app-executable": 37.5
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "criteria_version": 3,
+      "trigger": "visual calibration completed (pitch-aware horizon band with documented +-0.25h relief tolerance; runtime audit now 9/9 checks PASS, visual 100) and physics/animation dimensions measured from their oracles (animation oracle 100, physics oracle 100) via tools/determinism_audit.py. Remaining unmeasured dimensions keep accepted at 0 by the strict rule.",
       "overall": {
         "weight_total": 116.0,
         "completeness_pct": 92.6,

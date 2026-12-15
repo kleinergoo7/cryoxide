@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-15T04:05:47",
+  "timestamp": "2026-12-15T04:12:35",
   "criteria_version": 3,
   "commands": {
     "scenario": "target/debug/cryoxide-headless scenario --config config/engine.cfg --entities 6 --ticks 300",
@@ -30,6 +30,16 @@
       "threshold": "IDENTICAL",
       "pass": true
     },
+    "animation_oracle": {
+      "value": 100.0,
+      "threshold": "all anim oracle tests pass",
+      "pass": true
+    },
+    "physics_oracle": {
+      "value": 100.0,
+      "threshold": "physics oracle passes",
+      "pass": true
+    },
     "oracle_differentials": {
       "value": "9 passed / 0 failed",
       "threshold": "all applicable oracle differentials pass",
@@ -37,5 +47,7 @@
     }
   },
   "temporal_pct": 100.0,
-  "numerical_pct": 100.0
+  "numerical_pct": 100.0,
+  "animation_fidelity_pct": 100.0,
+  "physics_fidelity_pct": 100.0
 }

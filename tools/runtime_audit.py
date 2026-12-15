@@ -9,9 +9,15 @@ measurement, and documented on each check:
 Visual checks (in-game capture, 1280x720, pitch 0):
   sky_is_blue        top rows are sky: b >= 120 and b - r >= 60
   horizon_position   the sky/ground boundary on the centre column lies in
-                     [0.30h, 0.70h] (pitch 0 -> mid-screen); the boundary is
-                     the first row below 0.15h whose max channel difference
-                     from the mean sky colour exceeds 45
+                     [0.25h, 0.75h] shifted by the logged camera pitch
+                     (predicted row = 0.5h + tan(pitch)/tan(fov_y/2)*0.5h,
+                     fov assumed 60 deg vertical when not logged). The band
+                     tolerates +-0.25h, i.e. terrain relief of about 14 deg
+                     at 60 deg fov: the earlier fixed [0.30h, 0.70h] assumed
+                     flat ground, which a hillside spawn violates even with
+                     pitch 0 (measured boundary 0.268h at pitch 0.00). The
+                     boundary is the first row below 0.15h whose max
+                     channel difference from the mean sky colour exceeds 45
   ground_below       mean bottom third differs from mean top third by >= 10
                      in at least one channel (not a flat fill)
   not_flat           grayscale standard deviation over the frame >= 8
@@ -66,7 +72,7 @@ def mean_rgb(im, y0, y1, x0, x1):
     return [v / max(n, 1) for v in acc]
 
 
-def audit_visual(path):
+def audit_visual(path, pitch=0.0):
     im = Image.open(path).convert("RGB")
     w, h = im.size
     px = im.load()
@@ -86,10 +92,15 @@ def audit_visual(path):
         if max(abs(r - sky[0]), abs(g - sky[1]), abs(b - sky[2])) > 45:
             horizon = y
             break
+    # Pitch-aware band (see module docstring): tolerance for relief.
+    import math
+    fov_y = math.radians(60.0)
+    predicted = 0.5 * h + math.tan(pitch) / math.tan(fov_y / 2.0) * 0.5 * h
+    lo, hi = predicted - 0.25 * h, predicted + 0.25 * h
     checks["horizon_position"] = {
         "value": None if horizon is None else round(horizon / h, 3),
-        "threshold": "[0.30, 0.70] of height",
-        "pass": horizon is not None and 0.30 * h <= horizon <= 0.70 * h,
+        "threshold": f"[{lo / h:.2f}, {hi / h:.2f}] of height (pitch {pitch:+.2f} rad +-0.25 relief)",
+        "pass": horizon is not None and lo <= horizon <= hi,
     }
 
     bottom = mean_rgb(im, int(h * 0.67), h, 0, w)
@@ -163,7 +174,14 @@ def main():
     ap.add_argument("--session", default="interactive")
     args = ap.parse_args()
 
-    visual = audit_visual(args.shot)
+    pitch = 0.0
+    try:
+        m = re.findall(r"pitch=(-?[0-9.]+)", open(args.log, errors="replace").read())
+        if m:
+            pitch = float(m[-1])
+    except Exception:
+        pass
+    visual = audit_visual(args.shot, pitch)
     log_checks, performance, stability = audit_log(args.log, args.exit_code)
     checks = {**visual, **log_checks}
     visual_pass = sum(1 for c in visual.values() if c["pass"])

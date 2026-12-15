@@ -378,6 +378,11 @@ def build():
             runtime_dims["temporal_fidelity"] = determinism.get("temporal_pct", 0.0)
             if sub["independent_pct"] > 0:
                 runtime_dims["numerical_fidelity"] = determinism.get("numerical_pct", 0.0)
+            # Per-subsystem dimensions from the same oracle evidence.
+            if name == "animation-data":
+                runtime_dims["animation_fidelity"] = determinism.get("animation_fidelity_pct", 0.0)
+            if name in ("physics-rigid-bodies", "character-controller", "vehicles", "environment"):
+                runtime_dims["physics_fidelity"] = determinism.get("physics_fidelity_pct", 0.0)
         sub["runtime_dimensions"] = runtime_dims
         # Non-compensatory: the lowest MEASURED dimension. Unmeasured
         # applicable dimensions are zero credit, so this is an upper
