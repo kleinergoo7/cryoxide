@@ -61,6 +61,10 @@ struct PlayerCamera;
 #[derive(Component)]
 struct HudText;
 
+/// Centre crosshair overlay (visible only while playing).
+#[derive(Component)]
+struct CrosshairRoot;
+
 #[derive(Component)]
 struct MenuRoot;
 
@@ -4810,6 +4814,19 @@ fn handle_player_death(
     }
 }
 
+/// Show the crosshair only while playing (not in menus or while loading).
+fn update_crosshair(
+    started: Res<Started>,
+    menu: Res<MenuOpen>,
+    load: Res<LoadState>,
+    mut root: Query<&mut Node, With<CrosshairRoot>>,
+) {
+    let playing = started.0 && !menu.0 && load.done;
+    if let Ok(mut node) = root.single_mut() {
+        node.display = if playing { Display::Flex } else { Display::None };
+    }
+}
+
 /// Debug damage injection through the sanctioned InputFrame path
 /// (`CRYOXIDE_DEBUG_DAMAGE=<amount>`, applied once after loading):
 /// lets the death/respawn path be exercised at runtime.
@@ -6444,6 +6461,44 @@ fn setup(
                 TextColor(Color::srgba(0.5, 0.58, 0.65, 1.0)),
                 Node { margin: UiRect { top: Val::Px(26.0), ..Default::default() }, ..Default::default() },
             ));
+        });
+
+    // Centre crosshair (two overlapping bars), hidden outside gameplay.
+    commands
+        .spawn((
+            CrosshairRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                display: Display::None,
+                ..Default::default()
+            },
+        ))
+        .with_children(|parent| {
+            parent
+                .spawn(Node {
+                    width: Val::Px(16.0),
+                    height: Val::Px(16.0),
+                    ..Default::default()
+                })
+                .with_children(|cross| {
+                    for (w, h, l, t) in [(2.0, 16.0, 7.0, 0.0), (16.0, 2.0, 0.0, 7.0)] {
+                        cross.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                width: Val::Px(w),
+                                height: Val::Px(h),
+                                left: Val::Px(l),
+                                top: Val::Px(t),
+                                ..Default::default()
+                            },
+                            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.85)),
+                        ));
+                    }
+                });
         });
 
     // HUD line (health/items/cooldowns), refreshed from sim state.
@@ -8157,7 +8212,7 @@ fn main() {
             (console_input, console_execute, update_console_ui).chain(),
         ),
     )
-    .add_systems(Update, (debug_damage, handle_player_death));
+    .add_systems(Update, (debug_damage, handle_player_death, update_crosshair));
 
     // Drive Bevy's FixedUpdate schedule at the simulation tick rate so
     // one FixedUpdate == one authoritative sim tick.

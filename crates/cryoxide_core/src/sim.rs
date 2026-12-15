@@ -443,6 +443,9 @@ pub const WEAPON_RANGE: f32 = 100.0;
 /// distance fires a damaging projectile every attack cooldown.
 pub const AI_RANGED_RANGE: f32 = 25.0;
 pub const AI_RANGED_SPEED: f32 = 40.0;
+/// Ticks between ranged shots per agent (2 s at 60 Hz): the melee
+/// cooldown (~0.17 s) made ranged AI lethal within seconds at spawn.
+pub const AI_RANGED_COOLDOWN_TICKS: u64 = 120;
 /// Radius (m) and minimum impact damage for explosive splash: impacts at
 /// or above the threshold damage every other entity within the radius
 /// with linear falloff.
@@ -2189,7 +2192,7 @@ impl Simulation {
                                         b.owner = Some(entity_id);
                                     }
                                     self.agents[ai_idx].next_attack_tick =
-                                        tick + cfg.attack_cooldown_ticks.max(1);
+                                        tick + AI_RANGED_COOLDOWN_TICKS.max(cfg.attack_cooldown_ticks);
                                     }
                                 }
                             }
