@@ -13,6 +13,7 @@ Mechanical checks, exit 1 on any violation:
 Run: python3 tools/architecture_check.py
 """
 import hashlib
+import json
 import os
 import re
 import sys
@@ -75,6 +76,24 @@ for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "crates/cryoxide_core/sr
         if "snapshot" in fn and fn.endswith(".rs"):
             snap += open(os.path.join(dirpath, fn), encoding="utf-8", errors="replace").read()
 check("FPS1" in snap and "FPSR" in snap, "FPS1/FPSR snapshot magics present")
+
+
+# Source-first map (mandatory since 2026-12-15): SOURCE_MAP.md must
+# exist and source_map.json must parse with every listed Rust path
+# present on disk.
+smap_md = os.path.join(ROOT, "SOURCE_MAP.md")
+check(os.path.exists(smap_md), "SOURCE_MAP.md present")
+try:
+    smap = json.load(open(os.path.join(ROOT, "source_map.json"), encoding="utf-8"))
+    missing = [
+        rp
+        for comp in smap.get("components", [])
+        for rp in comp.get("rust", [])
+        if not os.path.exists(os.path.join(ROOT, rp))
+    ]
+    check(not missing, f"source_map.json Rust paths all exist (missing: {missing[:5]})")
+except Exception as e:
+    check(False, f"source_map.json parses ({e})")
 
 print(f"\n{len(failures)} violation(s)")
 sys.exit(1 if failures else 0)

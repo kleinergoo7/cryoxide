@@ -46,6 +46,21 @@ differential tests) passes. Non-applicable dimensions need a documented
 justification. `tools/fidelity.py` computes the authoritative accepted score and
 the upper bound; `fidelity.json` keeps historical snapshots untoched.
 
+## Source-first objective (mandatory, 2026-12-15)
+
+Reimplement CryOxide **from the CryENGINE2 reference source**
+(see `SOURCE_MAP.md` provenance) to 1:1 behavioural fidelity
+where the source defines behaviour: every subsystem's constants,
+ordering and edge cases trace to cited SDK file:line, verified by
+source-backed differentials. The rewrite proceeds
+subsystem-by-subsystem into the existing modular Rust/Bevy
+architecture (working executable preserved at every checkpoint);
+"from scratch" means from-source semantics with original Rust
+code, not verbatim source reuse and not a big-bang restart.
+Progress is tracked in `SOURCE_MAP.md`/`source_map.json` (component
+→ SDK source → Rust → tests → gaps) and gated by the same
+non-compensatory fidelity model.
+
 ## Architectural objectives (mandatory, 2026-12-15)
 
 CryOxide is developed as a modular, deterministic, independently

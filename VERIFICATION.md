@@ -4,6 +4,18 @@ All results below are from commands run in this workspace on
 2026-12-13 (Fedora 45 container, rustc/cargo 1.100.1). Re-run them
 with the commands shown; do not trust this file without re-running.
 
+## Source-first verification (mandatory, 2026-12-15)
+
+Every reimplemented behaviour requires: (1) cited SDK source
+(file:line) for constants/algorithm/order; (2) an independent
+oracle (Python float64 from the source formulas, or direct
+asset/binary evidence) with a Rust differential; (3) boundary
+tests (zero/negative/max, malformed inputs); (4) launched-binary
+inspection for presentation-affecting changes. Source-vs-binary
+version discrepancies (SDK newer than retail 6156) are recorded
+in `SOURCE_MAP.md` with the resolution evidence. Internal tests
+alone never count as external fidelity.
+
 ## Retail main menu (2026-12-15, latest)
 
 - Geometry/behaviour evidence: FFDec exports of

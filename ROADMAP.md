@@ -163,6 +163,20 @@ differential (see VERIFICATION audit recommendations).
 
 ---
 
+## Source-first rewrite (mandatory, 2026-12-15)
+
+All milestone work is now source-derived: each subsystem is
+reimplemented from CryENGINE2 SDK semantics (see `SOURCE_MAP.md`)
+in dependency order — CGF/heightmap formats (done: Q-CGF-3/4,
+Q-HM-1 resolved), FlowGraph node library (328 classes; pure
+logic/math batch done), character controller + physics constants
+(`CryPhysics` + GameDll actor), vehicles, AI perception/nav,
+animation blending, audio bank exactness, material/shader
+semantics. Each slice lands with source-backed oracle
+differentials and runtime screenshot verification; provisional
+implementations are labelled until replaced. Architecture phases
+below remain binding for how the code is organised.
+
 ## Architectural restructuring (mandatory sequence, 2026-12-15)
 
 Binding phases from `ARCHITECTURE.md` (ADR-11). Each phase lands in

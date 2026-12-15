@@ -6,6 +6,19 @@ Conflicts between this file and older notes in `IMPLEMENTATION.md` /
 `docs/` are resolved in favour of this file; unrelated verification
 and compatibility requirements elsewhere remain in force.
 
+## Source-first implementation evidence (mandatory)
+
+The CryENGINE2 SDK source tree (provenance, version posture and
+license limits in `SOURCE_MAP.md`) is the primary evidence for
+subsystem semantics. Implementations cite SDK file:line for
+constants, layouts and ordering; where the SDK snapshot (newer
+than retail build 6156) disagrees with assets/binaries, the
+discrepancy is recorded and resolved with binary/runtime evidence.
+No guessed constants where source evidence exists. The mapping
+of record is `SOURCE_MAP.md` + `source_map.json`; subsystem
+boundaries and dependency rules below are unchanged by the
+evidence source.
+
 ## Principles
 
 - **Authoritative simulation ≠ presentation.** `cryoxide_core` owns

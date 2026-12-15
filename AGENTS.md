@@ -102,6 +102,30 @@ the upper bound; `fidelity.json` keeps historical snapshots untoched.
   divergences are tracked separately without penalty.
 - Do not edit `reverse-engineering-testing-guide.md`.
 
+## Source-first methodology (mandatory, 2026-12-15)
+
+The CryENGINE2 SDK source (`/home/reng/Downloads/crysis1.7z`,
+extracted to `/mnt/hdd/Games/ce2sdk-work`; see `SOURCE_MAP.md`
+for provenance/version/license posture) is the **primary
+implementation evidence**, superseding decompilation-only
+inference where they conflict. For every subsystem: locate the
+source files/classes/functions/constants; analyze algorithms,
+initialization, execution order, state transitions, numerics and
+error handling; map reference → Rust; implement originally in
+Rust from understood semantics (no verbatim copying of proprietary
+source, no proprietary code at runtime); verify with
+source-backed differential/boundary/runtime tests; record
+remaining discrepancies in `SOURCE_MAP.md`/`source_map.json` and
+`KNOWN_ISSUES.md`. Binaries, Ghidra, Unicorn and runtime checks
+resolve version discrepancies (SDK is newer than retail 6156) and
+missing code. **Never guess constants or invent algorithms where
+reliable reference evidence exists.** The engine is rewritten
+subsystem-by-subsystem from source into the existing modular
+Rust/Bevy architecture — working functionality is replaced only
+by verified equivalents, never discarded first. Parallel
+subagents audit/implement independent subsystem batches with
+exclusive file ownership and independent verification.
+
 ## Architecture (mandatory, 2026-12-15 restructuring)
 
 `ARCHITECTURE.md` is the authoritative architectural specification.
