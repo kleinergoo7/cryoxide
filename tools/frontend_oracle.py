@@ -161,6 +161,8 @@ def items(screen, has_continue):
         return out + ["LoadGame", "Back"]
     if screen == "Profile":
         return ["ProfileDefault", "Back"]
+    if screen == "Difficulty":
+        return ["DiffEasy", "DiffNormal", "DiffHard", "DiffDelta", "Back"]
     if screen == "Pause":
         return ["Resume", "SaveCheckpoint", "LoadGame", "Settings", "QuitToMenu", "Quit"]
     if screen == "Load":
@@ -273,7 +275,7 @@ def main():
         encoded = '|'.join(canon).replace(' ', '~')
         lines.append(f"canon {fmt(fov)} {fmt(sens)} {fmt(vol)} {fmt(sh)} {encoded}")
     # screen sync
-    screens = ["Loading", "Main", "SinglePlayer", "Profile", "Load", "Settings", "Credits", "Pause", "Shutdown"]
+    screens = ["Loading", "Main", "SinglePlayer", "Profile", "Difficulty", "Load", "Settings", "Credits", "Pause", "Shutdown"]
     for cur in screens:
         for load_done in (0, 1):
             for started in (0, 1):

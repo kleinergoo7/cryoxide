@@ -1170,6 +1170,7 @@ mod tests {
             "Credits" => FrontendScreen::Credits,
             "Pause" => FrontendScreen::Pause,
             "Shutdown" => FrontendScreen::Shutdown,
+            "Difficulty" => FrontendScreen::Difficulty,
             other => panic!("unknown screen {other}"),
         }
     }
@@ -2465,6 +2466,16 @@ mod tests {
             menu_items_for(FrontendScreen::Profile, false),
             vec![MenuItem::ProfileDefault, MenuItem::Back]
         );
+        assert_eq!(
+            menu_items_for(FrontendScreen::Difficulty, false),
+            vec![
+                MenuItem::DiffEasy,
+                MenuItem::DiffNormal,
+                MenuItem::DiffHard,
+                MenuItem::DiffDelta,
+                MenuItem::Back
+            ]
+        );
         // Load lists every slot 1..=9 then Back.
         let load = menu_items_for(FrontendScreen::Load, true);
         assert_eq!(load.len(), MAX_SLOT as usize + 1);
@@ -2589,17 +2600,17 @@ mod tests {
     #[test]
     fn frontend_labels_render_slot_and_settings_state() {
         let s = Settings::default();
-        assert_eq!(menu_row_label(MenuItem::NewGame, &s, None), "NEW GAME");
-        assert_eq!(menu_row_label(MenuItem::Slot(3), &s, None), "SLOT 3   — empty");
+        assert_eq!(menu_row_label(MenuItem::NewGame, &s, None, 1), "NEW GAME");
+        assert_eq!(menu_row_label(MenuItem::Slot(3), &s, None, 1), "SLOT 3   — empty");
         let corrupt = SlotInfo { slot: 2, tick: None, scene_id: None };
-        assert!(menu_row_label(MenuItem::Slot(2), &s, Some(&corrupt)).contains("corrupt"));
+        assert!(menu_row_label(MenuItem::Slot(2), &s, Some(&corrupt), 1).contains("corrupt"));
         let saved = SlotInfo { slot: 4, tick: Some(1234), scene_id: Some(0) };
-        let label = menu_row_label(MenuItem::Slot(4), &s, Some(&saved));
+        let label = menu_row_label(MenuItem::Slot(4), &s, Some(&saved), 1);
         assert!(label.contains("tick 1234") && label.contains("[island]"), "{label}");
-        assert!(menu_row_label(MenuItem::SetShadows, &s, None).contains("ON"));
+        assert!(menu_row_label(MenuItem::SetShadows, &s, None, 1).contains("ON"));
         let mut off = s.clone();
         off.shadows = false;
-        assert!(menu_row_label(MenuItem::SetShadows, &off, None).contains("OFF"));
+        assert!(menu_row_label(MenuItem::SetShadows, &off, None, 1).contains("OFF"));
         // Continue targets the highest-tick populated slot.
         let slots = vec![
             SlotInfo { slot: 1, tick: Some(10), scene_id: Some(0) },

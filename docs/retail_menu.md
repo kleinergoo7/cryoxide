@@ -73,15 +73,21 @@ against the retail frame (tint 0.32/0.50/0.36 — the earlier bright
 
 ## Documented deviations (not faked)
 
-- Submenus reuse the left panel instead of retail's separate
-  right-side panels + minimized start panel (`gotoAndStop("min")`
-  intro/outro tweens are not reproduced; a simple fade is used).
+- Submenu screens now use the retail layout: the start panel
+  minimizes to its empty outline (`gotoAndStop("min")` end state)
+  and content moves to the right-side panel (stage 243.5,131.5,
+  819x505, chamfered top-left). The intro/outro slide tweens
+  themselves are replaced by our fade. Button "over" state is the
+  retail orange fill (shape 215, #ee8d0b) with a `»` marker.
+- Difficulty select (Easy/Normal/Hard/Delta) is present and the
+  choice is persisted (`config/difficulty.cfg`, shown as [SET]);
+  it has no gameplay effect yet (no difficulty scaling in sim).
 - MULTIPLAYER shows an honest "not available" notice (no network
   backend exists); MODS reports the genuine count of
   `<game>/Mods` folders but loading mods is unsupported.
 - PROFILE exposes only the persisted Default profile (our
   settings file); retail profile creation/deletion does not exist.
-- Single Player skips the retail difficulty select (no difficulty
-  system in the sim); New Game starts immediately.
+- Single Player difficulty choice is stored but not yet applied
+  to gameplay (no difficulty scaling in sim).
 - Typeface is Noto Sans Condensed Bold (OFL, bundled) — the
   closest free match to Agency FB; glyph metrics differ slightly.

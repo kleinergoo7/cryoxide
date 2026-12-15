@@ -10,6 +10,21 @@ percentage claims are historical records only. Current authoritative state in
 
 ## Done and verified
 
+- **Main menu 1:1 slice (2026-12-15) 🔄** — retail button "over"
+  state implemented from shape 215 (orange #ee8d0b fill + frame,
+  `»` marker, dark text); minimized start panel + right-side
+  submenu panel (stage 243.5,131.5, 819x505, top-left chamfer)
+  for SinglePlayer/Profile/Options/Load; difficulty select
+  (Easy/Normal/Hard/Delta, persisted to `config/difficulty.cfg`,
+  shown [SET]) between New Game and start. Verified by scripted
+  walk (Main -> SinglePlayer -> Difficulty, log lines) and
+  screenshots of all three states; 533 tests green; frontend
+  oracle regenerated (111 records). Remaining menu deviations in
+  `docs/retail_menu.md` (tweens, MP/Mods notices, difficulty has
+  no sim effect yet).
+
+## Done and verified
+
 - **SDK-source re-derivation begins (2026-12-15) 🔄** — user-supplied
   `crysis1.7z` extracted to `/mnt/hdd/Games/ce2sdk-work`: the full
   CryENGINE2 engine + Crysis/Warhead GameDll sources (19,265 files).

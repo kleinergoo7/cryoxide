@@ -34,6 +34,9 @@ pub(crate) enum FrontendScreen {
     SinglePlayer,
     /// Retail "PROFILE" sub-menu (single persisted default profile).
     Profile,
+    /// Retail difficulty select (Easy/Normal/Hard/Delta), shown
+    /// after New Game in the Single Player panel.
+    Difficulty,
     Load,
     Settings,
     Credits,
@@ -52,6 +55,10 @@ pub(crate) enum MenuItem {
     Mods,
     Profile,
     ProfileDefault,
+    DiffEasy,
+    DiffNormal,
+    DiffHard,
+    DiffDelta,
     NewGame,
     ContinueGame,
     SaveCheckpoint,
@@ -80,6 +87,10 @@ pub(crate) const ALL_MENU_ITEMS: &[MenuItem] = &[
     MenuItem::Mods,
     MenuItem::Profile,
     MenuItem::ProfileDefault,
+    MenuItem::DiffEasy,
+    MenuItem::DiffNormal,
+    MenuItem::DiffHard,
+    MenuItem::DiffDelta,
     MenuItem::NewGame,
     MenuItem::ContinueGame,
     MenuItem::SaveCheckpoint,
@@ -135,6 +146,13 @@ pub(crate) fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<
             v
         }
         FrontendScreen::Profile => vec![MenuItem::ProfileDefault, MenuItem::Back],
+        FrontendScreen::Difficulty => vec![
+            MenuItem::DiffEasy,
+            MenuItem::DiffNormal,
+            MenuItem::DiffHard,
+            MenuItem::DiffDelta,
+            MenuItem::Back,
+        ],
         FrontendScreen::Pause => vec![
             MenuItem::Resume,
             MenuItem::SaveCheckpoint,
@@ -233,6 +251,20 @@ pub(crate) struct MenuBgVideo {
 /// Panel heading text ("MENU" / "OPTIONS" / ... per screen).
 #[derive(Component)]
 pub(crate) struct MenuPanelHeader;
+
+/// Right-side submenu panel image (shown when a submenu is open;
+/// the left start panel is then minimized to its empty outline,
+/// matching the retail "min" state).
+#[derive(Component)]
+pub(crate) struct MenuRightPanel;
+
+/// Heading text inside the right-side submenu panel.
+#[derive(Component)]
+pub(crate) struct MenuRightHeaderText;
+
+/// The button column node (relocated left/right per screen).
+#[derive(Component)]
+pub(crate) struct MenuButtonColumn;
 
 /// Static frontend text whose font size scales with the window
 /// height (base size authored at 720p, like the retail 1366x768
@@ -696,6 +728,109 @@ pub(crate) fn menu_button_texture() -> (u32, u32, Vec<u8>) {
     )
 }
 
+/// Retail button "over" (hover/selected) face (256x64 RGBA):
+/// shape 215 solid fill `#ee8d0b` (200x52 polygon, bottom-left
+/// chamfer legs 20px) under the shape-209 frame ring, as rendered
+/// by the retail button sprite's "over" frame (FFDec sprite
+/// renders). Authored in final colours; node tint stays white.
+pub(crate) fn menu_over_texture() -> (u32, u32, Vec<u8>) {
+    let fill_poly: [(f32, f32); 5] = [
+        (200.0, 52.0),
+        (20.0, 52.0),
+        (0.0, 32.0),
+        (0.0, 0.0),
+        (200.0, 0.0),
+    ];
+    let outer: [(f32, f32); 5] = [
+        (201.0, 57.0),
+        (20.3, 57.0),
+        (0.0, 36.7),
+        (0.0, 0.0),
+        (201.0, 0.0),
+    ];
+    let inner: [(f32, f32); 5] = [
+        (200.0, 56.0),
+        (200.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 36.3),
+        (20.7, 56.0),
+    ];
+    let (w, h) = (256u32, 64u32);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let mut fill_hits = 0u32;
+            let mut ring_hits = 0u32;
+            for sy in 0..2 {
+                for sx in 0..2 {
+                    let px = (x as f32 + 0.25 + 0.5 * sx as f32) * 201.0 / w as f32;
+                    let py = (y as f32 + 0.25 + 0.5 * sy as f32) * 57.0 / h as f32;
+                    if point_in_path(&outer, px, py) && !point_in_path(&inner, px, py) {
+                        ring_hits += 1;
+                    } else if point_in_path(&fill_poly, px, py) {
+                        fill_hits += 1;
+                    }
+                }
+            }
+            if ring_hits + fill_hits == 0 {
+                continue;
+            }
+            let i = ((y * w + x) * 4) as usize;
+            if ring_hits >= fill_hits {
+                rgba[i] = 255;
+                rgba[i + 1] = 255;
+                rgba[i + 2] = 240;
+                rgba[i + 3] = (255 * ring_hits / 4) as u8;
+            } else {
+                rgba[i] = 238;
+                rgba[i + 1] = 141;
+                rgba[i + 2] = 11;
+                rgba[i + 3] = (255 * fill_hits / 4) as u8;
+            }
+        }
+    }
+    (w, h, rgba)
+}
+
+/// Button face textures swapped per state in `update_frontend_ui`
+/// (retail button sprite states: normal frame vs orange "over").
+#[derive(Resource)]
+pub(crate) struct MenuButtonTextures {
+    pub(crate) normal: Handle<Image>,
+    pub(crate) over: Handle<Image>,
+}
+
+/// Retail submenu (right-side) panel frame (512x316 RGBA),
+/// rasterized from the SinglePlayer.swf panel sprite (stage
+/// 819x505 at (243.5, 131.5), frame with chamfered top-left
+/// corner). Outer/inner rings inset 3 stage px.
+pub(crate) fn menu_right_panel_texture() -> (u32, u32, Vec<u8>) {
+    let outer: [(f32, f32); 5] = [
+        (48.0, 0.0),
+        (819.0, 0.0),
+        (819.0, 505.0),
+        (0.0, 505.0),
+        (0.0, 48.0),
+    ];
+    let inner: [(f32, f32); 5] = [
+        (48.0, 3.0),
+        (816.0, 3.0),
+        (816.0, 502.0),
+        (3.0, 502.0),
+        (3.0, 48.0),
+    ];
+    rasterize_frame(
+        &outer,
+        &inner,
+        819.0,
+        505.0,
+        512,
+        316,
+        [255, 255, 255, 220],
+        [16, 24, 18, 105],
+    )
+}
+
 /// Retail menu-panel outline (256x640 RGBA), rasterized from
 /// Menus_StartMenu.swf shape 203 (209x609, fill #557238): a 1px
 /// frame whose top-right corner is chamfered at 45 degrees (legs
@@ -882,6 +1017,7 @@ pub(crate) fn menu_header_text(screen: FrontendScreen) -> &'static str {
         FrontendScreen::Main | FrontendScreen::Pause => "MENU",
         FrontendScreen::SinglePlayer => "SINGLE PLAYER",
         FrontendScreen::Profile => "PROFILE",
+        FrontendScreen::Difficulty => "SINGLE PLAYER",
         FrontendScreen::Load => "LOAD GAME",
         FrontendScreen::Settings => "OPTIONS",
         FrontendScreen::Credits => "CREDITS",
@@ -1063,13 +1199,43 @@ pub(crate) fn request_slot_load(
 
 /// Static button caption (dynamic rows — slots/settings — are
 /// built by `menu_row_label`).
-pub(crate) fn menu_row_label(item: MenuItem, settings: &Settings, slot: Option<&SlotInfo>) -> String {
+/// Persisted difficulty (config/difficulty.cfg, 0=Easy..3=Delta,
+/// default Normal=1). Written by the difficulty select; shown as
+/// [SET] on the chosen row. No gameplay effect yet (documented).
+pub(crate) const DIFFICULTY_PATH: &str = "config/difficulty.cfg";
+
+pub(crate) fn read_difficulty() -> u8 {
+    std::fs::read_to_string(DIFFICULTY_PATH)
+        .ok()
+        .and_then(|t| t.trim().parse::<i64>().ok())
+        .map(|v| v.clamp(0, 3) as u8)
+        .unwrap_or(1)
+}
+
+fn diff_label(name: &str, idx: u8, current: u8) -> String {
+    if idx == current {
+        format!("{name}  [SET]")
+    } else {
+        name.to_string()
+    }
+}
+
+pub(crate) fn menu_row_label(
+    item: MenuItem,
+    settings: &Settings,
+    slot: Option<&SlotInfo>,
+    difficulty: u8,
+) -> String {
     match item {
         MenuItem::SinglePlayer => "SINGLE PLAYER".to_string(),
         MenuItem::MultiPlayer => "MULTIPLAYER".to_string(),
         MenuItem::Mods => "MODS".to_string(),
         MenuItem::Profile => "PROFILE".to_string(),
         MenuItem::ProfileDefault => "DEFAULT".to_string(),
+        MenuItem::DiffEasy => diff_label("EASY", 0, difficulty),
+        MenuItem::DiffNormal => diff_label("NORMAL", 1, difficulty),
+        MenuItem::DiffHard => diff_label("HARD", 2, difficulty),
+        MenuItem::DiffDelta => diff_label("DELTA", 3, difficulty),
         MenuItem::NewGame => "NEW GAME".to_string(),
         MenuItem::ContinueGame => "CONTINUE".to_string(),
         MenuItem::SaveCheckpoint => "SAVE CHECKPOINT".to_string(),
@@ -1363,6 +1529,7 @@ pub(crate) fn frontend_input(
             | FrontendScreen::Settings
             | FrontendScreen::Credits
             | FrontendScreen::SinglePlayer
+            | FrontendScreen::Difficulty
             | FrontendScreen::Shutdown
             | FrontendScreen::Profile => {
                 let back_to = if p.started.0 && p.frontend.return_to == FrontendScreen::Main {
@@ -1418,14 +1585,30 @@ pub(crate) fn frontend_input(
             p.notice.0 = "DEFAULT PROFILE ACTIVE".to_string();
             eprintln!("cryoxide: {}", p.notice.0);
         }
+        // Retail flow: New Game opens the difficulty select; the
+        // chosen difficulty is persisted, then the game starts.
         MenuItem::NewGame => {
+            p.frontend.return_to = FrontendScreen::SinglePlayer;
+            p.frontend.show_logged(FrontendScreen::Difficulty, debug);
+        }
+        MenuItem::DiffEasy | MenuItem::DiffNormal | MenuItem::DiffHard | MenuItem::DiffDelta => {
+            let idx: u8 = match item {
+                MenuItem::DiffEasy => 0,
+                MenuItem::DiffNormal => 1,
+                MenuItem::DiffHard => 2,
+                _ => 3,
+            };
+            let names = ["EASY", "NORMAL", "HARD", "DELTA"];
+            if let Err(e) = std::fs::write(DIFFICULTY_PATH, format!("{idx}\n")) {
+                eprintln!("cryoxide: difficulty write failed ({e})");
+            }
+            p.notice.0 = format!("difficulty set: {}", names[idx as usize]);
             let needs_reset = p.sim.0.tick() > 0 || p.scene.0 != SceneKind::Island;
             if needs_reset {
                 p.restart.0 = true;
                 p.scene_request.0 = Some(SceneKind::Island);
                 eprintln!("cryoxide: new game — rebuilding island scene");
             }
-            p.notice.0.clear();
             p.started.0 = true;
             p.menu.0 = false;
             p.paused.0 = false;
@@ -1568,6 +1751,7 @@ pub(crate) struct FrontendUiParams<'w, 's> {
     pub(crate) selected_slot: Res<'w, SelectedSlot>,
     pub(crate) notice: Res<'w, MenuNotice>,
     pub(crate) bg_video: Option<Res<'w, MenuBgVideo>>,
+    pub(crate) btn_textures: Res<'w, MenuButtonTextures>,
     pub(crate) window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     // Node accesses: pairwise disjoint through Without filters
     // (Bevy validates this at system init).
@@ -1582,20 +1766,69 @@ pub(crate) struct FrontendUiParams<'w, 's> {
             Without<LoadingText>,
             Without<PauseStatsText>,
             Without<MenuBg>,
+            Without<MenuButtonColumn>,
+            Without<MenuRightPanel>,
         ),
     >,
     pub(crate) bg_image: Query<'w, 's, &'static mut ImageNode, (With<MenuBg>, Without<Button>)>,
+    pub(crate) column: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (With<MenuButtonColumn>, Without<MenuRoot>, Without<Button>),
+    >,
+    pub(crate) right_panel: Query<
+        'w,
+        's,
+        &'static mut Node,
+        (
+            With<MenuRightPanel>,
+            Without<MenuRoot>,
+            Without<Button>,
+            Without<MenuButtonColumn>,
+        ),
+    >,
     pub(crate) header: Query<
         'w,
         's,
-        (&'static mut Text, &'static mut TextFont),
-        (With<MenuPanelHeader>, Without<MenuButtonText>, Without<MenuScaledText>),
+        (&'static mut Text, &'static mut TextFont, &'static mut Node),
+        (
+            With<MenuPanelHeader>,
+            Without<MenuButtonText>,
+            Without<MenuScaledText>,
+            Without<Button>,
+            Without<MenuButtonColumn>,
+            Without<MenuRightPanel>,
+            Without<CreditsText>,
+            Without<LoadingText>,
+            Without<PauseStatsText>,
+            Without<MenuRightHeaderText>,
+            Without<MenuRoot>,
+        ),
+    >,
+    pub(crate) right_header: Query<
+        'w,
+        's,
+        (&'static mut Text, &'static mut TextFont, &'static mut Node),
+        (
+            With<MenuRightHeaderText>,
+            Without<MenuButtonText>,
+            Without<MenuScaledText>,
+            Without<Button>,
+            Without<MenuButtonColumn>,
+            Without<MenuRightPanel>,
+            Without<CreditsText>,
+            Without<LoadingText>,
+            Without<PauseStatsText>,
+            Without<MenuPanelHeader>,
+            Without<MenuRoot>,
+        ),
     >,
     pub(crate) scaled: Query<
         'w,
         's,
         (&'static MenuScaledText, &'static mut TextFont),
-        (Without<MenuButtonText>, Without<MenuPanelHeader>),
+        (Without<MenuButtonText>, Without<MenuPanelHeader>, Without<MenuRightHeaderText>),
     >,
     pub(crate) buttons: Query<
         'w,
@@ -1614,6 +1847,7 @@ pub(crate) struct FrontendUiParams<'w, 's> {
             Without<LoadingText>,
             Without<PauseStatsText>,
             Without<MenuBg>,
+            Without<MenuButtonColumn>,
         ),
     >,
     pub(crate) blocks: Query<
@@ -1624,6 +1858,10 @@ pub(crate) struct FrontendUiParams<'w, 's> {
             Or<(With<CreditsText>, With<LoadingText>, With<PauseStatsText>)>,
             Without<MenuRoot>,
             Without<Button>,
+            Without<MenuPanelHeader>,
+            Without<MenuRightHeaderText>,
+            Without<MenuButtonColumn>,
+            Without<MenuRightPanel>,
         ),
     >,
     pub(crate) labels: Query<
@@ -1635,7 +1873,7 @@ pub(crate) struct FrontendUiParams<'w, 's> {
             &'static mut TextColor,
             &'static mut TextFont,
         ),
-        (Without<MenuScaledText>, Without<MenuPanelHeader>),
+        (Without<MenuScaledText>, Without<MenuPanelHeader>, Without<MenuRightHeaderText>),
     >,
     pub(crate) loading_text: Query<
         'w,
@@ -1646,6 +1884,7 @@ pub(crate) struct FrontendUiParams<'w, 's> {
             Without<MenuButtonText>,
             Without<NoticeText>,
             Without<MenuPanelHeader>,
+            Without<MenuRightHeaderText>,
         ),
     >,
     pub(crate) notice_text: Query<
@@ -1657,6 +1896,7 @@ pub(crate) struct FrontendUiParams<'w, 's> {
             Without<MenuButtonText>,
             Without<LoadingText>,
             Without<MenuPanelHeader>,
+            Without<MenuRightHeaderText>,
         ),
     >,
 }
@@ -1684,6 +1924,7 @@ pub(crate) fn update_frontend_ui(mut p: FrontendUiParams) {
             | FrontendScreen::Profile
             | FrontendScreen::Pause
             | FrontendScreen::Shutdown
+            | FrontendScreen::Difficulty
     );
     // Retail button height 57 stage px at 768 -> 53.4 at 720p base.
     let row_h = if big_rows { 53.4 } else { 36.0 };
@@ -1706,7 +1947,41 @@ pub(crate) fn update_frontend_ui(mut p: FrontendUiParams) {
             Color::srgba(1.0, 1.0, 1.0, 0.35 + 0.65 * fade)
         };
     }
-    if let Ok((mut text, mut font)) = p.header.single_mut() {
+    // Retail "min" state: while a submenu is open the start
+    // panel is minimized to its empty outline and the submenu
+    // lives in the right-side panel (stage 243.5,131.5 819x505).
+    let right_open = matches!(
+        screen,
+        FrontendScreen::SinglePlayer
+            | FrontendScreen::Profile
+            | FrontendScreen::Settings
+            | FrontendScreen::Load
+            | FrontendScreen::Difficulty
+    );
+    if let Ok(mut node) = p.column.single_mut() {
+        if right_open {
+            node.left = Val::Percent(20.0);
+            node.top = Val::Percent(28.5);
+            node.width = Val::Percent(24.0);
+        } else {
+            node.left = Val::Percent(13.88);
+            node.top = Val::Percent(32.76);
+            node.width = Val::Percent(14.72);
+        }
+    }
+    if let Ok(mut node) = p.right_panel.single_mut() {
+        node.display = if right_open { Display::Flex } else { Display::None };
+    }
+    if let Ok((mut text, mut font, mut node)) = p.right_header.single_mut() {
+        node.display = if right_open { Display::Flex } else { Display::None };
+        let want = menu_header_text(screen);
+        if text.0 != want {
+            text.0 = want.to_string();
+        }
+        font.font_size = 19.0 * scale;
+    }
+    if let Ok((mut text, mut font, mut node)) = p.header.single_mut() {
+        node.display = if right_open { Display::None } else { Display::Flex };
         let want = menu_header_text(screen);
         if text.0 != want {
             text.0 = want.to_string();
@@ -1730,20 +2005,26 @@ pub(crate) fn update_frontend_ui(mut p: FrontendUiParams) {
         }
         node.height = Val::Px(row_h * scale);
         let is_selected = Some(btn.0) == selected_item;
+        // Retail button states: "over" (hover/selected) shows the
+        // orange fill texture; normal shows the #557238 frame.
+        let over = is_selected || matches!(interaction, Interaction::Hovered | Interaction::Pressed);
         let tint = match interaction {
-            Interaction::Pressed => Color::srgba(1.0, 1.0, 1.0, 1.0),
-            _ if is_selected => {
-                Color::srgba(0.6 + 0.22 * pulse, 0.82, 0.64 + 0.18 * pulse, 1.0)
-            }
-            Interaction::Hovered => Color::srgba(0.45, 0.62, 0.3, 0.98),
-            // #557238 exactly (shape 209/203 fill).
-            Interaction::None => Color::srgba(0.333, 0.447, 0.22, 0.95),
+            Interaction::Pressed => Color::srgba(0.82, 0.82, 0.82, 1.0),
+            _ if over => Color::WHITE,
+            _ => Color::srgba(0.333, 0.447, 0.22, 0.95),
         };
+        let _ = pulse;
         if let Some(img) = image.as_deref_mut() {
             img.color = tint;
+            img.image = if over {
+                p.btn_textures.over.clone()
+            } else {
+                p.btn_textures.normal.clone()
+            };
         }
         bg.0 = Color::srgba(0.01, 0.035, 0.02, 0.85);
     }
+    let difficulty = read_difficulty();
     for (label, mut text, mut color, mut font) in p.labels.iter_mut() {
         font.font_size = label_size * scale;
         let item = label.0;
@@ -1751,12 +2032,18 @@ pub(crate) fn update_frontend_ui(mut p: FrontendUiParams) {
             MenuItem::Slot(n) => slots.iter().find(|s| s.slot == n),
             _ => None,
         };
-        let new_label = menu_row_label(item, &p.settings, slot_info);
+        let is_selected = Some(item) == selected_item;
+        let mut new_label = menu_row_label(item, &p.settings, slot_info, difficulty);
+        if is_selected && big_rows {
+            new_label.push_str(" \u{00bb}");
+        }
         if text.0 != new_label {
             text.0 = new_label;
         }
-        let is_selected = Some(item) == selected_item;
-        color.0 = if is_selected {
+        color.0 = if is_selected && big_rows {
+            // Dark text on the retail orange "over" fill.
+            Color::srgba(0.08, 0.07, 0.05, 1.0)
+        } else if is_selected {
             Color::srgba(0.85, 1.0, 0.87, 1.0)
         } else if matches!(item, MenuItem::Slot(n) if n == p.selected_slot.0) {
             Color::srgba(0.95, 0.85, 0.5, 1.0)
@@ -1823,7 +2110,13 @@ pub(crate) fn spawn_frontend_shell(
             commands.insert_resource(v);
         }
         let menu_btn_tex = make_image(images, &menu_button_texture(), true);
+        let menu_over_tex = make_image(images, &menu_over_texture(), true);
+        commands.insert_resource(MenuButtonTextures {
+            normal: menu_btn_tex.clone(),
+            over: menu_over_tex,
+        });
         let menu_panel_tex = make_image(images, &menu_panel_texture(), true);
+        let menu_right_panel_tex = make_image(images, &menu_right_panel_texture(), true);
         let menu_logo_tex = load_menu_logo(game_dir, images);
         // Scaled chrome text helper data: (text, left%, top%,
         // base_size_at_720p, color).
@@ -1946,6 +2239,38 @@ pub(crate) fn spawn_frontend_shell(
                         ..Default::default()
                     },
                 ));
+                // Right-side submenu panel (hidden until a submenu
+                // opens; stage 243.5,131.5 size 819x505).
+                parent.spawn((
+                    MenuRightPanel,
+                    ImageNode {
+                        image: menu_right_panel_tex.clone(),
+                        color: Color::srgba(0.333, 0.447, 0.22, 0.95),
+                        ..Default::default()
+                    },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(17.83),
+                        top: Val::Percent(17.12),
+                        width: Val::Percent(59.96),
+                        height: Val::Percent(65.75),
+                        display: Display::None,
+                        ..Default::default()
+                    },
+                ));
+                parent.spawn((
+                    MenuRightHeaderText,
+                    Text::new("SINGLE PLAYER"),
+                    TextFont { font: menu_font.clone(), font_size: 19.0, ..Default::default() },
+                    TextColor(Color::srgba(0.62, 0.95, 0.62, 1.0)),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(19.3),
+                        top: Val::Percent(23.4),
+                        display: Display::None,
+                        ..Default::default()
+                    },
+                ));
                 // Panel heading (per-screen text, set in update).
                 parent.spawn((
                     MenuPanelHeader,
@@ -1976,7 +2301,9 @@ pub(crate) fn spawn_frontend_shell(
                     },
                 ));
                 // Button column: one Button per MenuItem.
-                parent.spawn(Node {
+                parent.spawn((
+                    MenuButtonColumn,
+                    Node {
                     position_type: PositionType::Absolute,
                     // Stage-derived (1366x768): StartMenu sprite at
                     // (185.6, 191.6), buttons at local (4, 60+60i)
@@ -1987,7 +2314,7 @@ pub(crate) fn spawn_frontend_shell(
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(3.0),
                     ..Default::default()
-                }).with_children(|col| {
+                })).with_children(|col| {
                     for item in ALL_MENU_ITEMS {
                         col.spawn((
                             MenuButton(*item),

@@ -40,6 +40,11 @@ screen Profile 1 0 0 Profile
 screen Profile 1 0 1 Profile
 screen Profile 1 1 0 Profile
 screen Profile 1 1 1 Profile
+screen Difficulty 0 0 0 Loading
+screen Difficulty 1 0 0 Difficulty
+screen Difficulty 1 0 1 Difficulty
+screen Difficulty 1 1 0 Difficulty
+screen Difficulty 1 1 1 Difficulty
 screen Load 0 0 0 Loading
 screen Load 1 0 0 Load
 screen Load 1 0 1 Load
@@ -80,6 +85,8 @@ items SinglePlayer 0 NewGame LoadGame Back
 items SinglePlayer 1 NewGame ContinueGame LoadGame Back
 items Profile 0 ProfileDefault Back
 items Profile 1 ProfileDefault Back
+items Difficulty 0 DiffEasy DiffNormal DiffHard DiffDelta Back
+items Difficulty 1 DiffEasy DiffNormal DiffHard DiffDelta Back
 items Load 0 Slot(1) Slot(2) Slot(3) Slot(4) Slot(5) Slot(6) Slot(7) Slot(8) Slot(9) Back
 items Load 1 Slot(1) Slot(2) Slot(3) Slot(4) Slot(5) Slot(6) Slot(7) Slot(8) Slot(9) Back
 items Settings 0 SetFov SetSens SetVolume SetShadows SetVsync Back
