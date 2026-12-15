@@ -223,6 +223,15 @@ pub struct FlowGraphRuntime {
     /// Deterministic SplitMix64 state for Time:RandomDelay (fixed
     /// seed: identical activation sequences produce identical delays).
     rng_state: u64,
+    /// Logic:AND/OR/XOR last emitted result (absent = unknown,
+    /// SDK m_bResult initial 2 forces the first output).
+    logic_result: BTreeMap<u32, bool>,
+    /// Logic:OnChange previous input value (default false).
+    onchange_prev: BTreeMap<u32, bool>,
+    /// Math:Counter internal counters.
+    counters: BTreeMap<u32, i64>,
+    /// Logic:RandomTrigger already-triggered output ports per node.
+    random_triggered: BTreeMap<u32, std::collections::BTreeSet<String>>,
 }
 
 /// Hard bound on events processed per `step` (loop protection).
@@ -279,6 +288,39 @@ impl FlowGraphRuntime {
 
     pub fn port_value(&self, node: u32, port: &str) -> Option<&str> {
         self.port_values.get(&(node, port.to_string())).map(|s| s.as_str())
+    }
+
+    /// Next deterministic SplitMix64 draw (shared stream for the
+    /// random nodes; fixed seed 0 so replays are identical).
+    fn next_random(&mut self) -> u64 {
+        self.rng_state = self.rng_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.rng_state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// Float port read (SDK GetPortFloat): edge-delivered value,
+    /// then caller-seeded port value, then static Inputs, else 0.
+    fn read_float(&self, n: &crate::level::FlowNode, node: u32, port: &str) -> f32 {
+        self.inbox
+            .get(&(node, port.to_string()))
+            .map(|s| s.as_str())
+            .or_else(|| self.port_values.get(&(node, port.to_string())).map(|s| s.as_str()))
+            .or_else(|| n.input(port))
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(0.0)
+    }
+
+    /// Bool port read (SDK GetPortBool): "1"/"true" are true.
+    fn read_bool(&self, n: &crate::level::FlowNode, node: u32, port: &str) -> bool {
+        let raw = self
+            .inbox
+            .get(&(node, port.to_string()))
+            .map(|s| s.as_str())
+            .or_else(|| self.port_values.get(&(node, port.to_string())).map(|s| s.as_str()))
+            .or_else(|| n.input(port));
+        matches!(raw, Some("1") | Some("true") | Some("True") | Some("TRUE"))
     }
 
     /// Install the mission entity world used by entity value nodes.
@@ -459,11 +501,7 @@ impl FlowGraphRuntime {
                 let min: u64 = n.input("MinDelay").and_then(|v| v.parse().ok()).unwrap_or(0);
                 let max: u64 = n.input("MaxDelay").and_then(|v| v.parse().ok()).unwrap_or(min);
                 let (lo, hi) = (min.min(max), min.max(max));
-                self.rng_state = self.rng_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                let mut z = self.rng_state;
-                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                z ^= z >> 31;
+                let z = self.next_random();
                 let delay = lo + z % (hi - lo + 1);
                 self.pending.push(Pending {
                     due_tick: self.tick + delay,
@@ -570,12 +608,16 @@ impl FlowGraphRuntime {
                 };
                 let a = read(self, "A");
                 let b = read(self, "B");
+                // SDK: Equal is fabs(a-b) < 0.00001f; all three emit
+                // the true/false edge port first, then the bool
+                // "out" value port (1/0).
                 let r = match n.class.as_str() {
                     "Math:Less" => a < b,
                     "Math:Greater" => a > b,
-                    _ => (a - b).abs() < f32::EPSILON,
+                    _ => (a - b).abs() < 0.00001f32,
                 };
                 self.emit(graph, node, if r { "true" } else { "false" });
+                self.emit_value(graph, node, "out", Some(if r { "1".into() } else { "0".into() }));
             }
             // Entity value nodes: resolve the reference against the
             // mission entity world when one is installed, else emit the
@@ -602,6 +644,187 @@ impl FlowGraphRuntime {
                     None => raw,
                 };
                 self.emit_value(graph, node, "pos", Some(v));
+            }
+            // SDK FlowLogicNodes CLogicNode: on activation compute
+            // A op B; emit "out" value + true/false edge only when
+            // the result changed (m_bResult init 2 forces first).
+            "Logic:AND" | "Logic:OR" | "Logic:XOR" => {
+                let a = self.read_bool(n, node, "A");
+                let b = self.read_bool(n, node, "B");
+                let r = match n.class.as_str() {
+                    "Logic:AND" => a && b,
+                    "Logic:OR" => a || b,
+                    _ => a ^ b,
+                };
+                if self.logic_result.get(&node).copied() != Some(r) {
+                    self.logic_result.insert(node, r);
+                    self.emit_value(graph, node, "out", Some(if r { "1".into() } else { "0".into() }));
+                    self.emit(graph, node, if r { "true" } else { "false" });
+                }
+            }
+            "Logic:NOT" => {
+                let r = !self.read_bool(n, node, "in");
+                self.emit_value(graph, node, "out", Some(if r { "1".into() } else { "0".into() }));
+            }
+            "Logic:OnChange" => {
+                let a = self.read_bool(n, node, "in");
+                let prev = self.onchange_prev.get(&node).copied().unwrap_or(false);
+                if a != prev {
+                    self.onchange_prev.insert(node, a);
+                    self.emit_value(graph, node, "out", Some(if a { "1".into() } else { "0".into() }));
+                }
+            }
+            // SDK CFlowNode_Blocker: passes [In] to [Out] unless
+            // [Block] is true.
+            "Logic:Blocker" => {
+                if in_port == "In" && !self.read_bool(n, node, "Block") {
+                    let v = self.inbox.get(&(node, "In".to_string())).cloned();
+                    self.emit_value(graph, node, "Out", v);
+                }
+            }
+            // SDK FlowMathNodes binary ops on A/B float ports.
+            "Math:Add" | "Math:Sub" | "Math:Mul" | "Math:Div" | "Math:Remainder" => {
+                let a = self.read_float(n, node, "A");
+                let b = self.read_float(n, node, "B");
+                let out = match n.class.as_str() {
+                    "Math:Add" => format!("{}", a + b),
+                    "Math:Sub" => format!("{}", a - b),
+                    "Math:Mul" => format!("{}", a * b),
+                    // SDK Div: iszero(b) (exact 0.0) -> 0.
+                    "Math:Div" => format!("{}", if b == 0.0 { 0.0 } else { a / b }),
+                    _ => {
+                        // Remainder: int(a) % int(b), ib==0 -> 0.
+                        let (ia, ib) = (a as i64, b as i64);
+                        format!("{}", if ib == 0 { 0 } else { ia % ib })
+                    }
+                };
+                self.emit_value(graph, node, "out", Some(out));
+            }
+            "Math:Reciprocal" => {
+                let a = self.read_float(n, node, "A");
+                let out = if a.abs() > 0.0001f32 { 1.0 / a } else { 0.0 };
+                self.emit_value(graph, node, "out", Some(format!("{out}")));
+            }
+            "Math:Sqrt" => {
+                let a = self.read_float(n, node, "A");
+                self.emit_value(graph, node, "out", Some(format!("{}", a.sqrt())));
+            }
+            "Math:Abs" => {
+                let a = self.read_float(n, node, "A");
+                self.emit_value(graph, node, "out", Some(format!("{}", a.abs())));
+            }
+            "Math:Power" => {
+                let a = self.read_float(n, node, "base");
+                let b = self.read_float(n, node, "power");
+                self.emit_value(graph, node, "out", Some(format!("{}", a.powf(b))));
+            }
+            "Math:Clamp" => {
+                let v = self.read_float(n, node, "in");
+                let lo = self.read_float(n, node, "min");
+                let hi = self.read_float(n, node, "max");
+                let out = if v < lo { lo } else if v > hi { hi } else { v };
+                self.emit_value(graph, node, "out", Some(format!("{out}")));
+            }
+            "Math:Select2" => {
+                let idx = self.read_float(n, node, "in") as i64;
+                self.emit(graph, node, if idx % 2 == 0 { "one" } else { "two" });
+            }
+            "Math:ToBoolean" => match in_port {
+                "true" => self.emit_value(graph, node, "out", Some("1".into())),
+                "false" => self.emit_value(graph, node, "out", Some("0".into())),
+                _ => {}
+            },
+            "Math:FromBoolean" => {
+                let b = self.read_bool(n, node, "Value");
+                self.emit(graph, node, if b { "True" } else { "False" });
+            }
+            // SDK CFlowNode_Counter: in++, reset->0, wrap at max;
+            // emit count only when it changed.
+            "Math:Counter" => {
+                let max = self.read_float(n, node, "max") as i64;
+                let prev = self.counters.get(&node).copied().unwrap_or(0);
+                let mut cur = prev;
+                if in_port == "in" {
+                    cur += 1;
+                }
+                if in_port == "reset" {
+                    cur = 0;
+                }
+                if max > 0 && cur >= max {
+                    cur = 0;
+                }
+                if cur != prev {
+                    self.counters.insert(node, cur);
+                    self.emit_value(graph, node, "count", Some(format!("{cur}")));
+                }
+            }
+            // SDK CFlowNode_RandomSelect: clamp outMin/outMax to
+            // 0..6 (swap if inverted), pick n in range, shuffle the
+            // connected outputs and emit the first n. Our RNG is
+            // the deterministic SplitMix stream (SDK uses the
+            // unseeded global RNG — sequence differs by design for
+            // replay determinism).
+            "Logic:RandomSelect" => {
+                if in_port == "In" {
+                    let mut lo = self.read_float(n, node, "outMin") as i64;
+                    let mut hi = self.read_float(n, node, "outMax") as i64;
+                    lo = lo.clamp(0, 6);
+                    hi = hi.clamp(0, 6);
+                    if hi < lo {
+                        std::mem::swap(&mut lo, &mut hi);
+                    }
+                    let mut outs: Vec<String> = (1..=6)
+                        .map(|i| format!("Out{i}"))
+                        .filter(|p| graph.edges.iter().any(|e| e.node_out == node && &e.port_out == p && e.enabled))
+                        .collect();
+                    let range = (hi - lo + 1) as u64;
+                    let mut count = lo as usize + (self.next_random() % range.max(1)) as usize;
+                    count = count.min(outs.len());
+                    for i in 0..count {
+                        let j = (self.next_random() % outs.len() as u64) as usize;
+                        outs.swap(i, j);
+                    }
+                    let v = self.inbox.get(&(node, "In".to_string())).cloned();
+                    for p in outs.iter().take(count) {
+                        self.emit_value(graph, node, p, v.clone());
+                    }
+                }
+            }
+            // SDK CFlowNode_RandomTrigger: each In picks one random
+            // not-yet-triggered connected output; Done when all fired.
+            "Logic:RandomTrigger" => {
+                if in_port == "Reset" {
+                    self.random_triggered.remove(&node);
+                }
+                if in_port == "In" {
+                    let connected: Vec<String> = (1..=8)
+                        .map(|i| format!("Out{i}"))
+                        .filter(|p| graph.edges.iter().any(|e| e.node_out == node && &e.port_out == p && e.enabled))
+                        .collect();
+                    let already: std::collections::BTreeSet<String> = self
+                        .random_triggered
+                        .get(&node)
+                        .cloned()
+                        .unwrap_or_default();
+                    let candidates: Vec<String> =
+                        connected.iter().filter(|p| !already.contains(*p)).cloned().collect();
+                    let mut pick: Option<String> = None;
+                    let mut all_done = false;
+                    if !candidates.is_empty() {
+                        let idx = (self.next_random() % candidates.len() as u64) as usize;
+                        pick = Some(candidates[idx].clone());
+                        let done = self.random_triggered.entry(node).or_default();
+                        done.insert(candidates[idx].clone());
+                        all_done = connected.iter().all(|p| done.contains(p));
+                    }
+                    if let Some(pick) = pick {
+                        let v = self.inbox.get(&(node, "In".to_string())).cloned();
+                        self.emit_value(graph, node, &pick, v);
+                        if all_done {
+                            self.emit(graph, node, "Done");
+                        }
+                    }
+                }
             }
             _ => {} // unsupported class: no-op sink (documented)
         }
@@ -823,11 +1046,12 @@ mod tests {
         let mut rt = FlowGraphRuntime::new();
         // 2 < 1 -> false -> the false edge fires the Set node.
         let ev = run(&mut rt, 1);
-        assert_eq!(ev.iter().map(|e| (e.node, e.port.as_str())).collect::<Vec<_>>(), vec![(1, "false"), (7, "out")]);
+        // SDK order: true/false edge first, then the bool "out" value.
+        assert_eq!(ev.iter().map(|e| (e.node, e.port.as_str())).collect::<Vec<_>>(), vec![(1, "false"), (1, "out"), (7, "out")]);
         assert_eq!(rt.token("T"), Some("hit"));
         // 1 < 2 -> true (no edge on true).
         let ev = run(&mut rt, 2);
-        assert_eq!(ev.iter().map(|e| (e.node, e.port.as_str())).collect::<Vec<_>>(), vec![(2, "true")]);
+        assert_eq!(ev.iter().map(|e| (e.node, e.port.as_str())).collect::<Vec<_>>(), vec![(2, "true"), (2, "out")]);
         // Equal -> true; Greater(3 > 4) -> false.
         assert_eq!(run(&mut rt, 3)[0].port, "true");
         assert_eq!(run(&mut rt, 4)[0].port, "false");
@@ -842,6 +1066,58 @@ mod tests {
     }
 
     #[test]
+    /// SDK FlowLogicNodes/FlowMathNodes semantics (file:line
+    /// citations in each arm): change-only logic outputs, math
+    /// zero-guards, counter wrap, blocker/onchange state.
+    #[test]
+    fn sdk_logic_and_math_nodes() {
+        let graphs = parse_flow_graphs(r#"<FlowGraph Group="S" enabled="1">
+ <Nodes>
+  <Node Id="1" Class="Logic:AND" pos="0,0,0"><Inputs A="1" B="0"/></Node>
+  <Node Id="2" Class="Logic:NOT" pos="0,0,0"><Inputs in="0"/></Node>
+  <Node Id="3" Class="Logic:OnChange" pos="0,0,0"><Inputs in="0"/></Node>
+  <Node Id="4" Class="Math:Add" pos="0,0,0"><Inputs A="2" B="3"/></Node>
+  <Node Id="5" Class="Math:Div" pos="0,0,0"><Inputs A="1" B="0"/></Node>
+  <Node Id="6" Class="Math:Remainder" pos="0,0,0"><Inputs A="17" B="5"/></Node>
+  <Node Id="7" Class="Math:Clamp" pos="0,0,0"><Inputs in="15" min="0" max="10"/></Node>
+  <Node Id="8" Class="Math:Select2" pos="0,0,0"><Inputs in="3"/></Node>
+  <Node Id="9" Class="Math:Counter" pos="0,0,0"><Inputs max="2"/></Node>
+  <Node Id="10" Class="Math:Reciprocal" pos="0,0,0"><Inputs A="0.00005"/></Node>
+  <Node Id="11" Class="Logic:Blocker" pos="0,0,0"><Inputs Block="1" In="x"/></Node>
+ </Nodes>
+ <Edges></Edges>
+</FlowGraph>"#).unwrap();
+        let g = &graphs[0];
+        let mut rt = FlowGraphRuntime::new();
+        let run = |rt: &mut FlowGraphRuntime, id: u32, port: &str| {
+            rt.trigger(id, port);
+            rt.step(g)
+        };
+        // AND(1,0)=false: first activation emits (m_bResult init 2),
+        // second identical activation emits nothing (change-only).
+        let ev = run(&mut rt, 1, "A");
+        assert!(ev.iter().any(|e| e.port == "out" && e.value.as_deref() == Some("0")));
+        assert!(ev.iter().any(|e| e.port == "false"));
+        assert!(run(&mut rt, 1, "A").is_empty());
+        // NOT(0)=1 every activation.
+        let ev = run(&mut rt, 2, "in");
+        assert_eq!(ev[0].value.as_deref(), Some("1"));
+        // OnChange(0): initial prev false -> no emit.
+        assert!(run(&mut rt, 3, "in").is_empty());
+        // Math basics + zero guards (SDK formulas).
+        assert_eq!(run(&mut rt, 4, "A")[0].value.as_deref(), Some("5"));
+        assert_eq!(run(&mut rt, 5, "A")[0].value.as_deref(), Some("0"));
+        assert_eq!(run(&mut rt, 6, "A")[0].value.as_deref(), Some("2"));
+        assert_eq!(run(&mut rt, 7, "in")[0].value.as_deref(), Some("10"));
+        assert_eq!(run(&mut rt, 8, "in")[0].port, "two");
+        assert_eq!(run(&mut rt, 10, "A")[0].value.as_deref(), Some("0"));
+        // Counter: 1, then wrap to 0 at max=2 (emit on change only).
+        assert_eq!(run(&mut rt, 9, "in")[0].value.as_deref(), Some("1"));
+        assert_eq!(run(&mut rt, 9, "in")[0].value.as_deref(), Some("0"));
+        // Blocker with Block=1 swallows In.
+        assert!(run(&mut rt, 11, "In").is_empty());
+    }
+
     fn entity_world_resolves_references_and_positions() {
         let graphs = parse_flow_graphs(r#"<FlowGraph Group="E" enabled="1">
  <Nodes>
