@@ -17,9 +17,9 @@ parse fov_deg~=~500|sensitivity~=~notanumber|volume~=~-3|foo~=~1|garbage~line| 1
 parse shadows~=~1|shadows~=~0|fov_deg~=~61.5 61.5 0.0025 1 0
 parse fov_deg~=~nan|sensitivity~=~inf|volume~=~0.25|shadows~=~maybe 75 0.0025 0.25 0
 parse fov_deg~=~70|bind_forward~=~W|sensitivity~=~0.001 70 0.001 1 1
-canon 75 0.0025 1 1 #~CryOxide~settings~(written~by~the~settings~screen)|fov_deg~=~75|sensitivity~=~0.0025|volume~=~1|shadows~=~true|vsync~=~true|bind_forward~=~W|bind_back~=~S|bind_left~=~A|bind_right~=~D|bind_jump~=~SPACE|bind_medkit~=~1|bind_grenade~=~G|bind_dash~=~SHIFT|bind_surge~=~Q|bind_use~=~E|bind_pause~=~TAB|bind_console~=~GRAVE
-canon 80 0.005 0.5 0 #~CryOxide~settings~(written~by~the~settings~screen)|fov_deg~=~80|sensitivity~=~0.005|volume~=~0.5|shadows~=~false|vsync~=~true|bind_forward~=~W|bind_back~=~S|bind_left~=~A|bind_right~=~D|bind_jump~=~SPACE|bind_medkit~=~1|bind_grenade~=~G|bind_dash~=~SHIFT|bind_surge~=~Q|bind_use~=~E|bind_pause~=~TAB|bind_console~=~GRAVE
-canon 60 0.01 0 1 #~CryOxide~settings~(written~by~the~settings~screen)|fov_deg~=~60|sensitivity~=~0.01|volume~=~0|shadows~=~true|vsync~=~true|bind_forward~=~W|bind_back~=~S|bind_left~=~A|bind_right~=~D|bind_jump~=~SPACE|bind_medkit~=~1|bind_grenade~=~G|bind_dash~=~SHIFT|bind_surge~=~Q|bind_use~=~E|bind_pause~=~TAB|bind_console~=~GRAVE
+canon 75 0.0025 1 1 #~CryOxide~settings~(written~by~the~settings~screen)|fov_deg~=~75|sensitivity~=~0.0025|volume~=~1|shadows~=~true|vsync~=~true|resolution~=~1920x1080|window_mode~=~windowed|aspect_ratio~=~4|bind_forward~=~W|bind_back~=~S|bind_left~=~A|bind_right~=~D|bind_jump~=~SPACE|bind_medkit~=~1|bind_grenade~=~G|bind_dash~=~SHIFT|bind_surge~=~Q|bind_use~=~E|bind_pause~=~TAB|bind_console~=~GRAVE
+canon 80 0.005 0.5 0 #~CryOxide~settings~(written~by~the~settings~screen)|fov_deg~=~80|sensitivity~=~0.005|volume~=~0.5|shadows~=~false|vsync~=~true|resolution~=~1920x1080|window_mode~=~windowed|aspect_ratio~=~4|bind_forward~=~W|bind_back~=~S|bind_left~=~A|bind_right~=~D|bind_jump~=~SPACE|bind_medkit~=~1|bind_grenade~=~G|bind_dash~=~SHIFT|bind_surge~=~Q|bind_use~=~E|bind_pause~=~TAB|bind_console~=~GRAVE
+canon 60 0.01 0 1 #~CryOxide~settings~(written~by~the~settings~screen)|fov_deg~=~60|sensitivity~=~0.01|volume~=~0|shadows~=~true|vsync~=~true|resolution~=~1920x1080|window_mode~=~windowed|aspect_ratio~=~4|bind_forward~=~W|bind_back~=~S|bind_left~=~A|bind_right~=~D|bind_jump~=~SPACE|bind_medkit~=~1|bind_grenade~=~G|bind_dash~=~SHIFT|bind_surge~=~Q|bind_use~=~E|bind_pause~=~TAB|bind_console~=~GRAVE
 screen Loading 0 0 0 Loading
 screen Loading 1 0 0 Main
 screen Loading 1 0 1 Main
@@ -79,8 +79,8 @@ move 2 1 1 0
 move 2 1 0 0
 items Loading 0 none
 items Loading 1 none
-items Main 0 SinglePlayer MultiPlayer Mods Profile Settings Credits Quit
-items Main 1 SinglePlayer MultiPlayer Mods Profile Settings Credits Quit
+items Main 0 SinglePlayer MultiPlayer Mods Profile Settings Credits LaunchSdk Quit
+items Main 1 SinglePlayer MultiPlayer Mods Profile Settings Credits LaunchSdk Quit
 items SinglePlayer 0 NewGame LoadGame Back
 items SinglePlayer 1 NewGame ContinueGame LoadGame Back
 items Profile 0 ProfileDefault Back
@@ -89,8 +89,8 @@ items Difficulty 0 DiffEasy DiffNormal DiffHard DiffDelta Back
 items Difficulty 1 DiffEasy DiffNormal DiffHard DiffDelta Back
 items Load 0 Slot(1) Slot(2) Slot(3) Slot(4) Slot(5) Slot(6) Slot(7) Slot(8) Slot(9) Back
 items Load 1 Slot(1) Slot(2) Slot(3) Slot(4) Slot(5) Slot(6) Slot(7) Slot(8) Slot(9) Back
-items Settings 0 SetFov SetSens SetVolume SetShadows SetVsync Back
-items Settings 1 SetFov SetSens SetVolume SetShadows SetVsync Back
+items Settings 0 SetFov SetSens SetVolume SetShadows SetVsync SetResolution SetWindowMode SetAspectRatio Back
+items Settings 1 SetFov SetSens SetVolume SetShadows SetVsync SetResolution SetWindowMode SetAspectRatio Back
 items Credits 0 Back
 items Credits 1 Back
 items Pause 0 Resume SaveCheckpoint LoadGame Settings QuitToMenu Quit

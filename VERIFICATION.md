@@ -66,6 +66,18 @@ gated by `DX9C_CAPTURE_SKIP/MAX`):
   2.2 produces valid SM2/3 bytecode+CTAB (probe PASS); shader
   cache poisoning (profile-255 entries trusted by timestamp)
   reproduced and cleared.
+- **Fix verified**: clearing the *entire* `User/Shaders` cache
+  tree (`.fxcb` under `Cache/D3D9/**` was the surviving poison;
+  clearing only `.cfxb` was insufficient) + the compat-layer
+  post-END heap over-read fix (stop-on-match CTAB walk,
+  ASAN whole-renderer build) restored compilation: 748 shaders
+  compiled on first run, 0 `mfFallBack` warnings, HDR-on
+  steady-state BMP (frame 80000) shows the tonemapped Armada
+  view (foggy sky/terrain/structures) instead of black.
+  Debug-time optimizations landed with it: wall-time capture
+  gate (`DX9C_CAPTURE_DELAY_SEC`), watcher-kill on capture
+  landing, parallel incremental ASAN builder
+  (`scripts/build_asan_all.py`).
 
 ## Stored player facing (2026-12-15, latest)
 
@@ -4605,3 +4617,15 @@ Reference-build evidence (not a CryOxide differential claim):
   (masked in retail by init-time map load).
 - No CryOxide workspace tests were affected (no crate changes);
   `cargo test` state unchanged from the previous checkpoint.
+
+## Frontend display settings (2026-12-16)
+
+- `cargo test -p cryoxide_app`: 73 passed, 0 failed (69 before; four
+  new tests in `settings.rs`: aspect filtering, aspect-change snapping,
+  resolution cycling within the filter, persistence round-trip/clamp).
+- `python3 tools/architecture_check.py`: 0 violations.
+- Oracle: `tools/frontend_oracle.py` regenerated
+  `analysis/fixtures/frontend_oracle.txt` (111 records); the
+  `frontend_matches_python_oracle` differential test passes.
+- Not measured here: visual confirmation of the new rows in a launched
+  window (no X11 inspection of the Rust frontend this round).

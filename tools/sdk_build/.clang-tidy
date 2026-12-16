@@ -1,0 +1,22 @@
+# Clang-Tidy configuration for the CryENGINE2 SDK modernization (Phase 2).
+# Conservative, opt-in checks only; vendored third-party code and
+# generated/build trees are excluded from diagnostics via HeaderFilterRegex.
+# Run via scripts/run_tidy.sh (consumes compile_commands.json from a
+# CMake preset build dir).
+Checks: >
+  modernize-use-nullptr,
+  modernize-use-using,
+  modernize-use-override,
+  modernize-deprecated-headers,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.*,
+  bugprone-suspicious-semicolon,
+  bugprone-infinite-loop,
+  performance-for-range-copy
+WarningsAsErrors: ''
+HeaderFilterRegex: '^(?!.*(/SDKs/|/Tools/|FreeType2|GameSpy|/build/linux-|/build/windows-|d3dx9|vkd3d)).*'
+CheckOptions:
+  - key: modernize-use-nullptr.NullMacros
+    value: 'NULL'
+FormatStyle: file

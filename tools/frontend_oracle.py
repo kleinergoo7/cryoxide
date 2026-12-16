@@ -134,6 +134,9 @@ def canon_settings(fov, sens, vol, shadows, vsync=True):
         f"volume = {fmt(vol)}",
         f"shadows = {'true' if shadows else 'false'}",
         f"vsync = {'true' if vsync else 'false'}",
+        "resolution = 1920x1080",
+        "window_mode = windowed",
+        "aspect_ratio = 4",
     ]
     for action in ["forward", "back", "left", "right", "jump", "medkit",
                    "grenade", "dash", "surge", "use", "pause", "console"]:
@@ -153,7 +156,7 @@ def items(screen, has_continue):
         return []
     if screen == "Main":
         return ["SinglePlayer", "MultiPlayer", "Mods", "Profile",
-                "Settings", "Credits", "Quit"]
+                "Settings", "Credits", "LaunchSdk", "Quit"]
     if screen == "SinglePlayer":
         out = ["NewGame"]
         if has_continue:
@@ -168,7 +171,8 @@ def items(screen, has_continue):
     if screen == "Load":
         return [f"Slot({n})" for n in range(1, 10)] + ["Back"]
     if screen == "Settings":
-        return ["SetFov", "SetSens", "SetVolume", "SetShadows", "SetVsync", "Back"]
+        return ["SetFov", "SetSens", "SetVolume", "SetShadows", "SetVsync",
+                "SetResolution", "SetWindowMode", "SetAspectRatio", "Back"]
     if screen == "Credits":
         return ["Back"]
     if screen == "Shutdown":

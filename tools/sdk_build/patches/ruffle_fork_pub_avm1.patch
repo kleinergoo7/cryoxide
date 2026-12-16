@@ -1,0 +1,34 @@
+diff --git a/core/src/avm1.rs b/core/src/avm1.rs
+index 9342f2bf..eb9a2499 100644
+--- a/core/src/avm1.rs
++++ b/core/src/avm1.rs
+@@ -17,7 +17,7 @@ mod error;
+ mod flv;
+ mod fscommand;
+ pub(crate) mod globals;
+-mod object;
++pub mod object; // fork: GFx bridge needs TObject
+ mod object_reference;
+ mod parameters;
+ mod property;
+diff --git a/core/src/lib.rs b/core/src/lib.rs
+index 25758f83..fd9a81ce 100644
+--- a/core/src/lib.rs
++++ b/core/src/lib.rs
+@@ -6,14 +6,14 @@
+ #![allow(clippy::get_first)]
+ 
+ #[macro_use]
+-mod display_object;
++pub mod display_object; // fork: GFx bridge needs TDisplayObject
+ pub use display_object::{StageAlign, StageDisplayState, StageScaleMode};
+ 
+ #[macro_use]
+ extern crate num_derive;
+ 
+ #[macro_use]
+-mod avm1;
++pub mod avm1; // fork: GFx bridge needs AVM1 activation API
+ mod avm2;
+ mod avm_rng;
+ mod binary_data;

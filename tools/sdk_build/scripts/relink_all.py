@@ -7,8 +7,9 @@ import subprocess, os
 
 import os
 OUT = os.environ.get('SDK_BUILD', '/tmp/opencode/sdkbuild')
+RUFFLE_BRIDGE_A = os.environ.get('RUFFLE_BRIDGE_A', '')
 LIBS = {
- 'libCrySystem':      (['sys/*.o','WinBase.o','crymem.o','CryCommon.o'], ['-lz','-lncurses']),
+ 'libCrySystem':      (['sys/*.o','WinBase.o','crymem.o','CryCommon.o'], ['-lz','-lncurses'] + ([RUFFLE_BRIDGE_A] if RUFFLE_BRIDGE_A else [])),
  'libCryPhysics':     (['phys/*.o'], []),
  'libCryNetwork':     (['net/*.o'], ['-lz']),
  'libCryScriptSystem':(['script/*.o'], []),
@@ -25,6 +26,12 @@ LIBS = {
  'libXRenderNULL':    (['null/*.o'], ['-lz']),
 }
 names = list(LIBS.keys())
+# Clean-tree support: every module links DT_NEEDED on all others, so create
+# empty placeholder .so files first (replaced by the real links below).
+for _n in names:
+    _p = os.path.join(OUT, _n + '.so')
+    if not os.path.exists(_p):
+        subprocess.run(['g++', '-shared', '-o', _p, '-xc', '/dev/null'], check=False)
 for lib, (objs, extra) in LIBS.items():
     others = ['-l'+n[3:] for n in names if n != lib]
     objfiles = []

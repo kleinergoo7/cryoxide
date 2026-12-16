@@ -1096,3 +1096,28 @@ See `IMPLEMENTATION.md` and `ROADMAP.md` for the prioritized order.
 - This is reference-build tooling only: no CryOxide Rust behavior
   changed, no fidelity claim made or altered. Evidence is runtime
   logs under `tools/sdk_build/` (gamescope headless + direct X11).
+
+## Frontend display settings (2026-12-16)
+
+- The Rust frontend OPTIONS screen now has RESOLUTION, WINDOW MODE
+  (FULLSCREEN / BORDERLESS / WINDOWED) and ASPECT RATIO rows next to
+  FOV/sensitivity/volume/shadows/vsync. Values persist in
+  `config/settings.cfg` (`resolution`, `window_mode`, `aspect_ratio`)
+  and are applied to the Bevy window (size + mode) when they change.
+- The resolution row cycles only through modes matching the selected
+  aspect ratio (same filter numbering as the SDK client's
+  `r_AspectRatio`: 0 any, 1 5:4, 2 4:3, 3 16:10, 4 16:9, 5 21:9);
+  changing the aspect ratio snaps the current resolution into the new
+  filter. 21:9 uses a 0.06 tolerance because real 21:9 panels are
+  2.37-2.39 (2560x1080, 3440x1440).
+- `tools/frontend_oracle.py` and `analysis/fixtures/frontend_oracle.txt`
+  were regenerated for the extended settings text/rows.
+- Evidence: `cargo test -p cryoxide_app` 73 passed, 0 failed;
+  `python3 tools/architecture_check.py` 0 violations.
+- Cutover action: the Main screen has a LAUNCH SDK CLIENT row. It
+  spawns the C++ client with the selected display settings
+  (`+r_Fullscreen/+r_Width/+r_Height/+r_AspectRatio/+r_Borderless`) and
+  `+map <level>` so the client's Flash start menu is bypassed. Path and
+  level come from `CRYOXIDE_SDK_CLIENT` / `CRYOXIDE_SDK_MAP` (defaults:
+  the linux-gcc-release client and `island`). The command line is a pure
+  function (`sdk_client_args`) covered by a unit test.

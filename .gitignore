@@ -2,3 +2,4 @@ target/
 config/saves/
 *.log
 __pycache__/
+tools/sdk_build/build/

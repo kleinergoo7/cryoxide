@@ -11,6 +11,7 @@
 // d3dx9core.h / d3dx9math.h / d3dx9mesh.h.
 
 #include <string.h>
+#include <time.h>
 #include <stdio.h>
 #include <vector>
 #include <stdlib.h>
@@ -100,12 +101,16 @@ public:
     {
         if (size)
         {
-            m_pData = (unsigned char *)malloc(size);
+            // Pad by 16 zero bytes: token walkers may peek a few DWORDs past
+            // the nominal end (post-END comment scan); keep that in-bounds
+            // for buffers we own. GetBufferSize() still reports `size`.
+            m_pData = (unsigned char *)malloc((size_t)size + 16);
             if (m_pData)
             {
                 m_Size = size;
                 if (pData) memcpy(m_pData, pData, size);
                 else memset(m_pData, 0, size);
+                memset(m_pData + size, 0, 16);
             }
         }
     }
@@ -225,11 +230,7 @@ static BOOL dx9c_WalkShaderComments(const DWORD *pFunction, dx9c_CommentCB cb, L
                     const BYTE *pData = (const BYTE *)&pFunction[idx + 2];
                     DWORD dataBytes = (len - 1) * 4;
                     if (!cb(ctx, fourcc, pData, dataBytes))
-                    {
-                        // Callback rejected this chunk; keep walking
-                        // unless it signalled a fully processed match by
-                        // returning a distinct sentinel via ctx.
-                    }
+                        return seenEnd; // callback found its match; stop
                 }
                 idx += 1 + len;
                 continue;
@@ -269,6 +270,7 @@ static BOOL dx9c_FindCommentCB(LPVOID ctx, DWORD fourcc, const BYTE *pData, DWOR
         c->pData = pData;
         c->dataBytes = dataBytes;
         c->found = TRUE;
+        return FALSE; // stop: match located (avoids post-END peek)
     }
     return TRUE;
 }
@@ -799,6 +801,7 @@ static BOOL dx9c_CTABCB(LPVOID ctx, DWORD fourcc, const BYTE *pData, DWORD dataB
             c->pData = pData;
             c->dataBytes = dataBytes;
             c->found = TRUE;
+            return FALSE; // stop: valid CTAB located (avoids post-END peek)
         }
     }
     return TRUE;
@@ -3216,20 +3219,28 @@ static bool dx9c_SerializeSurface(IDirect3DSurface9 *pSurf, D3DXIMAGE_FILEFORMAT
 // Diagnostic gate for frame capture: capture_frames saves every frame, so
 // DX9C_CAPTURE_SKIP=n DX9C_CAPTURE_MAX=m saves only frames [n, n+m) of the
 // save calls (pretending success for skipped ones so capture continues).
+// DX9C_CAPTURE_DELAY_SEC=s additionally requires s seconds (monotonic,
+// from the first save call) to elapse before saving -- wall-time based,
+// so steady-state captures don't need tens of thousands of frames.
 // Defaults (unset) preserve stock behaviour: save everything.
 static bool dx9c_CaptureGate()
 {
-    struct Gate { long skip, max, seen, saved;
-        Gate() : skip(0), max(0), seen(0), saved(0) {
+    struct Gate { long skip, max, delaySec, seen, saved; long t0sec; bool t0set;
+        Gate() : skip(0), max(0), delaySec(0), seen(0), saved(0), t0sec(0), t0set(false) {
             const char *s = getenv("DX9C_CAPTURE_SKIP"); if (s) skip = atol(s);
             const char *m = getenv("DX9C_CAPTURE_MAX"); if (m) max = atol(m);
-            if (skip < 0) skip = 0; if (max < 0) max = 0;
-        } };
+            const char *d = getenv("DX9C_CAPTURE_DELAY_SEC"); if (d) delaySec = atol(d);
+            if (skip < 0) skip = 0; if (max < 0) max = 0; if (delaySec < 0) delaySec = 0;
+        }
+        long NowSec() { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (long)ts.tv_sec; }
+    };
     static Gate gate;
     long cur = gate.seen++;
-    if (gate.skip > 0 && (cur % 250) == 0)
-        fprintf(stderr, "[dx9c] capture seen=%ld skip=%ld saved=%ld\n", cur, gate.skip, gate.saved);
+    if (!gate.t0set) { gate.t0sec = gate.NowSec(); gate.t0set = true; }
+    if ((gate.skip > 0 || gate.delaySec > 0) && (cur % 250) == 0)
+        fprintf(stderr, "[dx9c] capture seen=%ld skip=%ld saved=%ld elapsed=%lds\n", cur, gate.skip, gate.saved, gate.NowSec() - gate.t0sec);
     if (cur < gate.skip) return false;
+    if (gate.delaySec > 0 && gate.NowSec() - gate.t0sec < gate.delaySec) return false;
     if (gate.max > 0 && gate.saved >= gate.max) return false;
     ++gate.saved;
     return true;

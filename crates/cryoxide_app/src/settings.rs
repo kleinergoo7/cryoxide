@@ -2,7 +2,7 @@
 //! rules, pause-menu hotkeys, and application to rig/volume/vsync.
 
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
+use bevy::window::{MonitorSelection, PrimaryWindow};
 use cryoxide_bevy::SimWorld;
 use cryoxide_bevy::SimPaused;
 use crate::console::DevConsole;
@@ -154,13 +154,127 @@ pub(crate) struct Settings {
     pub(crate) shadows: bool,
     /// Presentation vsync (runtime toggle; `CRYOXIDE_VSYNC` env wins).
     pub(crate) vsync: bool,
+    /// Display settings shared with the SDK client: resolution,
+    /// window mode and the aspect ratio used to filter resolutions.
+    pub(crate) resolution: (u32, u32),
+    pub(crate) window_mode: WindowMode,
+    /// Aspect ratio filter index (same numbering as the client's
+    /// `r_AspectRatio`: 0 any, 1 5:4, 2 4:3, 3 16:10, 4 16:9, 5 21:9).
+    pub(crate) aspect_ratio: u32,
     pub(crate) binds: Keybinds,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { fov_deg: 75.0, sensitivity: 0.0025, volume: 1.0, shadows: true, vsync: true, binds: Keybinds::default() }
+        Self {
+            fov_deg: 75.0,
+            sensitivity: 0.0025,
+            volume: 1.0,
+            shadows: true,
+            vsync: true,
+            resolution: (1920, 1080),
+            window_mode: WindowMode::Windowed,
+            aspect_ratio: 4,
+            binds: Keybinds::default(),
+        }
     }
+}
+
+/// Window mode (same three modes as the SDK client).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WindowMode {
+    Fullscreen,
+    Borderless,
+    Windowed,
+}
+
+impl WindowMode {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            WindowMode::Fullscreen => "FULLSCREEN",
+            WindowMode::Borderless => "BORDERLESS",
+            WindowMode::Windowed => "WINDOWED",
+        }
+    }
+
+    /// Stable text name used in `config/settings.cfg`.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            WindowMode::Fullscreen => "fullscreen",
+            WindowMode::Borderless => "borderless",
+            WindowMode::Windowed => "windowed",
+        }
+    }
+
+    pub(crate) fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "fullscreen" => Some(WindowMode::Fullscreen),
+            "borderless" => Some(WindowMode::Borderless),
+            "windowed" => Some(WindowMode::Windowed),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn index(self) -> i32 {
+        match self {
+            WindowMode::Fullscreen => 0,
+            WindowMode::Borderless => 1,
+            WindowMode::Windowed => 2,
+        }
+    }
+
+    pub(crate) fn from_index(i: i32) -> Self {
+        match i.rem_euclid(3) {
+            0 => WindowMode::Fullscreen,
+            1 => WindowMode::Borderless,
+            _ => WindowMode::Windowed,
+        }
+    }
+}
+
+/// Human readable aspect ratio names (index = `r_AspectRatio` value).
+pub(crate) const ASPECT_LABELS: [&str; 6] = ["ANY", "5:4", "4:3", "16:10", "16:9", "21:9"];
+
+/// Aspect ratio values for the indices above (0 = no filter).
+pub(crate) const ASPECT_RATIOS: [f32; 6] = [0.0, 5.0 / 4.0, 4.0 / 3.0, 16.0 / 10.0, 16.0 / 9.0, 21.0 / 9.0];
+
+/// Selectable resolutions (filtered by the aspect ratio setting).
+pub(crate) const RESOLUTIONS: &[(u32, u32)] = &[
+    (1024, 768),
+    (1280, 720),
+    (1280, 800),
+    (1280, 1024),
+    (1366, 768),
+    (1440, 900),
+    (1600, 900),
+    (1680, 1050),
+    (1920, 1080),
+    (1920, 1200),
+    (2560, 1080),
+    (2560, 1440),
+    (2560, 1600),
+    (3440, 1440),
+    (3840, 2160),
+];
+
+/// Whether a resolution belongs to the selected aspect ratio (0 = all).
+pub(crate) fn resolution_matches_aspect(width: u32, height: u32, aspect: u32) -> bool {
+    if aspect == 0 || height == 0 {
+        return true;
+    }
+    let wanted = ASPECT_RATIOS[(aspect as usize).min(ASPECT_RATIOS.len() - 1)];
+    // 0.06 tolerance: "21:9" monitors are really 2.37-2.39 (2560x1080,
+    // 3440x1440), while the neighbouring ratios differ by >= 0.08.
+    ((width as f32 / height as f32) - wanted).abs() <= 0.06
+}
+
+/// Resolutions matching the aspect ratio, in list order.
+pub(crate) fn filtered_resolutions(aspect: u32) -> Vec<(u32, u32)> {
+    RESOLUTIONS
+        .iter()
+        .copied()
+        .filter(|&(w, h)| resolution_matches_aspect(w, h, aspect))
+        .collect()
 }
 
 /// One settings adjustment (bound to a key in the pause menu).
@@ -174,6 +288,12 @@ pub(crate) enum SettingAction {
     VolumeDown,
     ShadowsToggle,
     VsyncToggle,
+    ResolutionNext,
+    ResolutionPrev,
+    WindowModeNext,
+    WindowModePrev,
+    AspectNext,
+    AspectPrev,
 }
 
 /// Settings file (simple `key = value` lines; unknown keys and
@@ -182,8 +302,16 @@ pub(crate) const SETTINGS_PATH: &str = "config/settings.cfg";
 
 pub(crate) fn settings_to_text(s: &Settings) -> String {
     let mut out = format!(
-        "# CryOxide settings (written by the settings screen)\nfov_deg = {}\nsensitivity = {}\nvolume = {}\nshadows = {}\nvsync = {}\n",
-        s.fov_deg, s.sensitivity, s.volume, s.shadows, s.vsync
+        "# CryOxide settings (written by the settings screen)\nfov_deg = {}\nsensitivity = {}\nvolume = {}\nshadows = {}\nvsync = {}\nresolution = {}x{}\nwindow_mode = {}\naspect_ratio = {}\n",
+        s.fov_deg,
+        s.sensitivity,
+        s.volume,
+        s.shadows,
+        s.vsync,
+        s.resolution.0,
+        s.resolution.1,
+        s.window_mode.name(),
+        s.aspect_ratio
     );
     for action in Keybinds::ACTIONS {
         if let Some(key) = s.binds.get(action) {
@@ -215,6 +343,28 @@ pub(crate) fn settings_from_text(text: &str) -> Settings {
             s.vsync = matches!(v.trim(), "true" | "1");
             continue;
         }
+        if k.trim() == "window_mode" {
+            if let Some(mode) = WindowMode::parse(v) {
+                s.window_mode = mode;
+            }
+            continue;
+        }
+        if k.trim() == "resolution" {
+            if let Some((w, h)) = v.trim().split_once('x') {
+                if let (Ok(w), Ok(h)) = (w.trim().parse::<u32>(), h.trim().parse::<u32>()) {
+                    if w >= 320 && h >= 200 {
+                        s.resolution = (w, h);
+                    }
+                }
+            }
+            continue;
+        }
+        if k.trim() == "aspect_ratio" {
+            if let Ok(a) = v.trim().parse::<u32>() {
+                s.aspect_ratio = a.min(ASPECT_LABELS.len() as u32 - 1);
+            }
+            continue;
+        }
         let Ok(v) = v.trim().parse::<f32>() else { continue };
         if !v.is_finite() {
             continue;
@@ -235,7 +385,32 @@ impl Settings {
         self.fov_deg = self.fov_deg.clamp(60.0, 110.0);
         self.sensitivity = self.sensitivity.clamp(0.0005, 0.01);
         self.volume = self.volume.clamp(0.0, 1.0);
+        self.aspect_ratio = self.aspect_ratio.min(ASPECT_LABELS.len() as u32 - 1);
+        if !resolution_matches_aspect(self.resolution.0, self.resolution.1, self.aspect_ratio) {
+            self.snap_resolution();
+        }
         self
+    }
+
+    /// Move the resolution to the first mode matching the aspect ratio.
+    pub(crate) fn snap_resolution(&mut self) {
+        let modes = filtered_resolutions(self.aspect_ratio);
+        if let Some(&first) = modes.first() {
+            if !modes.contains(&self.resolution) {
+                self.resolution = first;
+            }
+        }
+    }
+
+    /// Cycle the resolution inside the aspect-filtered list.
+    fn step_resolution(&mut self, dir: i32) {
+        let modes = filtered_resolutions(self.aspect_ratio);
+        if modes.is_empty() {
+            return;
+        }
+        let current = modes.iter().position(|&m| m == self.resolution).unwrap_or(0) as i32;
+        let next = (current + dir).rem_euclid(modes.len() as i32) as usize;
+        self.resolution = modes[next];
     }
 
     /// Apply one adjustment with documented clamps:
@@ -251,6 +426,18 @@ impl Settings {
             SettingAction::VolumeDown => self.volume = (self.volume - 0.1).max(0.0),
             SettingAction::ShadowsToggle => self.shadows = !self.shadows,
             SettingAction::VsyncToggle => self.vsync = !self.vsync,
+            SettingAction::ResolutionNext => self.step_resolution(1),
+            SettingAction::ResolutionPrev => self.step_resolution(-1),
+            SettingAction::WindowModeNext => self.window_mode = WindowMode::from_index(self.window_mode.index() + 1),
+            SettingAction::WindowModePrev => self.window_mode = WindowMode::from_index(self.window_mode.index() - 1),
+            SettingAction::AspectNext => {
+                self.aspect_ratio = (self.aspect_ratio + 1) % ASPECT_LABELS.len() as u32;
+                self.snap_resolution();
+            }
+            SettingAction::AspectPrev => {
+                self.aspect_ratio = (self.aspect_ratio + ASPECT_LABELS.len() as u32 - 1) % ASPECT_LABELS.len() as u32;
+                self.snap_resolution();
+            }
         }
     }
 }
@@ -368,6 +555,7 @@ pub(crate) fn apply_settings(
     mut volume: Option<ResMut<bevy::audio::GlobalVolume>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
     mut last: Local<Option<Settings>>,
+    mut display_last: Local<Option<((u32, u32), WindowMode)>>,
 ) {
     if last.as_ref() == Some(&*settings) {
         return;
@@ -389,6 +577,22 @@ pub(crate) fn apply_settings(
             };
         }
     }
+    // Display settings (window size + mode). Only reapplied when they
+    // actually changed, so adjusting FOV does not resize the window.
+    if display_last.as_ref() != Some(&(settings.resolution, settings.window_mode)) {
+        if let Ok(mut window) = windows.single_mut() {
+            window.resolution.set(settings.resolution.0 as f32, settings.resolution.1 as f32);
+            window.mode = match settings.window_mode {
+                WindowMode::Fullscreen => bevy::window::WindowMode::Fullscreen(
+                    MonitorSelection::Primary,
+                    bevy::window::VideoModeSelection::Current,
+                ),
+                WindowMode::Borderless => bevy::window::WindowMode::BorderlessFullscreen(MonitorSelection::Primary),
+                WindowMode::Windowed => bevy::window::WindowMode::Windowed,
+            };
+        }
+        *display_last = Some((settings.resolution, settings.window_mode));
+    }
     // Persist (best-effort; failures are logged, never fatal).
     let _ = std::fs::create_dir_all("config");
     if let Err(e) = std::fs::write(SETTINGS_PATH, settings_to_text(&settings)) {
@@ -397,3 +601,58 @@ pub(crate) fn apply_settings(
     *last = Some(settings.clone());
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aspect_filter_limits_resolutions() {
+        let modes = filtered_resolutions(4);
+        assert!(modes.contains(&(1920, 1080)));
+        for (w, h) in modes {
+            assert!(resolution_matches_aspect(w, h, 4), "{w}x{h}");
+        }
+        // 0 = any keeps the whole list.
+        assert_eq!(filtered_resolutions(0).len(), RESOLUTIONS.len());
+        // Every selectable aspect has at least one mode, so snapping works.
+        for aspect in 1..ASPECT_LABELS.len() as u32 {
+            assert!(!filtered_resolutions(aspect).is_empty(), "aspect {aspect}");
+        }
+    }
+
+    #[test]
+    fn aspect_change_snaps_resolution_into_filter() {
+        let mut s = Settings { resolution: (1280, 720), aspect_ratio: 4, ..Settings::default() };
+        s.adjust(SettingAction::AspectNext);
+        assert_eq!(s.aspect_ratio, 5);
+        assert!(resolution_matches_aspect(s.resolution.0, s.resolution.1, 5));
+        s.adjust(SettingAction::AspectPrev);
+        assert_eq!(s.aspect_ratio, 4);
+    }
+
+    #[test]
+    fn resolution_cycles_within_aspect() {
+        let mut s = Settings { resolution: (1920, 1080), aspect_ratio: 4, ..Settings::default() };
+        let modes = filtered_resolutions(4);
+        for _ in 0..modes.len() {
+            s.adjust(SettingAction::ResolutionNext);
+            assert!(modes.contains(&s.resolution));
+        }
+        assert_eq!(s.resolution, (1920, 1080), "a full cycle returns to the start");
+    }
+
+    #[test]
+    fn display_settings_round_trip_and_clamp() {
+        let s = Settings {
+            resolution: (1680, 1050),
+            window_mode: WindowMode::Fullscreen,
+            aspect_ratio: 3,
+            ..Settings::default()
+        };
+        assert_eq!(settings_from_text(&settings_to_text(&s)), s);
+        let loaded = settings_from_text("resolution = junk\nwindow_mode = banana\naspect_ratio = 99\n");
+        assert_eq!(loaded.window_mode, WindowMode::Windowed);
+        assert_eq!(loaded.aspect_ratio, 5);
+    }
+}

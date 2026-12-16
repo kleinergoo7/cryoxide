@@ -181,5 +181,10 @@ typedef struct tagTEXTMETRICW
 #ifndef interface
 #define interface struct
 #endif
+// Standalone consumers (e.g. tests/sdl3_dxvk_gate.cpp) define
+// D3D9_PRELUDE_STANDALONE to get the type declarations without the
+// whole renderer StdAfx.
+#ifndef D3D9_PRELUDE_STANDALONE
 #include "CryEngine/RenderDll/StdAfx.h"
 #include <d3dx9.h>
+#endif

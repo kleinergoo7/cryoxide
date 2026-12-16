@@ -1,6 +1,6 @@
 --- a/CryEngine/RenderDll/XRenderD3D9/D3DHWShader.cpp
 +++ b/CryEngine/RenderDll/XRenderD3D9/D3DHWShader.cpp
-@@ -6878,14 +6878,51 @@
+@@ -6878,14 +6878,53 @@
      if (pHWSH->m_Insts.Num())
      {
        pInst = &pHWSH->m_Insts[0];
@@ -20,6 +20,8 @@
 +          pInst->m_Handle.m_bStatus = 0;
 +          pHWSH->mfPrecache();
 +          s_bInFallbackPrecache = false;
++          // mfPrecache may realloc m_Insts; never keep the stale pInst.
++          pInst = &pHWSH->m_Insts[0];
 +          if (pHWSH->m_pCurInst && pHWSH->m_pCurInst->m_Handle.m_pShader)
 +            pInst = pHWSH->m_pCurInst;
 +        }

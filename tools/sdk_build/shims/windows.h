@@ -384,6 +384,6 @@ int lstrlenW(const void *lpString);
 int lstrlenA(const char *lpString);
 int IsZoomed(void *hwnd);
 int IsWindowVisible(void *hwnd);
-const void *GetCommandLineW(void);
-void **CommandLineToArgvW(const void *lpCmdLine, int *pNumArgs);
+wchar_t *GetCommandLineW(void); // compat: Windows-accurate LPWSTR return (was const void*)
+wchar_t **CommandLineToArgvW(const wchar_t *lpCmdLine, int *pNumArgs);
 int AdjustWindowRect(void *lpRect, unsigned long dwStyle, int bMenu);

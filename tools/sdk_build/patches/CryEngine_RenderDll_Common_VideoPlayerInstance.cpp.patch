@@ -1,0 +1,25 @@
+--- a/CryEngine/RenderDll/Common/VideoPlayerInstance.cpp
++++ b/CryEngine/RenderDll/Common/VideoPlayerInstance.cpp
+@@ -1004,11 +1004,22 @@
+ #endif // #ifndef EXCLUDE_CRI_SDK
+ 
+ 
++#ifdef LINUX
++// Linux has no RAD/CRI middleware (EXCLUDE_CRI_SDK); the frame-sequence
++// player shim (tools/sdk_build/shims/videoplayer_frames.cpp) provides the
++// frontend background movie instead.
++IVideoPlayer* CreateVideoPlayerFramesInstance();
++#endif
++
+ IVideoPlayer* CRenderer::CreateVideoPlayerInstance() const
+ {
+ #ifndef EXCLUDE_CRI_SDK
+ 	return new CVideoPlayer;
+ #else
++#ifdef LINUX
++	return CreateVideoPlayerFramesInstance();
++#else
+ 	return 0;
+ #endif
++#endif
+ }

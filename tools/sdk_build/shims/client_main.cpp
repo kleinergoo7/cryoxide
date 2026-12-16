@@ -8,7 +8,7 @@
 #include <CryLibrary.h>
 #include <IGameStartup.h>
 #include <IConsole.h>
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #define GAMEDLL_FILENAME "CryGame.dll"
 
@@ -19,7 +19,7 @@ int CryClientRunGame(const char *commandLine)
     HMODULE gameDll = CryLoadLibrary(GAMEDLL_FILENAME);
     if (!gameDll)
     {
-        fprintf(stderr, "Failed to load the Game DLL!\n");
+        fprintf(stderr, "Failed to load the Game DLL: %s\n", dlerror());
         return 0;
     }
 

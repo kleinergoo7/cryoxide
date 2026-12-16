@@ -42,6 +42,8 @@ jobs = {
            'net', [f'{SDK}/SDKs/BigDigits']),
  'luaext': ([f'{SDK}/CryEngine/CryScriptSystem/LuaLib/lbitlib.c', f'{SDK}/CryEngine/CryScriptSystem/vectorlib.c'],
            'script', [PROBE, f'{SDK}/CryEngine/CryScriptSystem/Lua', f'{SDK}/CryEngine/CryScriptSystem']),
+ 'lua': (sorted(glob.glob(f'{SDK}/CryEngine/CryScriptSystem/Lua/*.c')),
+           'script', [f'{SDK}/CryEngine/CryScriptSystem/Lua']),
  'speex': (sorted(glob.glob(f'{SDK}/SDKs/Speex/libspeex/*.c')),
            'net', [PROBE, f'{PROBE}/speexcfg', f'{SDK}/SDKs/Speex/include', f'{SDK}/SDKs/Speex/libspeex']),
  'freetype': (sorted(glob.glob(f'{SDK}/CryEngine/CryFont/FreeType2/src/**/*.c', recursive=True)),
@@ -54,7 +56,7 @@ if __name__ == '__main__':
     for name in sys.argv[1:]:
         files, outdir, incs = jobs[name]
         files = [f for f in files if '/src/tools/' not in f]
-        defines = ['_LINUX=1'] if name == 'gamespy' else None
+        defines = ['_LINUX=1'] if name == 'gamespy' else (['LUA_USE_POSIX'] if name == 'lua' else None)
         extra = ['-DHAVE_CONFIG_H'] if name == 'speex' else None
         print(f'[{name}] {len(files)} files')
         batch(name, files, outdir, incs, defines, extra)

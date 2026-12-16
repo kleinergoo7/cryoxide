@@ -1,0 +1,11 @@
+--- a/CryEngine/CryCommon/ProjectDefines.h
++++ b/CryEngine/CryCommon/ProjectDefines.h
+@@ -43,7 +43,7 @@
+ 
+ #if !defined GAME_IS_TECHDEMO
+ #	if defined(LINUX)
+-#		define EXCLUDE_SCALEFORM_SDK
++// compat: Scaleform enabled on Linux via Ruffle-backed GFx shim (see tools/sdk_build/DXVK_D3D9.md)
+ #		define EXCLUDE_CRI_SDK
+ #		define EXCLUDE_GPU_PARTICLE_PHYSICS
+ # elif defined(XENON)

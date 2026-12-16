@@ -13,7 +13,7 @@ use cryoxide_bevy::{SimPaused, SimWorld};
 use crate::tex::{fill_image_mips, make_image};
 use bevy::window::{CursorOptions, PrimaryWindow};
 use crate::{CurrentScene, SceneKind, SceneRestartRequest, SceneTransitionRequest, find_game_dir,
-    LoadState, PendingSlotLoad, PlayerId, PlayerView, SettingAction, Settings, Started,
+    ASPECT_LABELS, LoadState, PendingSlotLoad, PlayerId, PlayerView, SettingAction, Settings, Started, WindowMode,
     log_spawn_view_probe, scene_kind_of, wrap_delta_angle};
 #[allow(unused_imports)]
 use crate::world_mesh;
@@ -77,6 +77,12 @@ pub(crate) enum MenuItem {
     SetVolume,
     SetShadows,
     SetVsync,
+    SetResolution,
+    SetWindowMode,
+    SetAspectRatio,
+    /// Starts the C++ SDK client with the current display settings and a
+    /// direct level start, so its Flash start menu is never shown.
+    LaunchSdk,
 }
 
 /// Every row that gets a spawned button entity (visibility is
@@ -117,6 +123,10 @@ pub(crate) const ALL_MENU_ITEMS: &[MenuItem] = &[
     MenuItem::SetVolume,
     MenuItem::SetShadows,
     MenuItem::SetVsync,
+    MenuItem::SetResolution,
+    MenuItem::SetWindowMode,
+    MenuItem::SetAspectRatio,
+    MenuItem::LaunchSdk,
 ];
 
 /// Ordered rows shown on a screen. `Continue` appears only when a
@@ -135,6 +145,7 @@ pub(crate) fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<
             MenuItem::Profile,
             MenuItem::Settings,
             MenuItem::Credits,
+            MenuItem::LaunchSdk,
             MenuItem::Quit,
         ],
         FrontendScreen::SinglePlayer => {
@@ -172,6 +183,9 @@ pub(crate) fn menu_items_for(screen: FrontendScreen, has_continue: bool) -> Vec<
             MenuItem::SetVolume,
             MenuItem::SetShadows,
             MenuItem::SetVsync,
+            MenuItem::SetResolution,
+            MenuItem::SetWindowMode,
+            MenuItem::SetAspectRatio,
             MenuItem::Back,
         ],
         FrontendScreen::Credits => vec![MenuItem::Back],
@@ -1276,6 +1290,16 @@ pub(crate) fn menu_row_label(
             "VSYNC              <  {}  >",
             if settings.vsync { "ON" } else { "OFF" }
         ),
+        MenuItem::SetResolution => format!(
+            "RESOLUTION         <  {} x {}  >",
+            settings.resolution.0, settings.resolution.1
+        ),
+        MenuItem::SetWindowMode => format!("WINDOW MODE        <  {}  >", settings.window_mode.label()),
+        MenuItem::SetAspectRatio => format!(
+            "ASPECT RATIO       <  {}  >",
+            ASPECT_LABELS[(settings.aspect_ratio as usize).min(ASPECT_LABELS.len() - 1)]
+        ),
+        MenuItem::LaunchSdk => "LAUNCH SDK CLIENT".to_string(),
     }
 }
 
@@ -1502,6 +1526,21 @@ pub(crate) fn frontend_input(
             MenuItem::SetVolume => Some(if up { SettingAction::VolumeUp } else { SettingAction::VolumeDown }),
             MenuItem::SetShadows => Some(SettingAction::ShadowsToggle),
             MenuItem::SetVsync => Some(SettingAction::VsyncToggle),
+            MenuItem::SetResolution => Some(if up {
+                SettingAction::ResolutionNext
+            } else {
+                SettingAction::ResolutionPrev
+            }),
+            MenuItem::SetWindowMode => Some(if up {
+                SettingAction::WindowModeNext
+            } else {
+                SettingAction::WindowModePrev
+            }),
+            MenuItem::SetAspectRatio => Some(if up {
+                SettingAction::AspectNext
+            } else {
+                SettingAction::AspectPrev
+            }),
             _ => None,
         };
         if let Some(a) = action {
@@ -1725,8 +1764,18 @@ pub(crate) fn frontend_input(
         MenuItem::SetVolume => p.settings.adjust(SettingAction::VolumeUp),
         MenuItem::SetShadows => p.settings.adjust(SettingAction::ShadowsToggle),
         MenuItem::SetVsync => p.settings.adjust(SettingAction::VsyncToggle),
+        MenuItem::SetResolution => p.settings.adjust(SettingAction::ResolutionNext),
+        MenuItem::SetWindowMode => p.settings.adjust(SettingAction::WindowModeNext),
+        MenuItem::SetAspectRatio => p.settings.adjust(SettingAction::AspectNext),
+        MenuItem::LaunchSdk => {
+            p.notice.0 = match launch_sdk_client(&p.settings) {
+                Ok(pid) => format!("SDK CLIENT STARTED (pid {pid})"),
+                Err(e) => format!("SDK CLIENT FAILED: {e}"),
+            };
+            eprintln!("cryoxide: {}", p.notice.0);
+        }
     }
-    if debug && matches!(item, MenuItem::SetFov | MenuItem::SetSens | MenuItem::SetVolume | MenuItem::SetShadows | MenuItem::SetVsync) {
+    if debug && matches!(item, MenuItem::SetFov | MenuItem::SetSens | MenuItem::SetVolume | MenuItem::SetShadows | MenuItem::SetVsync | MenuItem::SetResolution | MenuItem::SetWindowMode | MenuItem::SetAspectRatio) {
         eprintln!("cryoxide: frontend settings {}", settings_summary(&p.settings));
     }
 }
@@ -1734,8 +1783,16 @@ pub(crate) fn frontend_input(
 /// One-line settings summary for frontend debug logs.
 pub(crate) fn settings_summary(s: &Settings) -> String {
     format!(
-        "fov={:.0} sens={:.4} vol={:.2} shadows={} vsync={}",
-        s.fov_deg, s.sensitivity, s.volume, s.shadows, s.vsync
+        "fov={:.0} sens={:.4} vol={:.2} shadows={} vsync={} res={}x{} mode={} aspect={}",
+        s.fov_deg,
+        s.sensitivity,
+        s.volume,
+        s.shadows,
+        s.vsync,
+        s.resolution.0,
+        s.resolution.1,
+        s.window_mode.name(),
+        s.aspect_ratio
     )
 }
 
@@ -2426,4 +2483,68 @@ pub(crate) fn spawn_frontend_shell(
                 ));
             });
 
+}
+
+
+/// Command line for the C++ SDK client. The Rust frontend is the menu, so the
+/// client is started with the chosen display settings and a direct level start
+/// (`+map`), which bypasses its Flash start menu.
+pub(crate) fn sdk_client_args(settings: &Settings, map: &str) -> Vec<String> {
+    let fullscreen = settings.window_mode == WindowMode::Fullscreen;
+    let borderless = settings.window_mode != WindowMode::Windowed;
+    vec![
+        "+r_Fullscreen".to_string(),
+        if fullscreen { "1" } else { "0" }.to_string(),
+        "+r_Width".to_string(),
+        settings.resolution.0.to_string(),
+        "+r_Height".to_string(),
+        settings.resolution.1.to_string(),
+        "+r_AspectRatio".to_string(),
+        settings.aspect_ratio.to_string(),
+        "+r_Borderless".to_string(),
+        if borderless { "1" } else { "0" }.to_string(),
+        "+map".to_string(),
+        map.to_string(),
+    ]
+}
+
+/// Spawns the SDK client. The executable and the level can be overridden with
+/// `CRYOXIDE_SDK_CLIENT` and `CRYOXIDE_SDK_MAP`.
+pub(crate) fn launch_sdk_client(settings: &Settings) -> Result<u32, String> {
+    let client = std::env::var("CRYOXIDE_SDK_CLIENT").unwrap_or_else(|_| {
+        "tools/sdk_build/build/linux-gcc-release/CrysisClient".to_string()
+    });
+    let map = std::env::var("CRYOXIDE_SDK_MAP").unwrap_or_else(|_| "island".to_string());
+    let mut cmd = std::process::Command::new(&client);
+    cmd.args(sdk_client_args(settings, &map))
+        .env("CRYSIS_WIDTH", settings.resolution.0.to_string())
+        .env("CRYSIS_HEIGHT", settings.resolution.1.to_string())
+        .env("CRYSIS_BORDERLESS", if settings.window_mode == WindowMode::Windowed { "0" } else { "1" });
+    let child = cmd.spawn().map_err(|e| format!("cannot start {client}: {e}"))?;
+    Ok(child.id())
+}
+
+#[cfg(test)]
+mod frontend_tests {
+    use super::*;
+    use crate::settings::{Settings, WindowMode};
+
+    #[test]
+    fn sdk_client_args_carry_display_settings() {
+        let mut s = Settings::default();
+        s.resolution = (1600, 900);
+        s.window_mode = WindowMode::Borderless;
+        s.aspect_ratio = 4;
+        assert_eq!(
+            sdk_client_args(&s, "island"),
+            vec![
+                "+r_Fullscreen", "0", "+r_Width", "1600", "+r_Height", "900",
+                "+r_AspectRatio", "4", "+r_Borderless", "1", "+map", "island"
+            ]
+        );
+        s.window_mode = WindowMode::Fullscreen;
+        assert_eq!(sdk_client_args(&s, "island")[1], "1");
+        s.window_mode = WindowMode::Windowed;
+        assert_eq!(sdk_client_args(&s, "island")[9], "0");
+    }
 }

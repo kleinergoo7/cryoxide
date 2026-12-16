@@ -1,0 +1,27 @@
+--- a/SDKs/Scaleform/Include/GAtomic.h
++++ b/SDKs/Scaleform/Include/GAtomic.h
+@@ -397,15 +397,15 @@
+ 
+     // If NoSync wrapped implementation may not be possible, it this block should be
+     //  replaced with per-function implementation in O.
+-    inline static O_T   Exchange_Sync(volatile O_T* p, O_T val)             { O_FullSync sync;    return Exchange_NoSync(p, val); }
+-    inline static O_T   Exchange_Release(volatile O_T* p, O_T val)          { O_ReleaseSync sync; return Exchange_NoSync(p, val); }
+-    inline static O_T   Exchange_Acquire(volatile O_T* p, O_T val)          { O_AcquireSync sync; return Exchange_NoSync(p, val); }  
+-    inline static O_T   ExchangeAdd_Sync(volatile O_T* p, O_T val)          { O_FullSync sync;    return ExchangeAdd_NoSync(p, val); }
+-    inline static O_T   ExchangeAdd_Release(volatile O_T* p, O_T val)       { O_ReleaseSync sync; return ExchangeAdd_NoSync(p, val); }
+-    inline static O_T   ExchangeAdd_Acquire(volatile O_T* p, O_T val)       { O_AcquireSync sync; return ExchangeAdd_NoSync(p, val); }
+-    inline static bool  CompareAndSet_Sync(volatile O_T* p, O_T c, O_T val)    { O_FullSync sync;    return CompareAndSet_NoSync(p,c,val); }
+-    inline static bool  CompareAndSet_Release(volatile O_T* p, O_T c, O_T val) { O_ReleaseSync sync; return CompareAndSet_NoSync(p,c,val); }
+-    inline static bool  CompareAndSet_Acquire(volatile O_T* p, O_T c, O_T val) { O_AcquireSync sync; return CompareAndSet_NoSync(p,c,val); }
++    inline static O_T   Exchange_Sync(volatile O_T* p, O_T val)             { O_FullSync sync;    return O::Exchange_NoSync(p, val); }
++    inline static O_T   Exchange_Release(volatile O_T* p, O_T val)          { O_ReleaseSync sync; return O::Exchange_NoSync(p, val); }
++    inline static O_T   Exchange_Acquire(volatile O_T* p, O_T val)          { O_AcquireSync sync; return O::Exchange_NoSync(p, val); }  
++    inline static O_T   ExchangeAdd_Sync(volatile O_T* p, O_T val)          { O_FullSync sync;    return O::ExchangeAdd_NoSync(p, val); }
++    inline static O_T   ExchangeAdd_Release(volatile O_T* p, O_T val)       { O_ReleaseSync sync; return O::ExchangeAdd_NoSync(p, val); }
++    inline static O_T   ExchangeAdd_Acquire(volatile O_T* p, O_T val)       { O_AcquireSync sync; return O::ExchangeAdd_NoSync(p, val); }
++    inline static bool  CompareAndSet_Sync(volatile O_T* p, O_T c, O_T val)    { O_FullSync sync;    return O::CompareAndSet_NoSync(p,c,val); }
++    inline static bool  CompareAndSet_Release(volatile O_T* p, O_T c, O_T val) { O_ReleaseSync sync; return O::CompareAndSet_NoSync(p,c,val); }
++    inline static bool  CompareAndSet_Acquire(volatile O_T* p, O_T c, O_T val) { O_AcquireSync sync; return O::CompareAndSet_NoSync(p,c,val); }
+ 
+     // Loads and stores with memory fence. These have only the relevant versions.
+ #ifdef GFC_CPU_X86

@@ -289,3 +289,42 @@ Older phase notes (retained as history):
   lifetime bug in engine code (then drop ASAN), Scaleform
   decision (Ruffle spike vs accept console-launched client),
   OpenAL adapter. None of these block CryOxide Rust work.
+- Update (2026-12-16): **Windows cross-build of the full SDK client
+  works** (mingw-w64 x86_64, `tools/sdk_build/build_win_client.sh` +
+  `build_tus_win.py`/`build_clibs_win.py`/`build_gsrest_win.py`/
+  `relink_win.py`, output in `/mnt/hdd/Games/ce2sdk-work/winbuild`).
+  Boots to the StartMenu under Wine 12 TkG staging through gamescope
+  at 1080p no-scale (`run_client_windows.sh`, `-DX9` required - the
+  D3D10 renderer is not built; retail defaults to DX10 on Win64).
+  Key fixes: `-DEXCLUDE_GPU_PARTICLE_PHYSICS` globally (ISystem
+  vtable slot shift), `--export-all-symbols` links + generated
+  implibs (circular DLL refs), `DllMain`/`gEnv` excluded from
+  implibs (CRT binding / split-brain gEnv), malloc-backed
+  `crymem_win.o` first in every link (pool allocator unsafe before
+  static init), FMOD C++ API stubbed with dummy-OK handles +
+  fake EventSystem/EventCategory vtables + `-DSOUNDSYSTEM_USE_FMODEX400`
+  (silent audio), Squish-backed `nvDXTdecompress`. Known gaps:
+  Water VS rejected by Wine's HLSL compiler (E5001) - shaders still compile
+  via cache/fallbacks; menu background video black (CRI player);
+  cloak_transition.dds rejected by mfLoad_file (investigate).
+
+## Frontend display settings + SDK cutover (2026-12-16)
+
+- Done: Rust frontend OPTIONS has resolution / window mode / aspect
+  ratio rows (persisted, applied to the Bevy window, aspect-filtered
+  list). Tests: 73 passed; architecture check green.
+- Next: cutover. The Bevy frontend and the C++ SDK client cannot share
+  a window (two renderers), so the intended model is: Rust frontend is
+  the shell; a PLAY row spawns `CrysisClient` with
+  `+r_Width/+r_Height/+r_Fullscreen/+r_Borderless/+r_AspectRatio` and
+  `+map <level>` so the C++ Flash start menu never runs. Needs: a spawn
+  action in `frontend.rs` (client path via env), and validation that the
+  SDK client starts straight into a level (island load still hits the
+  known particle-emitter SEGV).
+- In-game pause menu stays in the C++ client for now.
+- Launch action done (2026-12-16): `MenuItem::LaunchSdk` spawns the SDK
+  client with display settings + `+map`. Tests: 74 passed. Still to
+  verify at runtime: that `+map` really suppresses the Flash start menu
+  (island load still hits the known particle-emitter SEGV, so try a
+  different level first). Then the C++ start menu can be removed from
+  the startup path.

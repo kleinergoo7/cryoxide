@@ -16,6 +16,8 @@
 #include <dirent.h>
 #include <fnmatch.h>
 #include <pthread.h>
+#include <chrono> // Phase 4: steady_clock / sleep_for
+#include <thread>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -86,9 +88,11 @@ unsigned int GetCurrentThreadId() { return (unsigned int)syscall(SYS_gettid); }
 
 bool QueryPerformanceCounter(LARGE_INTEGER *counter)
 {
-    struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return false;
-    counter->QuadPart = (LONGLONG)ts.tv_sec * 10000000LL + ts.tv_nsec / 100LL;
+    // Phase 4: std::chrono::steady_clock (monotonic); 100ns units preserved
+    // so engine timer math is unchanged.
+    using namespace std::chrono;
+    counter->QuadPart = (LONGLONG)duration_cast<nanoseconds>(
+        steady_clock::now().time_since_epoch()).count() / 100LL;
     return true;
 }
 bool QueryPerformanceFrequency(LARGE_INTEGER *frequency)
@@ -99,10 +103,8 @@ bool QueryPerformanceFrequency(LARGE_INTEGER *frequency)
 
 static void sleep_ms(unsigned int ms)
 {
-    struct timespec req, rem;
-    req.tv_sec = ms / 1000;
-    req.tv_nsec = (long)(ms % 1000) * 1000000L;
-    while (nanosleep(&req, &rem) != 0 && errno == EINTR) req = rem;
+    // Phase 4: portable sleep (std::this_thread handles EINTR internally).
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
 DWORD Sleep(DWORD dwMilliseconds) { sleep_ms(dwMilliseconds); return 0; }
 DWORD SleepEx(DWORD dwMilliseconds, BOOL) { sleep_ms(dwMilliseconds); return 0; }
@@ -1509,14 +1511,14 @@ int IsWindowVisible(void *hwnd)
     if (!fn || !hwnd) return FALSE;
     return (fn(hwnd) & 0x00000008 /*SDL_WINDOW_HIDDEN*/) ? FALSE : TRUE;
 }
-const void *GetCommandLineW(void)
+wchar_t *GetCommandLineW(void)
 {
     static wchar_t buf[8192];
     const char *a = GetCommandLineA();
     MultiByteToWideChar(0, 0, a, -1, buf, 8192);
     return buf;
 }
-void **CommandLineToArgvW(const void *lpCmdLine, int *pNumArgs)
+wchar_t **CommandLineToArgvW(const wchar_t *lpCmdLine, int *pNumArgs)
 {
     const wchar_t *s = (const wchar_t *)lpCmdLine;
     if (!s || !pNumArgs) return NULL;
@@ -1556,7 +1558,7 @@ void **CommandLineToArgvW(const void *lpCmdLine, int *pNumArgs)
     }
     argv[idx] = NULL;
     *pNumArgs = idx;
-    return (void **)argv;
+    return argv;
 }
 int AdjustWindowRect(void *lpRect, unsigned long dwStyle, int bMenu)
 {

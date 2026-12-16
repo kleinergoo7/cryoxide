@@ -8,6 +8,8 @@
 #   DXVK_BUILD_DIR - upstream DXVK native build tree (see DXVK_D3D9.md)
 #   VKD3D_BUILD_DIR - upstream vkd3d source/build tree (libvkd3d-shader for
 #               the real D3DXCompileShader; see DXVK_D3D9.md)
+#   RUFFLE_BRIDGE_A - prebuilt Ruffle GFx bridge (cargo build --release in
+#               tools/sdk_build/ruffle_bridge; default path under HERE)
 #   g++, gcc, python3, SDL2, zlib, ncurses development files
 #
 # Optional:
@@ -21,7 +23,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SDK_CODE=${SDK_CODE:?set SDK_CODE to the patched SDK Main/Code directory}
 SDK_BUILD=${SDK_BUILD:-/tmp/opencode/sdkbuild}
 SDK_PROBE=${SDK_PROBE:-/tmp/opencode/sdkprobe}
-export SDK_CODE SDK_BUILD SDK_PROBE
+RUFFLE_BRIDGE_A=${RUFFLE_BRIDGE_A:-$HERE/ruffle_bridge/target/release/libruffle_bridge.a}
+export SDK_CODE SDK_BUILD SDK_PROBE RUFFLE_BRIDGE_A
 mkdir -p "$SDK_BUILD" "$SDK_PROBE"
 cp -r "$HERE/shims/." "$SDK_PROBE/"
 
@@ -37,13 +40,23 @@ echo "== module translation units (C++)"
 python3 "$HERE/scripts/build_tus.py" phys anim ai entity script net sys sound action 3d font input movie null nullown game
 
 echo "== in-tree C libraries"
-python3 "$HERE/scripts/build_clibs.py" expat md5 bigdigits luaext speex gamespy freetype
+python3 "$HERE/scripts/build_clibs.py" expat md5 bigdigits luaext lua speex gamespy freetype
 python3 "$HERE/scripts/build_gsrest.py"
 
-echo "== shim translation units (flash stub, LinuxInput stub, Jmemsrc)"
+echo "== shim translation units (GFx/Ruffle shim, LinuxInput stub, Jmemsrc)"
 mkdir -p "$SDK_BUILD/sys" "$SDK_BUILD/input" "$SDK_BUILD/null"
-[ -f "$SDK_BUILD/sys/flash_stub.o" ] || g++ "${BASEFLAGS[@]}" -include CrySysStdAfx.h "${INC[@]}" -c "$SDK_PROBE/flash_stub.cpp" -o "$SDK_BUILD/sys/flash_stub.o"
+# GFx shim (Ruffle-backed Scaleform replacement) links into libCrySystem;
+# the static bridge archive is added by relink_all.py via RUFFLE_BRIDGE_A.
+if [ ! -f "$SDK_BUILD/sys/gfx_shim.o" ] || [ "$SDK_PROBE/gfx_shim.cpp" -nt "$SDK_BUILD/sys/gfx_shim.o" ]; then
+  g++ "${BASEFLAGS[@]}" "${INC[@]}" -I"$SDK_CODE/SDKs/Scaleform/Include" \
+    -c "$SDK_PROBE/gfx_shim.cpp" -o "$SDK_BUILD/sys/gfx_shim.o"
+fi
 [ -f "$SDK_BUILD/input/LinuxInput.o" ] || g++ "${BASEFLAGS[@]}" "${INC[@]}" -I"$SDK_CODE/CryEngine/CryInput" -c "$SDK_PROBE/linuxinput_stub.cpp" -o "$SDK_BUILD/input/LinuxInput.o"
+# MusicCVars.cpp needs ISystem/IConsole force-included (its own StdAfx.h
+# does not provide them on Linux); compiled manually, excluded in build_tus.
+[ -f "$SDK_BUILD/sound/MusicSystem_MusicCVars.o" ] || g++ "${BASEFLAGS[@]}" -include CrySysStdAfx.h -include ISystem.h -include IConsole.h \
+  "${INC[@]}" -I"$SDK_CODE/CryEngine/CrySoundSystem" -I"$SDK_CODE/CryEngine/CrySoundSystem/FmodEx/inc" \
+  -c "$SDK_CODE/CryEngine/CrySoundSystem/MusicSystem/MusicCVars.cpp" -o "$SDK_BUILD/sound/MusicSystem_MusicCVars.o"
 [ -f "$SDK_BUILD/null/Textures_Image_Jmemsrc.o" ] || gcc -std=gnu99 -fPIC -O1 -D_RELEASE -DLINUX \
     -I"$SDK_CODE/CryEngine/RenderDll/Common/Textures/Image/jpeg6" \
     -c "$SDK_CODE/CryEngine/RenderDll/Common/Textures/Image/Jmemsrc.c" \
@@ -84,6 +97,15 @@ if [ ! -f "$SDK_BUILD/d3dx9_compat.o" ] || [ "$SDK_PROBE/d3dx9_compat.cpp" -nt "
     -c "$SDK_PROBE/d3dx9_compat.cpp" -o "$SDK_BUILD/d3dx9_compat.o"
 fi
 
+# Frame-sequence video player (Linux replacement for the excluded CRI SDK).
+if [ ! -f "$SDK_BUILD/videoplayer_frames.o" ] || [ "$SDK_PROBE/videoplayer_frames.cpp" -nt "$SDK_BUILD/videoplayer_frames.o" ]; then
+  g++ "${BASEFLAGS[@]}" -DDIRECT3D9 -include d3d9_prelude.h \
+    -I"$SDK_PROBE/d3d9shim" -I"$SDK_CODE/SDKs/DXSDK/Include" "${INC[@]}" \
+    -I"$SDK_CODE/CryEngine/RenderDll/Common" -I"$SDK_CODE/CryEngine/RenderDll/XRenderD3D9" \
+    -I"$SDK_CODE/CryEngine/RenderDll" \
+    -c "$SDK_PROBE/videoplayer_frames.cpp" -o "$SDK_BUILD/videoplayer_frames.o"
+fi
+
 # The five shader-parser TUs are (re)built with ASAN unconditionally, on
 # purpose: build_tus.py above may have just produced plain objects for the
 # same paths, and the ASAN versions must overwrite them every run.
@@ -112,7 +134,7 @@ for l in CrySystem CryPhysics CryNetwork CryScriptSystem CryEntitySystem CryFont
     OTHER_LIBS="$OTHER_LIBS -l$l"
 done
 g++ -shared -fsanitize=address -Wl,--allow-multiple-definition -Wl,-Bsymbolic -Wl,--no-as-needed \
-    -o "$SDK_BUILD/cryrenderd3d9.so" "$SDK_BUILD"/d3d9/*.o "$SDK_BUILD/d3dx9_compat.o" \
+    -o "$SDK_BUILD/cryrenderd3d9.so" "$SDK_BUILD"/d3d9/*.o "$SDK_BUILD/d3dx9_compat.o" "$SDK_BUILD/videoplayer_frames.o" \
     -L"$SDK_BUILD" $OTHER_LIBS -L"$DXVK_BUILD_DIR/src/d3d9" -ldxvk_d3d9 \
     -L"$VKD3D_BUILD_DIR/.libs" -lvkd3d-shader \
     -Wl,-rpath,"$DXVK_BUILD_DIR/src/d3d9" -Wl,-rpath,"$VKD3D_BUILD_DIR/.libs" -lpthread -ldl -lz -lSDL2
@@ -150,6 +172,6 @@ To run the client (windowed, DXVK D3D9 via gamescope):
   ln -sfn <retail>/Game <rundir>/Game ; ln -sfn <retail>/Game <rundir>/game
   ASAN_OPTIONS=detect_leaks=0:alloc_dealloc_mismatch=0:halt_on_error=0 \
   MODULE_PATH=<rundir>/ LD_LIBRARY_PATH=$SDK_BUILD:$SDK_BUILD/clientinput:$DXVK_BUILD_DIR/src/d3d9:$VKD3D_BUILD_DIR/.libs \
-  DXVK_WSI_DRIVER=SDL2 gamescope -W 1920 -H 1080 -w 1280 -h 720 -- \
+  DXVK_WSI_DRIVER=SDL3 gamescope -W 1920 -H 1080 -w 1280 -h 720 -- \
     $SDK_BUILD/CrysisClient +map Multiplayer/IA/Armada
 EOF

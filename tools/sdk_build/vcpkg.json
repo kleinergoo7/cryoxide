@@ -1,0 +1,12 @@
+{
+  "name": "cryengine2-sdk",
+  "version": "1.0.0",
+  "description": "External dependencies for the CryENGINE2 SDK native build. In-tree sources (STLport-era SDK components, boxed libs) are built from the SDK tree; vcpkg only covers genuinely external libraries on Windows. On Linux prefer system packages (libsdl2-dev, zlib1g-dev, libncurses-dev).",
+  "dependencies": [
+    "sdl3",
+    "zlib",
+    "expat",
+    "freetype",
+    "openal-soft"
+  ]
+}

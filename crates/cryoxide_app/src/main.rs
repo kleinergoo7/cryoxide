@@ -2455,6 +2455,7 @@ mod tests {
                 MenuItem::Profile,
                 MenuItem::Settings,
                 MenuItem::Credits,
+                MenuItem::LaunchSdk,
                 MenuItem::Quit
             ]
         );

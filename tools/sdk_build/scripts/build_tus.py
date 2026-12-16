@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build missing SDK TUs (subdirectories never globbed in earlier batches).
-Reuses the established per-module flags; skips existing .o files."""
+Reuses the established per-module flags; skips existing .o files.
+Parallel by default (JOBS env, default 8): TUs are independent."""
 import subprocess, sys, os, glob
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import os
 SDK = os.environ.get('SDK_CODE', '/mnt/hdd/Games/ce2sdk-work/SDK/CryENGINE2/Main/Code')
@@ -20,12 +22,12 @@ CONFIGS = {
  'anim':   dict(src=E('CryAnimation'), out='anim', includes=BASE+inc(E('CryAnimation')), exclude={'ModelData','CharacterInstanceFull'}, force=None, extra=[]),
  'ai':     dict(src=E('CryAISystem'), out='ai', includes=BASE+inc(E('CryAISystem'),E('Cry3DEngine')), exclude=set(), force=None, extra=[], pre=['IEntity.h','IRenderer.h']),
  'entity': dict(src=E('CryEntitySystem'), out='entity', includes=BASE+inc(E('CryEntitySystem'),E('Cry3DEngine'),E('CryAnimation'),E('CryAction'),E('CryAISystem'),E('CryNetwork'),E('CryScriptSystem'),E('CryScriptSystem/Lua')), exclude=set(), force=None, extra=[]),
- 'sound':  dict(src=E('CrySoundSystem'), out='sound', includes=BASE+inc(E('CrySoundSystem'),E('CrySoundSystem/FmodEx/inc')), exclude={'AtgUtil','AtgAudio','AtgApp','MusicSystem'}, force=None, extra=[], pre=['ISound.h']),
+ 'sound':  dict(src=E('CrySoundSystem'), out='sound', includes=BASE+inc(E('CrySoundSystem'),E('CrySoundSystem/FmodEx/inc')), exclude={'AtgUtil','AtgAudio','AtgApp','MusicSystem','MusicCVars'}, force=None, extra=[], pre=['ISound.h']),
  'script': dict(src=E('CryScriptSystem'), out='script', includes=BASE+inc(E('CryScriptSystem'),E('CryScriptSystem/Lua')), exclude=set(), force='CryScriptStdAfx.h', extra=[]),
  'net':    dict(src=E('CryNetwork'), out='net', includes=BASE+inc(E('CryNetwork'),f'{SDK}/SDKs',f'{SDK}/SDKs/Speex/include'), exclude=set(), force='CryNetStdAfx.h', extra=[], pre=['gamespy_linux.h']),
- 'sys':    dict(src=E('CrySystem'), out='sys', includes=BASE+inc(E('CrySystem')), exclude={'UniKeyManager','GImageInfoXRender','GTextureXRender','SharedStates','FlashPlayerInstance','GFileCryPak','GRendererXRender','SharedResources','GAllocatorCryMem','ConfigScaleform'}, force=None, extra=[]),
+ 'sys':    dict(src=E('CrySystem'), out='sys', includes=BASE+inc(E('CrySystem'),f'{SDK}/SDKs/Scaleform/Include'), exclude={'UniKeyManager','CryMemoryManager2','ProtectionManager'}, force=None, extra=[]),
  'action': dict(src=E('CryAction'), out='action', includes=BASE+inc(E('Cry3DEngine'),E('CryAction'),E('CryAnimation'),E('CryAISystem'),E('CryEntitySystem'),E('CryNetwork'),E('CryScriptSystem'),E('CryScriptSystem/Lua'),E('CrySoundSystem'),f'{SDK}/SDKs/Scaleform/Include'), exclude=set(), force='CryActionStdAfx.h', extra=[]),
- 'font':   dict(src=E('CryFont'), out='font', includes=BASE+inc(E('CryFont')), exclude=set(), force=None, extra=[]),
+ 'font':   dict(src=E('CryFont'), out='font', includes=BASE+inc(E('CryFont'),E('CryFont/FreeType2/include')), exclude=set(), force=None, extra=[]),
  'input':  dict(src=E('CryInput'), out='input', includes=BASE+inc(E('CryInput')), exclude={'LinuxInput'}, force=None, extra=[]),
  'movie':  dict(src=E('CryMovie'), out='movie', includes=BASE+inc(E('CryMovie')), exclude=set(), force=None, extra=[]),
  '3d':     dict(src=E('Cry3DEngine'), out='3d', includes=BASE+inc(E('Cry3DEngine'),E('CryAction'),E('CryAnimation'),E('CryEntitySystem'),E('CryNetwork'),E('CryScriptSystem'),E('CryScriptSystem/Lua')), exclude=set(), force='Cry3DStdAfx.h', extra=[]),
@@ -55,13 +57,18 @@ def build(name):
         if any(rel.startswith(d + '/') for d in cfg.get('skip_subdirs', ())):
             continue
         obj = f"{OUT}/{cfg['out']}/{b}.o"
-        if os.path.exists(obj):
+        if os.path.exists(obj) and os.path.getmtime(obj) >= os.path.getmtime(f):
             continue
         todo.append((b, f, obj))
     print(f"[{name}] {len(todo)} TUs to build")
-    fails = []
-    for b, f, obj in todo:
+    def compile_one(job):
+        b, f, obj = job
         cmd = FLAGS[:]
+        # matrixnm.cpp relies on implicit instantiations from its dead
+        # ForceCompilerToGenerateCodeForMatrixTemplates() helper; -O1
+        # eliminates it (and the double instantiations other TUs need).
+        if os.path.basename(f) == 'matrixnm.cpp':
+            cmd = ['-O0' if c == '-O1' else c for c in cmd]
         if cfg.get('d3d9'):
             cmd = ['-DDIRECT3D9' if c == '-DNULL_RENDERER' else c for c in cmd]
         for pre in cfg.get('pre', []):
@@ -69,14 +76,18 @@ def build(name):
         if cfg['force']:
             cmd += ['-include', cfg['force']]
         cmd += cfg['includes'] + cfg['extra'] + ['-c', f, '-o', obj]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=PROBE)
-        if r.returncode != 0:
-            fails.append(b)
-            with open(obj[:-2] + '.err', 'w') as fh:
-                fh.write(r.stderr[-8000:])
-            print(f"  FAIL {b}")
-        else:
-            print(f"  ok {b}")
+        return b, obj, subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=PROBE)
+    fails = []
+    jobs_n = int(os.environ.get('JOBS', '8'))
+    with ThreadPoolExecutor(max_workers=jobs_n) as ex:
+        futs = {ex.submit(compile_one, job): job for job in todo}
+        for fut in as_completed(futs):
+            b, obj, r = fut.result()
+            if r.returncode != 0:
+                fails.append(b)
+                with open(obj[:-2] + '.err', 'w') as fh:
+                    fh.write(r.stderr[-8000:])
+                print(f"  FAIL {b}", flush=True)
     print(f"[{name}] fails: {' '.join(fails) if fails else '(none)'}")
     return fails
 

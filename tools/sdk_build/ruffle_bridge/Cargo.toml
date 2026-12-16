@@ -1,0 +1,28 @@
+[package]
+name = "ruffle_bridge"
+version = "0.1.0"
+edition = "2021"
+description = "GFx-compatible shim backend: Ruffle (SWF8/AS2) player exposed over a small C ABI for the CryENGINE2 Scaleform glue. Path deps point at a local Ruffle clone (see tools/sdk_build/DXVK_D3D9.md)."
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+ruffle_core = { path = "/mnt/hdd/Games/ce2sdk-work/ruffle/core", features = ["default_font"] }
+ruffle_render = { path = "/mnt/hdd/Games/ce2sdk-work/ruffle/render", default-features = false, features = ["tessellator"] }
+swf = { path = "/mnt/hdd/Games/ce2sdk-work/ruffle/swf" }
+ruffle_common = { path = "/mnt/hdd/Games/ce2sdk-work/ruffle/core/common" }
+futures = "0.3"
+async-channel = "2"
+indexmap = "2"
+encoding_rs = "0.8"
+url = "2"
+tracing = "0.1"
+tracing-core = "0.1"
+tracing-subscriber = "0.3"
+zune-jpeg = "0.5"
+
+[profile.release]
+panic = "abort"
+
+[workspace]

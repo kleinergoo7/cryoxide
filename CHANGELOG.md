@@ -1,5 +1,17 @@
 # CHANGELOG.md
 
+## 2026-12-16
+- Frontend: display settings (resolution, window mode, aspect ratio)
+  added to the Rust OPTIONS screen; resolutions filtered by aspect;
+  persisted in `config/settings.cfg` and applied to the window.
+- Frontend: LAUNCH SDK CLIENT row spawns the C++ client with the
+  selected display settings and `+map <level>` (bypasses its Flash
+  start menu).
+- SDK client: `r_AspectRatio` / `r_Borderless` cvars, aspect-filtered
+  video mode list, F11 fullscreen toggle, and a fix for the resolution
+  revert that kept 1920x1080 from sticking (stale present parameters in
+  `AdjustWindowForChange`).
+
 All notable changes to CryOxide. Format: brief entries with the
 verification evidence that backs them (see `VERIFICATION.md`).
 

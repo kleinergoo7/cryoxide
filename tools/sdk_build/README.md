@@ -91,9 +91,12 @@ does not).
 
 Operational notes (2026-12-15):
 - **Shader cache**: failed compiles are cached as profile-255
-  (non-compilable) in `Game/User/Shaders/Cache/*.cfxb` and trusted
-  thereafter. Delete that cache whenever the HLSL compiler changes
-  (e.g. stub → real vkd3d-shader), or shaders stay broken.
+  (non-compilable) in `Game/User/Shaders/Cache/**/*.fxcb` (plus
+  `.cfxb`/`.cfib` FX bins) and trusted thereafter. Delete the
+  whole `Game/User/Shaders` cache tree whenever the HLSL
+  compiler changes (e.g. stub → real vkd3d-shader), or shaders
+  stay broken (activations short-circuit with zero compiles
+  and zero errors in the log).
 - **`/tmp` quota (this sandbox)**: g++ temp files and the client
   run dir on `/tmp` hit `EDQUOT` ("Disk quota exceeded", g++
   aborts rc=134, truncated captures). Build/run with
@@ -158,3 +161,27 @@ Speex/BigDigits C libs), CryScriptSystem 48, CryEntitySystem 39,
 CryFont 11 + FreeType 94, CryInput 10, CryMovie 24, CryAnimation 62,
 CryAISystem 74, Cry3DEngine 117, CryAction 300, CrySoundSystem 32,
 CryGame 209, XRenderNULL 13 + RenderDll/Common 86.
+
+## CMake build (Phase 1, recommended)
+
+Unified target-based build (mirrors the script build's module
+inventory and flags 1:1):
+
+```sh
+cd tools/sdk_build
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release
+```
+
+Presets: `linux-gcc-{debug,release}`, `linux-clang-{debug,release}`,
+`linux-clang-asan`, `windows-msvc-{debug,release}`,
+`windows-clangcl-{debug,release}` (see `CMakePresets.json`).
+Prerequisites match `build_sdk_linux.sh` (SDK_CODE, DXVK_BUILD_DIR,
+VKD3D_BUILD_DIR, prebuilt Ruffle bridge). Output lands in
+`build/<preset>/` with the same layout as the script build
+(`libCry*.so`, `cryrenderd3d9.so`, `clientinput/libCryInput.so`,
+`CrysisClient`), so `run_client_linux.sh` works unchanged with
+`SDK_BUILD=<build dir>`. The script build remains as fallback until
+CMake reaches full parity (dedicated-server + Windows presets are
+configure-verified only; Windows currently builds via
+`build_win_client.sh` - see MODERNIZATION.md).
